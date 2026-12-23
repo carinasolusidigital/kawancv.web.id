@@ -37,8 +37,12 @@ export default function BillingSettings({ notify, onChange }) {
   const current = plans.find((x) => x.id === site.package);
   const trial = plans.find((x) => x.kind === "trial");
   const offered = plans.filter((x) => x.active && x.kind !== "trial" && x.id !== site.package && (!credit || x.price > credit));
-  const toPay = (x) => Math.max(x.price - credit, 1000);
   const [refs, setRefs] = useState(null);
+  const balance = refs?.balance || 0; // v17: referral balance, taken off like cvcms_quote does
+  const toPay = (x) => {
+    const p = Math.max(x.price - credit, 1000);
+    return p - Math.min(balance, p - 1000);
+  };
   const [methods, setMethods] = useState([]);
   const [pay, setPay] = useState(null); // open payment dialog
 
@@ -123,9 +127,9 @@ export default function BillingSettings({ notify, onChange }) {
       {offered.length > 0 && (
         <Panel
           title={credit ? "Naik paket" : "Pilih paket"}
-          desc={credit
+          desc={(credit
             ? `Bayar selisihnya saja: harga paket dikurangi ${rupiah(credit)} (paket ${current?.name || "Anda"}). Sekali bayar, aktif selamanya.`
-            : "Sekali bayar, aktif selamanya, tanpa langganan. QRIS, transfer bank (Virtual Account), atau e-wallet."}
+            : "Sekali bayar, aktif selamanya, tanpa langganan. QRIS, transfer bank (Virtual Account), atau e-wallet.") + (balance > 0 ? ` Saldo referral ${rupiah(balance)} ikut dipotong.` : "")}
         >
           <div className="pkg-grid">
             {offered.map((plan) => (
@@ -133,7 +137,7 @@ export default function BillingSettings({ notify, onChange }) {
                 <strong className="pkg-name">{plan.name}</strong>
                 {plan.description && <p className="text-muted small mb-2">{plan.description}</p>}
                 <div className="pkg-price">
-                  {credit > 0 && <s className="text-muted small me-2">{rupiah(plan.price)}</s>}
+                  {toPay(plan) < plan.price && <s className="text-muted small me-2">{rupiah(plan.price)}</s>}
                   {rupiah(toPay(plan))}
                 </div>
                 <small className="text-muted d-block mb-2">
@@ -171,14 +175,14 @@ export default function BillingSettings({ notify, onChange }) {
         </Panel>
       )}
 
-      <Panel title="Ajak teman, dapat Pro gratis" desc="Bagikan tautan ini. Setiap teman yang mendaftar lewat tautan Anda lalu membayar Pro pertama kali memberi Anda 1 bulan Pro gratis.">
+      <Panel title="Ajak teman, dapat potongan" desc={`Bagikan tautan ini. Setiap teman yang mendaftar lewat tautan Anda lalu membayar paket pertama kali memberi Anda saldo${refs?.reward ? ` ${rupiah(refs.reward)}` : ""}, dipotong otomatis dari pembelian atau naik paket berikutnya.`}>
         <div className="domain-row">
           <code className="text-break">{refLink}</code>
           <CopyButton text={refLink} label="Salin tautan" />
         </div>
         {refs && (
           <p className="text-muted small mt-2 mb-0">
-            {refs.joined} teman mendaftar · {refs.rewarded} bulan Pro sudah Anda dapat
+            {refs.joined} teman mendaftar · {refs.rewarded} sudah membayar · saldo Anda {rupiah(balance)}
           </p>
         )}
       </Panel>

@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Button, Form, Spinner } from "react-bootstrap";
-import { proofUrl, resetPlanCatalog, uploadPaymentImage } from "../../lib/content";
+import { proofUrl, referralReward, resetPlanCatalog, uploadPaymentImage } from "../../lib/content";
 import { MethodLogo } from "./ManualPay";
 import { toCsv } from "../../lib/csv";
 import { DEFAULT_PLANS, FEATURE_FIELDS, PLAN_KINDS, catalogFrom, featuresOf, isForever, paymentLabel, rupiah } from "../../lib/plans";
@@ -384,7 +384,44 @@ export function PricesTab({ rows, rpc, onSaved }) {
           )}
         </div>
       ))}
+      <ReferralReward rpc={rpc} />
     </section>
+  );
+}
+
+// v17: what a referrer earns (balance off their next purchase) when someone they referred first pays.
+function ReferralReward({ rpc }) {
+  const [v, setV] = useState("");
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    referralReward().then((n) => n != null && setV(String(n)), () => {});
+  }, []);
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    try {
+      await rpc("admin_set_referral_reward", { p_amount: Number(v) });
+      setMsg({ ok: true, text: "Hadiah referral tersimpan." });
+    } catch (er) {
+      setMsg({ ok: false, text: er.message });
+    }
+    setBusy(false);
+  };
+  return (
+    <form className="operator-report" onSubmit={save}>
+      <strong className="d-block mb-1">Hadiah referral</strong>
+      <p className="text-muted small mb-2">Saldo yang didapat perujuk saat teman yang dirujuk membayar pertama kali. Dipotong otomatis dari pembelian atau naik paket berikutnya (minimal tetap bayar Rp1.000). 0 = tanpa hadiah.</p>
+      <div className="d-flex gap-2 align-items-end flex-wrap">
+        <Form.Group controlId="op-ref-reward">
+          <Form.Label className="small">Hadiah per rujukan (Rp)</Form.Label>
+          <Form.Control size="sm" type="number" min={0} max={10000000} step={1000} required value={v} onChange={(e) => setV(e.target.value)} />
+        </Form.Group>
+        <Button size="sm" type="submit" className="btn-save" disabled={busy}>{busy ? <Spinner size="sm" /> : "Simpan"}</Button>
+      </div>
+      {msg && <div className={`small mt-2 ${msg.ok ? "text-success" : "text-danger"}`} role="status">{msg.text}</div>}
+    </form>
   );
 }
 

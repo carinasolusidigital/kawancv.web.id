@@ -19,7 +19,7 @@ test("prices tab edits a package, keeping its id, kind and visibility", async ()
   expect(screen.getByLabelText("Jenis")).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Nama paket"), { target: { value: "Premium" } });
   fireEvent.change(screen.getByLabelText("Harga sekali bayar (Rp)"), { target: { value: "399000" } });
-  fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Simpan" })[0]); // the plan form; the last one is the referral reward
   expect(await screen.findByText(/Tersimpan/)).toBeInTheDocument();
   const { p_features, ...args } = calls[0].args;
   expect(args).toEqual({ p_id: "pro", p_kind: "pro", p_name: "Premium", p_description: "x", p_price: 399000, p_sites: null, p_active: true, p_sort: 1 });
@@ -37,7 +37,7 @@ test("features editor: templates picked by hand, a switch, a limit and the AI pe
   fireEvent.change(screen.getByLabelText("Item portofolio"), { target: { value: "3" } });
   fireEvent.change(screen.getByLabelText("Kuota AI per"), { target: { value: "month" } });
   expect(screen.queryByLabelText("Impor CSV siswa")).toBeNull(); // only for Agency/Institution
-  fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Simpan" })[0]); // the plan form; the last one is the referral reward
   await screen.findByText(/Tersimpan/);
   expect(calls[0].p_features).toMatchObject({ templates: [templates[0].id, templates[2].id], cv_templates: null, domain: false, portfolio: 3, ai_per: "month" });
 });
@@ -132,4 +132,13 @@ test("manual orders with a proof can be approved from the payments tab", async (
   fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
   await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
   expect(calls[0]).toEqual({ n: "admin_review_payment", a: { p_order: "m", p_ok: true, p_note: "" } });
+});
+
+test("prices tab sets the referral reward", async () => {
+  const calls = [];
+  render(<PricesTab rpc={async (name, args) => calls.push({ name, args })} onSaved={() => {}} rows={plans} />);
+  fireEvent.change(screen.getByLabelText("Hadiah per rujukan (Rp)"), { target: { value: "40000" } });
+  fireEvent.click(screen.getAllByRole("button", { name: "Simpan" }).at(-1));
+  expect(await screen.findByText("Hadiah referral tersimpan.")).toBeInTheDocument();
+  expect(calls).toEqual([{ name: "admin_set_referral_reward", args: { p_amount: 40000 } }]);
 });

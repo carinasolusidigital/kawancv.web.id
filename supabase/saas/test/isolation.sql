@@ -394,7 +394,7 @@ update public.sites set pro_until = now() + interval '1 day' where slug = 'budi'
 set role authenticated;
 select t_ok((select count(*) from public.site_visits where day = current_date - 30) = 1, 'Pro sees older stats');
 
--- Referrals: B names A as referrer (once, not themselves); A earns a month when B first pays.
+-- Referrals: B names A as referrer (once, not themselves); A earns a balance (v17) when B first pays.
 reset role;
 update public.sites set plan = 'free', pro_until = null where slug = 'andi';
 set role authenticated;
@@ -404,9 +404,9 @@ select t_ok(public.set_referrer(current_setting('t.site_b')::uuid, 'ANDI'), 'own
 select t_ok(not public.set_referrer(current_setting('t.site_b')::uuid, 'andi'), 'referrer is set only once');
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
 select t_ok(not public.set_referrer(current_setting('t.site_b')::uuid, 'andi'), 'cannot set the referrer of someone else''s site');
-select t_ok((select joined = 1 and rewarded = 0 from public.my_referrals(current_setting('t.site_a')::uuid)), 'referrer sees the sign-up');
+select t_ok((select joined = 1 and rewarded = 0 and balance = 0 and reward = 25000 from public.my_referrals(current_setting('t.site_a')::uuid)), 'referrer sees the sign-up and the reward');
 select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
-select t_ok((select count(*) from public.my_referrals(current_setting('t.site_a')::uuid) where joined > 0) = 0, 'others cannot read A''s referrals');
+select t_ok((select count(*) from public.my_referrals(current_setting('t.site_a')::uuid)) = 0, 'others cannot read A''s referrals');
 do $$ begin
   perform public.cvcms_reward_referrer(current_setting('t.site_b')::uuid);
   raise exception 'FAIL: user rewarded a referrer';
@@ -437,13 +437,14 @@ select t_ok(public.cvcms_apply_payment('kcv-1', 'paid', 1000, '{}') = 'amount_mi
 select t_ok(public.cvcms_apply_payment('kcv-1', 'paid', 29000, '{}') = 'paid', 'payment applied');
 select t_ok((select plan = 'pro' and pro_until between now() + interval '27 days' and now() + interval '32 days' from public.sites where slug = 'budi'),
   'paid month gives a month of Pro');
-select t_ok((select plan = 'pro' and pro_until between now() + interval '27 days' and now() + interval '32 days' from public.sites where slug = 'andi'),
-  'first payment gives the referrer a month of Pro');
+select t_ok((select plan = 'free' and referral_balance = 25000 from public.sites where slug = 'andi'),
+  'first payment gives the referrer the reward as a balance');
 select t_ok(public.cvcms_apply_payment('kcv-1', 'paid', 29000, '{}') = 'already_paid', 'a repeated notification is not applied twice');
 insert into public.payments (order_id, site_id, period, amount) values ('kcv-2', current_setting('t.site_b')::uuid, 'year', 249000);
 select public.cvcms_apply_payment('kcv-2', 'paid', 249000, '{}');
 select t_ok((select pro_until > now() + interval '1 year 27 days' from public.sites where slug = 'budi'), 'renewal extends from the current end');
-select t_ok((select pro_until < now() + interval '32 days' from public.sites where slug = 'andi'), 'a referral is rewarded only once');
+select t_ok((select referral_balance = 25000 from public.sites where slug = 'andi'), 'a referral is rewarded only once');
+update public.sites set referral_balance = 0 where slug = 'andi'; -- later orders' amounts assume no balance
 select t_ok(public.cvcms_apply_payment('kcv-2', 'expired', 249000, '{}') = 'already_paid', 'a late expiry cannot undo a payment');
 
 -- ---------- Events and AI quota ----------
@@ -956,6 +957,28 @@ select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-0000000
 select t_ok(public.admin_review_payment(current_setting('t.mo2'), false, ' Dana belum masuk ') = 'failed', 'operator rejects a manual payment');
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
 select t_ok((select note = 'Dana belum masuk' and status = 'failed' from public.payments where order_id = current_setting('t.mo2')), 'owner sees why it was rejected');
+-- v17: the referral balance comes off the next order, never below Rp1.000, and is spent when that order is paid.
+do $$ begin
+  perform public.admin_set_referral_reward(1);
+  raise exception 'FAIL: a user set the referral reward';
+exception when insufficient_privilege then raise notice 'ok - only operators set the referral reward';
+end $$;
+reset role;
+update public.sites set referral_balance = 1000000 where slug = 'andi';
+select t_ok((select price = 1000 and balance = 499000 - 249000 - 1000 from public.cvcms_quote(current_setting('t.site_a')::uuid, 'pro-plus')), 'the balance never takes an order below Rp1.000');
+update public.sites set referral_balance = 30000 where slug = 'andi';
+set role authenticated;
+select set_config('t.mo3', (select order_id from public.create_manual_order(current_setting('t.site_a')::uuid, 'pro-plus', 'once', current_setting('t.pm')::uuid)), false);
+select t_ok((select amount = 499000 - 249000 - 30000 + 2500 and balance_used = 30000 from public.payments where order_id = current_setting('t.mo3')),
+  'the referral balance is taken off the order');
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+select public.admin_set_referral_reward(40000);
+select t_ok(public.admin_review_payment(current_setting('t.mo3'), true, '') = 'paid', 'operator approves the order paid partly with the balance');
+reset role;
+select t_ok((select referral_balance = 0 and package = 'pro-plus' from public.sites where slug = 'andi'), 'paying spends the balance');
+set role anon;
+select t_ok((select referral_reward = 40000 from public.saas_settings), 'operators set the referral reward; anyone can read it');
+set role authenticated;
 
 -- v16: each package has its own features and templates.
 select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);

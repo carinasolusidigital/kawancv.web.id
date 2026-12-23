@@ -189,7 +189,15 @@ export function rememberReferral(search = window.location.search) {
 export async function myReferrals() {
   const { data, error } = await supabase.rpc("my_referrals", { p_site: mySite.id });
   if (error) throw error;
-  return data[0] || { joined: 0, rewarded: 0 };
+  return data[0] || { joined: 0, rewarded: 0, balance: 0, reward: 0 };
+}
+
+// v17: the operator-set referral reward in rupiah (null without Supabase).
+export async function referralReward() {
+  if (!supabase) return null;
+  const { data, error } = await supabase.from("saas_settings").select("referral_reward").maybeSingle();
+  if (error) throw error;
+  return data?.referral_reward ?? null;
 }
 
 // Owner-editable switches on the site row: { showcase } or { notify_email } (column grants in schema.sql).
@@ -552,7 +560,7 @@ export const EMAIL_RE = /^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/;
 // Bump together with cvcms_version() in public/setup.sql whenever the SQL changes.
 export const SCHEMA_VERSION = 2;
 // SaaS: bump together with cvcms_saas_version() in supabase/saas/schema.sql.
-export const SAAS_SCHEMA_VERSION = 16;
+export const SAAS_SCHEMA_VERSION = 17;
 
 // "ready" | "setup" (missing or outdated SQL) | "credentials" (bad URL/key) | "error" (network etc.)
 export async function checkSetup() {

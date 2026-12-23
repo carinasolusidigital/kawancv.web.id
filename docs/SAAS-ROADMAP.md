@@ -132,7 +132,7 @@ Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Claude API/Supabase sunggu
 - [x] CV yang disesuaikan per lowongan (Batch 2): AI menyusun ulang urutan keahlian/pengalaman dan kalimat tugas untuk satu lowongan, dibuka di `/cv?preview` untuk diunduh PDF. Belum disimpan sebagai versi tersendiri
 - [x] Statistik lanjutan: klik Unduh CV dan klik email/WhatsApp (semua paket), sumber kunjungan (Pro)
 - [x] Galeri "Contoh situs" (Batch 2): opt-in pemilik + persetujuan operator, tampil di halaman pemasaran
-- [x] Program referral (Batch 2): 1 bulan Pro untuk perujuk saat situs yang dirujuk membayar pertama kali
+- [x] Program referral (Batch 2): hadiah untuk perujuk saat situs yang dirujuk membayar pertama kali. Sejak skema v17 berupa saldo potongan yang besarnya diatur admin (dulu 1 bulan Pro)
 - [ ] Template baru setiap bulan
 
 ### Fase 4 — B2B & skala
