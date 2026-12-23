@@ -1,4 +1,4 @@
-import { setupAccounts } from "./create-accounts.mjs";
+import { setupAccounts } from "./accounts.mjs";
 
 function world({ existing = [], site = null } = {}) {
   const log = [];
@@ -6,7 +6,7 @@ function world({ existing = [], site = null } = {}) {
   const f = async (url, init = {}) => {
     const u = new URL(url);
     const body = init.body ? JSON.parse(init.body) : null;
-    log.push({ method: init.method || "GET", path: u.pathname, search: u.search, body, auth: init.headers.Authorization });
+    log.push({ method: init.method || "GET", path: u.pathname, search: u.search, body, auth: init.headers.Authorization, apikey: init.headers.apikey });
     if (u.pathname === "/auth/v1/admin/users" && !init.method) return res(200, { users: existing });
     if (u.pathname === "/auth/v1/admin/users") return res(200, { id: body.email.startsWith("admin") ? "ua" : "ut" });
     if (u.pathname.startsWith("/auth/v1/admin/users/")) return res(200, { id: u.pathname.split("/").pop() });
@@ -44,4 +44,10 @@ test("running again resets passwords of existing users and keeps their site", as
     ["/auth/v1/admin/users/ut", "baru"],
   ]);
   expect(log.some((l) => l.path === "/rest/v1/sites" && l.method === "POST")).toBe(false);
+});
+
+test("new-style secret keys go in apikey only, never as a Bearer token", async () => {
+  const { log, f } = world();
+  await setupAccounts({ ...args, key: "sb_secret_abc" }, f, () => "pw");
+  expect(log.every((l) => l.apikey === "sb_secret_abc" && l.auth === undefined)).toBe(true);
 });

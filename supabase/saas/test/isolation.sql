@@ -524,6 +524,17 @@ do $$ begin
 exception when insufficient_privilege then raise notice 'ok - suspended owner cannot publish';
 end $$;
 
+-- ---------- Server (service_role) access, as used by api/* and scripts/create-accounts.mjs ----------
+set role service_role;
+select t_ok((select count(*) from public.sites) >= 1, 'server reads every site');
+update public.sites set plan = plan where slug = 'andi';
+insert into public.payments (order_id, site_id, period, amount) select 'kcv-srv', id, 'month', 29000 from public.sites where slug = 'andi';
+delete from public.payments where order_id = 'kcv-srv';
+select t_ok((select count(*) from public.ai_usage) >= 0 and (select count(*) from public.site_editors) >= 0, 'server reads AI quota and editors');
+insert into public.agencies (user_id, until) values ('aaaaaaaa-0000-0000-0000-000000000001', now()) on conflict (user_id) do update set until = excluded.until;
+delete from public.agencies where user_id = 'aaaaaaaa-0000-0000-0000-000000000001';
+reset role;
+
 -- ---------- Agency plan and client editors ----------
 reset role;
 insert into auth.users (id, email) values

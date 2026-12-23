@@ -4,7 +4,8 @@
 
 create role anon nologin noinherit;
 create role authenticated nologin noinherit;
-create role service_role nologin noinherit;
+create role service_role nologin noinherit bypassrls; -- as on Supabase
+-- No table grants for service_role here: the schema must grant them itself (newer projects have no default grants).
 grant usage on schema public to anon, authenticated;
 
 create schema auth;

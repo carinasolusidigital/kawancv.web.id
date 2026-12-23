@@ -3,11 +3,15 @@
 
 export const reply = (status, json) => ({ status, json });
 
+// Project key headers. New-style keys (sb_secret_…, sb_publishable_…) aren't JWTs: Supabase wants them in
+// `apikey` only. Legacy JWT keys (eyJ…) also go in Authorization, as before.
+export const keyHeaders = (key = "") => (key.startsWith("sb_") ? { apikey: key } : { apikey: key, Authorization: `Bearer ${key}` });
+
 export function supabaseAdmin(env, f) {
   const sb = (path, init = {}) =>
     f(`${env.supabaseUrl}${path}`, {
       ...init,
-      headers: { apikey: env.serviceKey, Authorization: `Bearer ${env.serviceKey}`, "content-type": "application/json", ...init.headers },
+      headers: { ...keyHeaders(env.serviceKey), "content-type": "application/json", ...init.headers },
     });
   // The signed-in user behind a browser access token, or null.
   const getUser = async (token) => {

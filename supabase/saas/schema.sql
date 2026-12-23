@@ -777,5 +777,12 @@ create policy "saas owner deletes" on storage.objects
 
 -- ---------- Version (the app checks this; bump with SAAS_SCHEMA_VERSION in src/lib/content.js) ----------
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 7 $$;
+-- ---------- Server access (api/*, scripts/create-accounts.mjs) ----------
+-- The serverless functions use the secret (service_role) key. Newer Supabase projects no longer grant
+-- service_role access to new tables by default, so grant it here; RLS doesn't apply to it (BYPASSRLS).
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 8 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

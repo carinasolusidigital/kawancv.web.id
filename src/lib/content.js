@@ -456,7 +456,7 @@ export const EMAIL_RE = /^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/;
 // Bump together with cvcms_version() in public/setup.sql whenever the SQL changes.
 export const SCHEMA_VERSION = 2;
 // SaaS: bump together with cvcms_saas_version() in supabase/saas/schema.sql.
-export const SAAS_SCHEMA_VERSION = 7;
+export const SAAS_SCHEMA_VERSION = 8;
 
 // "ready" | "setup" (missing or outdated SQL) | "credentials" (bad URL/key) | "error" (network etc.)
 export async function checkSetup() {
@@ -582,12 +582,12 @@ export function visitSource(referrer = document.referrer, here = location.hostna
 // SaaS: counts a CV download / contact click / visit source; best-effort like visits.
 export function trackEvent(kind, source = "") {
   if (!isSaas || !supabase || !publicSiteId || isPreview()) return;
-  const key = import.meta.env.REACT_APP_SUPABASE_ANON_KEY;
+  const key = import.meta.env.REACT_APP_SUPABASE_ANON_KEY || "";
   // keepalive: the CV button navigates away right after the click, which would cancel a normal request.
   fetch(`${import.meta.env.REACT_APP_SUPABASE_URL}/rest/v1/rpc/track_event`, {
     method: "POST",
     keepalive: true,
-    headers: { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json" },
+    headers: { apikey: key, ...(key.startsWith("sb_") ? {} : { Authorization: `Bearer ${key}` }), "content-type": "application/json" }, // sb_ keys: apikey only
     body: JSON.stringify({ p_site: publicSiteId, p_kind: kind, p_source: source }),
   }).catch(() => {});
 }

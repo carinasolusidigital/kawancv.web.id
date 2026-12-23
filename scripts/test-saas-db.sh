@@ -19,6 +19,8 @@ trap cleanup EXIT
 run() { psql -X -q -v ON_ERROR_STOP=1 -h "$DIR" -p "$PORT" -U postgres -d postgres "$@"; }
 quiet() { PGOPTIONS='-c client_min_messages=warning' run "$@"; }
 quiet -f "$ROOT/supabase/saas/test/shim.sql"
+# OLD_SCHEMA=<older schema.sql>: start from that version, to test the upgrade path a live project takes.
+[ -n "${OLD_SCHEMA:-}" ] && quiet -f "$OLD_SCHEMA"
 quiet -f "$SCHEMA"
 quiet -f "$SCHEMA" # must be safe to re-run
 # No pipe into a filter here: its exit code would hide psql's failure.

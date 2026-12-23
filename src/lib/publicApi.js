@@ -1,6 +1,7 @@
 // Public read-only API (SaaS): a published site's profile as JSON, for job portals and integrations.
 // Uses only the anon key and get_public_site, so it returns exactly what the public site shows
 // (Pro features stripped on the free plan, nothing for suspended or unpublished sites).
+import { keyHeaders } from "./server.js";
 import { siteUrl } from "./tenant.js";
 
 const KEY_RE = /^[a-z0-9.-]{3,253}$/;
@@ -37,7 +38,7 @@ export async function handleProfile({ site }, env, f = fetch) {
   if (!KEY_RE.test(key)) return { status: 400, json: { error: "Parameter site wajib: alamat (mis. andi) atau domain situs." } };
   const res = await f(`${env.supabaseUrl}/rest/v1/rpc/get_public_site`, {
     method: "POST",
-    headers: { apikey: env.anonKey, Authorization: `Bearer ${env.anonKey}`, "content-type": "application/json" },
+    headers: { ...keyHeaders(env.anonKey), "content-type": "application/json" },
     body: JSON.stringify({ p_key: key }),
   });
   if (!res.ok) return { status: 502, json: { error: "Coba lagi sebentar." } };
