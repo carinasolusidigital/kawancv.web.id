@@ -2,7 +2,6 @@
 // Database Webhook on INSERT into site_messages (api/notify.js), which sends our shared secret.
 // env: { supabaseUrl, serviceKey, notifySecret, resendKey, notifyFrom, rootDomain }
 import { timingSafeEqual } from "node:crypto";
-import { isPro } from "./plans.js";
 import { reply, supabaseAdmin } from "./server.js";
 
 const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
@@ -15,11 +14,11 @@ export async function handleMessageNotify({ secret, body = {} }, env, f = fetch)
   const m = body.record;
   if (body.type !== "INSERT" || body.table !== "site_messages" || !m?.site_id) return reply(200, { skipped: "not a new message" });
 
-  const { sb } = supabaseAdmin(env, f);
+  const { sb, features } = supabaseAdmin(env, f);
   const sites = await (await sb(`/rest/v1/sites?id=eq.${encodeURIComponent(m.site_id)}&select=owner_id,slug,plan,pro_until,notify_email`)).json();
   const site = Array.isArray(sites) ? sites[0] : null;
   if (!site) return reply(200, { skipped: "no site" });
-  if (!isPro(site)) return reply(200, { skipped: "free plan" });
+  if (!(await features(m.site_id)).notify) return reply(200, { skipped: "not in package" });
   if (site.notify_email === false) return reply(200, { skipped: "owner turned emails off" });
   const owner = await sb(`/auth/v1/admin/users/${encodeURIComponent(site.owner_id)}`);
   const to = owner.ok ? (await owner.json()).email : null;

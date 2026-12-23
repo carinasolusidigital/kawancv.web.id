@@ -3,7 +3,6 @@
 //
 // env: { supabaseUrl, anonKey, serviceKey, vercelToken, vercelProject, vercelTeam?, rootDomain }
 
-import { isPro } from "./plans.js";
 import { reply, supabaseAdmin } from "./server.js";
 
 const LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
@@ -30,7 +29,7 @@ export async function handleDomain({ method, token, body = {}, site: siteId }, e
   if (!env.serviceKey || !env.vercelToken || !env.vercelProject || !env.supabaseUrl) {
     return reply(503, { error: "Fitur domain sendiri belum dikonfigurasi oleh operator." });
   }
-  const { sb, getUser, findSite } = supabaseAdmin(env, f);
+  const { sb, getUser, findSite, features } = supabaseAdmin(env, f);
   const team = env.vercelTeam ? `teamId=${encodeURIComponent(env.vercelTeam)}` : "";
   const vc = (path, init = {}) =>
     f(`https://api.vercel.com${path}${team ? (path.includes("?") ? "&" : "?") + team : ""}`, {
@@ -88,7 +87,7 @@ export async function handleDomain({ method, token, body = {}, site: siteId }, e
 
   if (method === "POST") {
     if (site.status === "suspended") return reply(403, { error: "Situs sedang dinonaktifkan." });
-    if (!isPro(site)) return reply(402, { error: "Domain sendiri khusus paket Pro." });
+    if (!(await features(site.id)).domain) return reply(402, { error: "Domain sendiri tidak termasuk paket Anda." });
     const domain = normalizeDomain(body.domain, env.rootDomain);
     if (!domain) return reply(400, { error: "Domain tidak valid. Contoh: namaanda.com atau cv.namaanda.com" });
     if (domain === site.custom_domain) return status();

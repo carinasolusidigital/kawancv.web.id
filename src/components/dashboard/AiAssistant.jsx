@@ -1,8 +1,7 @@
 import React, { useState } from "react";
 import { Badge, Button, Form, Spinner } from "react-bootstrap";
-import { aiAssist, currentSite, writePreview } from "../../lib/content";
+import { aiAssist, currentSite, siteFeatures, writePreview } from "../../lib/content";
 import { applyImport, applyTailor, applyTranslation, cvText, tailorInput, translatable } from "../../lib/aiContent";
-import { AI_PER, AI_QUOTA, isPro } from "../../lib/plans";
 import { MB, Panel } from "./ui";
 
 // SaaS: Claude-powered helpers. Every result only changes the unsaved editor content; the owner reviews, then saves.
@@ -17,7 +16,7 @@ const readBase64 = (file) =>
   });
 
 export default function AiAssistant({ content, setContent, notify, go }) {
-  const pro = isPro(currentSite());
+  const feat = siteFeatures(); // v16: AI quota per package
   const [busy, setBusy] = useState("");
   const [imported, setImported] = useState(null);
   const [draft, setDraft] = useState(null); // { target: "about" | experience index, text }
@@ -83,11 +82,11 @@ export default function AiAssistant({ content, setContent, notify, go }) {
 
   return (
     <>
-      {!pro && (
+      {feat.ai_per !== "day" && (
         <div className="trial-box mb-3">
           <div>
-            <strong><i className="bi bi-stars"></i> Masa coba: {AI_QUOTA.free} permintaan AI per {AI_PER.free}</strong>
-            <small>Pro mendapat {AI_QUOTA.pro} per {AI_PER.pro}, dan versi Inggris hasil terjemahan hanya tampil di situs Pro.</small>
+            <strong><i className="bi bi-stars"></i> Paket Anda: {feat.ai_quota} permintaan AI per bulan</strong>
+            <small>{feat.bilingual ? "Paket yang lebih lengkap mendapat kuota harian." : "Versi Inggris hasil terjemahan hanya tampil bila paket Anda termasuk dua bahasa."}</small>
           </div>
           <Button className="btn-save" onClick={() => go("plan")}>Lihat paket</Button>
         </div>

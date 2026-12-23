@@ -1642,7 +1642,7 @@ body[data-preview] .reveal { opacity: 1; transform: none; }
 .onboard-tpl.active { border-color: #6366f1; box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.15); }
 .danger-zone .form-label { font-size: 14px; }
 /* Admin panel (/admin): reuses the .dash shell; these are the extras. */
-.operator-body { max-width: 1200px; }
+.operator-body { width: 100%; } /* full width on every admin tab */
 .operator-report {
   background: #fff; border: 1px solid #e8ebf3; border-radius: 16px; padding: 16px 18px; margin-bottom: 14px;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 10px 30px rgba(99, 102, 241, 0.05);
@@ -1666,6 +1666,17 @@ body[data-preview] .reveal { opacity: 1; transform: none; }
 .op-plan.is-hidden { background: #fafbfd; }
 .op-plan.is-hidden strong { color: var(--muted); }
 .op-plan-form { animation: fadeUp 0.3s var(--ease) both; }
+/* Packages to buy (menu Paket) */
+.pkg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.pkg-card { display: flex; flex-direction: column; padding: 18px; border: 1px solid #e8ebf3; border-radius: 16px; background: #fff;
+  transition: border-color 0.2s, box-shadow 0.25s var(--ease), transform 0.25s var(--ease); }
+.pkg-card:hover { border-color: #c7d2fe; box-shadow: 0 12px 28px rgba(99, 102, 241, 0.12); transform: translateY(-2px); }
+.pkg-name { font-size: 17px; color: var(--ink); }
+.pkg-price { font-size: 24px; font-weight: 800; color: var(--ink); }
+.pkg-features { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 6px; font-size: 13.5px; }
+.pkg-features i { color: #16a34a; margin-right: 4px; }
+.op-feature-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 16px; }
+.op-tpl-list { display: flex; flex-wrap: wrap; gap: 6px 14px; max-height: 180px; overflow: auto; padding: 10px; border: 1px solid #eef0f6; border-radius: 12px; background: #fafbfd; }
 /* Payment dialog (menu Paket) and payment methods (admin) */
 .pay-methods { display: grid; gap: 10px; }
 .pay-method {

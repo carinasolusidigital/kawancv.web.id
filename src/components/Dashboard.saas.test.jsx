@@ -39,7 +39,7 @@ vi.mock("../lib/supabase", () => {
       from: (t) => (t === "sites" ? sitesQuery() : anyQuery()),
       rpc: (name, args) => {
         rpcs.push(name);
-        if (name === "cvcms_saas_version") return ok(14);
+        if (name === "cvcms_saas_version") return ok(16);
         if (name === "publish_site") return ok("2026-01-02T00:00:00Z");
         return ok(null);
       },
@@ -92,9 +92,9 @@ test("new SaaS user: address, template, profile, published, then the editor", as
   expect(screen.getByRole("link", { name: /kawancv\.web\.id\/andipratama/ })).toHaveAttribute("href", "https://kawancv.web.id/andipratama");
   expect(screen.getByRole("button", { name: /Terbitkan/ })).toBeDisabled(); // just published, nothing new
 
-  // Free plan: Pro templates are marked, the domain needs Pro.
+  // Trial: templates outside the package are marked, the domain needs a paid package.
   fireEvent.click(screen.getAllByRole("button", { name: /^Template/ })[0]);
-  expect((await screen.findAllByText("Pro")).length).toBe(16); // 22 templates, 6 free
+  expect((await screen.findAllByText("Paket lain")).length).toBe(16); // 22 templates, 6 in the trial
   fireEvent.click(screen.getAllByRole("button", { name: /^Domain/ })[0]); // sidebar (Overview also has a shortcut)
   expect(await screen.findByRole("heading", { name: "Alamat gratis" })).toBeInTheDocument();
   expect(screen.getAllByRole("link", { name: "kawancv.web.id/andipratama" }).length).toBeGreaterThan(0);

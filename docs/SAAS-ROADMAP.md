@@ -158,6 +158,8 @@ Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Supabase/Midtrans sungguha
 - [x] Panel operator untuk bisnis: tab Pengguna, Pembayaran (pesanan, status, unduh CSV), penghasilan per bulan, dan Harga (nama paket, deskripsi, harga diatur tanpa ubah kode)
 - [x] Paket diatur dari panel admin (skema v13): tambah paket turunan Pro/Agensi/Institusi dengan nama, harga, dan jumlah situs sendiri; sembunyikan paket lama tanpa memutus pembelinya. Tampilan panel admin diperbarui (sidebar, kartu ringkasan, tab diingat di alamat)
 - [x] Pembayaran manual QRIS dan transfer bank (skema v14) di samping Midtrans: metode diatur admin (nama, bank, nomor rekening, pemilik, logo, gambar QRIS, biaya admin), pengguna mengunggah bukti, admin menyetujui atau menolak
+- [x] Harga sekali bayar, paket aktif selamanya (skema v15); pembeli bulanan/tahunan lama tetap sampai masa aktifnya habis. Panel admin selebar layar
+- [x] Paket dibedakan oleh fitur dan template, diatur admin per paket (skema v16); masa coba menjadi paket "Masa coba" yang bisa diatur; naik paket membayar selisih harga
 - [ ] Centang daftar periksa itu (tugas pemilik produk), lalu undang pengguna beta pertama
 
 ## 5. Metrik yang dipantau

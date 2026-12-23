@@ -5,7 +5,7 @@ import { rupiah } from "../../lib/plans";
 import { CopyButton } from "./ui";
 
 // SaaS: pay a package by Midtrans or by one of the operator's QRIS/bank methods (schema v14).
-// pay = { plan, dur, price, label } to choose a method, or { order } to continue a manual order.
+// pay = { plan, price, label } to choose a method, or { order } to continue a manual order.
 export function MethodLogo({ m }) {
   if (m?.logo_url) return <img src={m.logo_url} alt="" className="pay-logo" />;
   return <span className="pay-logo pay-logo-icon"><i className={`bi ${m?.kind === "qris" ? "bi-qr-code" : "bi-bank"}`}></i></span>;
@@ -22,7 +22,7 @@ export default function PayModal({ pay, methods, onMidtrans, onClose, onDone }) 
     setBusy(m.id);
     setErr("");
     try {
-      const o = await createManualOrder(pay.plan, pay.dur, m.id);
+      const o = await createManualOrder(pay.plan, m.id);
       setOrder({ ...o, method_id: m.id, method_name: m.name, fee: m.fee });
     } catch (e) {
       setErr(e.message);
@@ -54,7 +54,7 @@ export default function PayModal({ pay, methods, onMidtrans, onClose, onDone }) 
               <span className="pay-logo pay-logo-icon"><i className="bi bi-lightning-charge"></i></span>
               <span className="flex-grow-1">
                 <strong>Bayar otomatis</strong>
-                <small>QRIS, Virtual Account, e-wallet lewat Midtrans. Paket langsung aktif.</small>
+                <small>QRIS, Virtual Account, e-wallet lewat Midtrans. Paket langsung aktif selamanya.</small>
               </span>
               <b>{rupiah(pay.price)}</b>
             </button>

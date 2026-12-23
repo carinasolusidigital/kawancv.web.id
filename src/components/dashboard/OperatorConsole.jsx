@@ -3,7 +3,9 @@ import { Button, Form, Spinner } from "react-bootstrap";
 import { proofUrl, resetPlanCatalog, uploadPaymentImage } from "../../lib/content";
 import { MethodLogo } from "./ManualPay";
 import { toCsv } from "../../lib/csv";
-import { PLAN_KINDS, catalogFrom, paymentLabel, rupiah } from "../../lib/plans";
+import { DEFAULT_PLANS, FEATURE_FIELDS, PLAN_KINDS, catalogFrom, featuresOf, isForever, paymentLabel, rupiah } from "../../lib/plans";
+import templates from "../../data/templates";
+import { cvTemplates } from "../CvPage";
 import { fmtDate } from "./ui";
 
 // Operator panel tabs for the business side: users, orders/payments, income, and the plan catalog.
@@ -60,7 +62,7 @@ export function UsersTab({ rows, onSearch }) {
                 <td>{u.sites}</td>
                 <td>{u.paid_sites}</td>
                 <td>{Number(u.paid_total) > 0 ? rupiah(u.paid_total) : "—"}</td>
-                <td className="small">{u.agency_until ? `s.d. ${fmtDate(u.agency_until)}` : "—"}</td>
+                <td className="small">{!u.agency_until ? "—" : isForever(u.agency_until) ? "selamanya" : `s.d. ${fmtDate(u.agency_until)}`}</td>
               </tr>
             ))}
           </tbody>
@@ -165,7 +167,62 @@ export function PaymentsTab({ rows, plans = catalogFrom(), rpc, onChanged }) {
   );
 }
 
-const KIND_LABEL = { pro: "Pro", agency: "Agensi", institution: "Institusi" };
+const KIND_LABEL = { trial: "Masa coba", pro: "Perorangan", agency: "Agensi", institution: "Institusi" };
+
+// Which templates a package may use: all (null) or a picked list.
+function TemplatePick({ label, all, value, onChange, id }) {
+  const picked = Array.isArray(value);
+  const toggle = (tid) => onChange(value.includes(tid) ? value.filter((x) => x !== tid) : [...value, tid]);
+  return (
+    <fieldset className="col-12">
+      <legend className="form-label mb-1">{label}</legend>
+      <div className="d-flex gap-3 mb-2">
+        <Form.Check type="radio" id={`${id}-all`} name={id} label={`Semua (${all.length})`} checked={!picked} onChange={() => onChange(null)} />
+        <Form.Check type="radio" id={`${id}-some`} name={id} label={picked ? `Pilih sendiri (${value.length})` : "Pilih sendiri"} checked={picked} onChange={() => onChange(all.slice(0, 3).map((t) => t.id))} />
+      </div>
+      {picked && (
+        <div className="op-tpl-list">
+          {all.map((t) => <Form.Check key={t.id} id={`${id}-${t.id}`} label={t.name} checked={value.includes(t.id)} onChange={() => toggle(t.id)} />)}
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
+// v16: what a package allows. Missing keys mean the trial's value.
+function FeaturesEditor({ kind, value, onChange, pid }) {
+  const f = featuresOf(value);
+  const set = (k, v) => onChange({ ...f, [k]: v });
+  return (
+    <>
+      <TemplatePick id={`plan-${pid}-tpl`} label="Template situs" all={templates} value={f.templates} onChange={(v) => set("templates", v)} />
+      <TemplatePick id={`plan-${pid}-cvtpl`} label="Template CV" all={cvTemplates} value={f.cv_templates} onChange={(v) => set("cv_templates", v)} />
+      <div className="col-12">
+        <div className="op-feature-grid">
+          {FEATURE_FIELDS.filter(([k]) => k !== "csv_import" || kind === "agency" || kind === "institution").map(([k, label, type]) => (
+            type === "bool" ? (
+              <Form.Check key={k} type="switch" id={`plan-${pid}-${k}`} label={label} checked={!!f[k]} onChange={(e) => set(k, e.target.checked)} />
+            ) : (
+              <Form.Group key={k} controlId={`plan-${pid}-${k}`}>
+                <Form.Label className="small">{label}</Form.Label>
+                <div className="d-flex gap-2">
+                  <Form.Control size="sm" type="number" min={type === "limit" ? 1 : 0} max={102400} value={f[k] ?? ""} placeholder={type === "limit" ? "kosong = tanpa batas" : ""}
+                    required={type !== "limit"} onChange={(e) => set(k, e.target.value === "" ? (type === "limit" ? null : 0) : Number(e.target.value))} />
+                  {k === "ai_quota" && (
+                    <Form.Select size="sm" aria-label="Kuota AI per" value={f.ai_per} onChange={(e) => set("ai_per", e.target.value)} style={{ maxWidth: 110 }}>
+                      <option value="day">per hari</option>
+                      <option value="month">per bulan</option>
+                    </Form.Select>
+                  )}
+                </div>
+              </Form.Group>
+            )
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
 const slugify = (t) => t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").replace(/^(\d)/, "p-$1").slice(0, 30);
 
 // Add (row null) or edit one package. The kind of an existing package is fixed; empty monthly price = yearly only.
@@ -173,8 +230,10 @@ function PlanForm({ row, taken, rpc, onDone, onCancel }) {
   const isNew = !row;
   const [f, setF] = useState({
     kind: row?.kind || "pro", name: row?.name || "", description: row?.description || "",
-    month: row?.price_month ?? "", year: row?.price_year ?? "", sites: row?.max_sites ?? 10, sort: row?.sort ?? 0,
+    price: row?.price ?? "", sites: row?.max_sites ?? 10, sort: row?.sort ?? 0,
+    features: row?.features || DEFAULT_PLANS.pro.features,
   });
+  const trial = f.kind === "trial";
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -187,8 +246,9 @@ function PlanForm({ row, taken, rpc, onDone, onCancel }) {
     try {
       await rpc("admin_save_plan", {
         p_id: id, p_kind: f.kind, p_name: f.name, p_description: f.description,
-        p_month: f.month === "" ? null : Number(f.month), p_year: Number(f.year),
-        p_sites: f.kind === "pro" ? null : Number(f.sites), p_active: row ? row.active : true, p_sort: Number(f.sort) || 0,
+        p_price: trial ? 0 : Number(f.price),
+        p_sites: f.kind === "pro" || trial ? null : Number(f.sites), p_active: row ? row.active : true, p_sort: Number(f.sort) || 0,
+        p_features: f.features,
       });
       resetPlanCatalog();
       onDone(isNew ? `Paket ${f.name} ditambahkan.` : "Tersimpan. Harga baru berlaku untuk pesanan berikutnya.");
@@ -206,22 +266,23 @@ function PlanForm({ row, taken, rpc, onDone, onCancel }) {
           <Form.Control required maxLength={40} value={f.name} onChange={set("name")} isInvalid={dup || (isNew && f.name && id.length < 2)} autoFocus={isNew} />
           <Form.Control.Feedback type="invalid">{dup ? "Sudah ada paket dengan nama ini." : "Pakai huruf atau angka."}</Form.Control.Feedback>
         </Form.Group>
-        <Form.Group className="col-md-6" controlId={`plan-${pid}-kind`}>
-          <Form.Label>Jenis</Form.Label>
-          <Form.Select value={f.kind} onChange={set("kind")} disabled={!isNew}>
-            {Object.entries(PLAN_KINDS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-          </Form.Select>
-          <Form.Text muted>{isNew ? "Fitur mengikuti jenisnya." : "Jenis tidak bisa diubah. Buat paket baru bila perlu."}</Form.Text>
-        </Form.Group>
-        <Form.Group className="col-6 col-md-3" controlId={`plan-${pid}-month`}>
-          <Form.Label>Harga per bulan (Rp)</Form.Label>
-          <Form.Control type="number" min={1000} step={1000} value={f.month} onChange={set("month")} placeholder="kosong = tahunan saja" />
-        </Form.Group>
-        <Form.Group className="col-6 col-md-3" controlId={`plan-${pid}-year`}>
-          <Form.Label>Harga per tahun (Rp)</Form.Label>
-          <Form.Control required type="number" min={1000} step={1000} value={f.year} onChange={set("year")} />
-        </Form.Group>
-        {f.kind !== "pro" && (
+        {!trial && (
+          <Form.Group className="col-md-6" controlId={`plan-${pid}-kind`}>
+            <Form.Label>Jenis</Form.Label>
+            <Form.Select value={f.kind} onChange={set("kind")} disabled={!isNew}>
+              {Object.entries(PLAN_KINDS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </Form.Select>
+            <Form.Text muted>{isNew ? "Jumlah situs per akun. Fitur diatur di bawah." : "Jenis tidak bisa diubah. Buat paket baru bila perlu."}</Form.Text>
+          </Form.Group>
+        )}
+        {!trial && (
+          <Form.Group className="col-6 col-md-3" controlId={`plan-${pid}-price`}>
+            <Form.Label>Harga sekali bayar (Rp)</Form.Label>
+            <Form.Control required type="number" min={1000} step={1000} value={f.price} onChange={set("price")} />
+            <Form.Text muted>Paket aktif selamanya.</Form.Text>
+          </Form.Group>
+        )}
+        {(f.kind === "agency" || f.kind === "institution") && (
           <Form.Group className="col-6 col-md-3" controlId={`plan-${pid}-sites`}>
             <Form.Label>Jumlah situs</Form.Label>
             <Form.Control required type="number" min={2} max={1000} value={f.sites} onChange={set("sites")} />
@@ -236,6 +297,8 @@ function PlanForm({ row, taken, rpc, onDone, onCancel }) {
           <Form.Control as="textarea" rows={2} maxLength={300} value={f.description} onChange={set("description")} />
           <Form.Text muted>Tampil di halaman depan dan menu Paket. Maksimal 300 karakter.</Form.Text>
         </Form.Group>
+        <div className="col-12"><strong className="d-block mt-2">Fitur paket{trial ? " (selama masa coba 30 hari)" : ""}</strong></div>
+        <FeaturesEditor kind={f.kind} pid={pid} value={f.features} onChange={(v) => setF((x) => ({ ...x, features: v }))} />
       </div>
       {err && <div className="text-danger small mt-2">{err}</div>}
       <div className="d-flex gap-2 mt-3">
@@ -245,6 +308,13 @@ function PlanForm({ row, taken, rpc, onDone, onCancel }) {
     </Form>
   );
 }
+
+const featureSummary = (features) => {
+  const f = featuresOf(features);
+  const n = (list, all) => (Array.isArray(list) ? `${list.length}/${all}` : "semua");
+  return [`Template ${n(f.templates, templates.length)}`, `CV ${n(f.cv_templates, cvTemplates.length)}`, f.portfolio == null ? "portofolio tanpa batas" : `${f.portfolio} portofolio`,
+    `${f.storage_mb} MB`, `AI ${f.ai_quota}/${f.ai_per === "day" ? "hari" : "bulan"}`, ...FEATURE_FIELDS.filter(([k, , t]) => t === "bool" && f[k]).map(([, l]) => l)].join(" · ");
+};
 
 export function PricesTab({ rows, rpc, onSaved }) {
   const plans = catalogFrom(rows);
@@ -262,8 +332,8 @@ export function PricesTab({ rows, rpc, onSaved }) {
     setMsg(null);
     try {
       await rpc("admin_save_plan", {
-        p_id: p.id, p_kind: p.kind, p_name: p.name, p_description: p.description, p_month: p.price_month ?? null,
-        p_year: p.price_year, p_sites: p.max_sites, p_active: !p.active, p_sort: p.sort ?? 0,
+        p_id: p.id, p_kind: p.kind, p_name: p.name, p_description: p.description,
+        p_price: p.price, p_sites: p.max_sites, p_active: !p.active, p_sort: p.sort ?? 0, p_features: p.features,
       });
       resetPlanCatalog();
       done(p.active ? `Paket ${p.name} disembunyikan.` : `Paket ${p.name} tampil lagi.`);
@@ -294,18 +364,21 @@ export function PricesTab({ rows, rpc, onSaved }) {
             <strong className="fs-6">{p.name}</strong>
             <span className="domain-badge">{KIND_LABEL[p.kind]}{p.max_sites ? ` · ${p.max_sites} situs` : ""}</span>
             {!p.active && <span className="domain-badge wait">Disembunyikan</span>}
-            <span className="ms-auto text-muted small">{p.price_month ? `${rupiah(p.price_month)}/bln · ` : ""}{rupiah(p.price_year)}/thn</span>
+            <span className="ms-auto text-muted small">{p.kind === "trial" ? "Gratis 30 hari" : `${rupiah(p.price)} sekali bayar`}</span>
           </div>
           {editing === p.id ? (
             <div className="mt-3"><PlanForm row={p} taken={[]} rpc={rpc} onDone={done} onCancel={() => setEditing(null)} /></div>
           ) : (
             <>
               {p.description && <p className="text-muted small mb-2 mt-1">{p.description}</p>}
+              <p className="small text-muted mb-2">{featureSummary(p.features)}</p>
               <div className="d-flex gap-2 mt-2">
-                <Button size="sm" variant="light" onClick={() => { setEditing(p.id); setMsg(null); }}><i className="bi bi-pencil"></i> Ubah</Button>
-                <Button size="sm" variant={p.active ? "outline-danger" : "outline-success"} disabled={busy === p.id} onClick={() => toggle(p)}>
-                  {busy === p.id ? <Spinner size="sm" /> : p.active ? <><i className="bi bi-eye-slash"></i> Sembunyikan</> : <><i className="bi bi-eye"></i> Tampilkan</>}
-                </Button>
+                <Button size="sm" variant="light" onClick={() => { setEditing(p.id); setMsg(null); }}><i className="bi bi-pencil"></i> {p.kind === "trial" ? "Atur fitur" : "Ubah"}</Button>
+                {p.kind !== "trial" && (
+                  <Button size="sm" variant={p.active ? "outline-danger" : "outline-success"} disabled={busy === p.id} onClick={() => toggle(p)}>
+                    {busy === p.id ? <Spinner size="sm" /> : p.active ? <><i className="bi bi-eye-slash"></i> Sembunyikan</> : <><i className="bi bi-eye"></i> Tampilkan</>}
+                  </Button>
+                )}
               </div>
             </>
           )}

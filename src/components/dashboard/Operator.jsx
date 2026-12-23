@@ -6,7 +6,7 @@ import { ROOT_DOMAIN } from "../../lib/edition";
 import { siteUrl } from "../../lib/tenant";
 import { fmtDate } from "./ui";
 import { Empty, MethodsTab, PaymentsTab, PricesTab, RevenueTable, UsersTab } from "./OperatorConsole";
-import { catalogFrom, rupiah } from "../../lib/plans";
+import { catalogFrom, isForever, rupiah } from "../../lib/plans";
 
 // SaaS super-admin at /admin (owners use /users). Every call is an RPC that refuses non-operators server-side.
 const reasonLabel = Object.fromEntries(REPORT_REASONS);
@@ -196,7 +196,7 @@ export default function Operator() {
                     </td>
                     <td>
                       {r.plan || "—"}
-                      {r.plan && r.plan !== "free" && <div className="small text-muted">{r.pro_until ? `s.d. ${fmtDate(r.pro_until)}` : "tanpa batas"}</div>}
+                      {r.plan && r.plan !== "free" && <div className="small text-muted">{isForever(r.pro_until) ? "selamanya" : `s.d. ${fmtDate(r.pro_until)}`}</div>}
                     </td>
                     <td>{r.status && <span className={`domain-badge ${r.status === "active" ? "ok" : "wait"}`}>{r.status === "active" ? "Aktif" : "Nonaktif"}</span>}</td>
                     <td>{r.open_reports > 0 ? <span className="badge bg-danger">{r.open_reports}</span> : ""}</td>

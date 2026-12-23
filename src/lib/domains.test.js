@@ -1,3 +1,4 @@
+import { DEFAULT_PLANS, TRIAL_FEATURES, isPro } from "./plans";
 import { handleDomain, normalizeDomain } from "./domains";
 
 const ROOT = "kawancv.web.id";
@@ -38,6 +39,7 @@ function world({ site = { id: "s1", slug: "andi", custom_domain: null, domain_ve
     state.log.push({ method, url, body, auth: init.headers?.Authorization });
     const u = new URL(url);
     if (u.pathname === "/auth/v1/user") return init.headers.Authorization === "Bearer good" ? res(200, { id: "u1" }) : res(401, {});
+    if (u.pathname === "/rest/v1/rpc/cvcms_site_features") return res(200, isPro(site) ? DEFAULT_PLANS.pro.features : TRIAL_FEATURES);
     if (u.pathname === "/rest/v1/sites" && method === "GET") {
       if (u.searchParams.get("owner_id")) return res(200, [{ owner_id: "u1", ...state.site }]);
       return res(200, takenBy ? [{ id: takenBy }] : []);

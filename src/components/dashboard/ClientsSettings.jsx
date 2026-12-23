@@ -3,7 +3,7 @@ import { Button, Form, Spinner } from "react-bootstrap";
 import { bulkCreateSites, inviteUrl, saveBrand, sitesOverview } from "../../lib/content";
 import { parseCsv, studentRows, toCsv } from "../../lib/csv";
 import { ROOT_DOMAIN } from "../../lib/edition";
-import { AGENCY_SITES, INSTITUTION_SITES } from "../../lib/plans";
+import { AGENCY_SITES, INSTITUTION_SITES, isForever } from "../../lib/plans";
 import { siteUrl } from "../../lib/tenant";
 import { Panel, fmtDate } from "./ui";
 
@@ -77,7 +77,7 @@ export default function ClientsSettings({ agency, notify, go, onOpen }) {
 
   return (
     <>
-      <Panel title={`Semua situs (${sites?.length ?? "…"}/${agency.max_sites})`} desc={`Paket aktif sampai ${fmtDate(agency.until)}.`}>
+      <Panel title={`Semua situs (${sites?.length ?? "…"}/${agency.max_sites})`} desc={isForever(agency.until) ? "Paket aktif selamanya." : `Paket aktif sampai ${fmtDate(agency.until)}.`}>
         {!sites && <p className="text-muted mb-0"><Spinner size="sm" /> Memuat…</p>}
         {sites && (
           <div className="table-responsive">

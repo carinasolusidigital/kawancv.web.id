@@ -1,5 +1,5 @@
+import { DEFAULT_PLANS, TRIAL_FEATURES, isPro } from "./plans";
 import { AI_MODEL, handleAi } from "./ai";
-import { AI_QUOTA } from "./plans";
 
 const env = { supabaseUrl: "https://sb.test", anonKey: "anon", serviceKey: "service", anthropicKey: "sk-ant" };
 const later = new Date(Date.now() + 864e5).toISOString();
@@ -12,6 +12,7 @@ function world({ site = { id: "s1", status: "active", plan: "pro", pro_until: la
     if (u.pathname === "/auth/v1/user") return init.headers.Authorization === "Bearer tok" ? res(200, { id: "u1" }) : res(401, {});
     if (u.pathname === "/rest/v1/sites") return res(200, site ? [{ owner_id: "u1", ...site }] : []);
     if (u.pathname === "/rest/v1/site_editors") return res(200, state.editor ? [{ site_id: "s9" }] : []);
+    if (u.pathname === "/rest/v1/rpc/cvcms_site_features") return res(200, isPro(site) ? DEFAULT_PLANS.pro.features : TRIAL_FEATURES);
     if (u.pathname === "/rest/v1/rpc/cvcms_ai_take") return state.takes.push(JSON.parse(init.body)), res(200, left);
     throw new Error(`unexpected ${url}`);
   };
@@ -25,7 +26,7 @@ test("improve: Pro owner gets Claude's text, quota taken with the Pro limit", as
   const w = world();
   const r = await w.run({ task: "improve", text: "saya suka coding", role: "Developer" });
   expect(r).toEqual({ status: 200, json: { text: "Bio baru" } });
-  expect(w.state.takes).toEqual([{ p_site: "s1", p_limit: AI_QUOTA.pro, p_month: false }]);
+  expect(w.state.takes).toEqual([{ p_site: "s1", p_limit: DEFAULT_PLANS.pro.features.ai_quota, p_month: false }]);
   const { key, req } = w.state.calls[0];
   expect(key).toBe("sk-ant");
   expect(req).toMatchObject({ model: AI_MODEL, fallbacks: "default", betas: ["server-side-fallback-2026-07-01"] });
@@ -37,8 +38,8 @@ test("free plan uses the small limit; quota reached gives 429 without calling Cl
   const free = world({ site: { id: "s1", status: "active", plan: "free", pro_until: null }, left: false });
   const r = await free.run({ task: "improve", text: "halo" });
   expect(r.status).toBe(429);
-  expect(r.json.error).toContain("Upgrade");
-  expect(free.state.takes[0]).toEqual({ p_site: "s1", p_limit: AI_QUOTA.free, p_month: true }); // free: per month
+  expect(r.json.error).toContain("Kuota 5");
+  expect(free.state.takes[0]).toEqual({ p_site: "s1", p_limit: TRIAL_FEATURES.ai_quota, p_month: true }); // free: per month
   expect(free.state.calls).toEqual([]);
 });
 
@@ -78,7 +79,7 @@ test("site switcher: an invited editor may use AI on that site, a stranger may n
   const site = { id: "s9", owner_id: "agency", status: "active", plan: "business", pro_until: later };
   const editor = world({ site, editor: true });
   expect((await editor.run({ task: "improve", text: "x" }, "tok", "s9")).status).toBe(200);
-  expect(editor.state.takes[0]).toEqual({ p_site: "s9", p_limit: AI_QUOTA.pro, p_month: false });
+  expect(editor.state.takes[0]).toEqual({ p_site: "s9", p_limit: DEFAULT_PLANS.pro.features.ai_quota, p_month: false });
   const stranger = world({ site });
   expect((await stranger.run({ task: "improve", text: "x" }, "tok", "s9")).status).toBe(404);
   expect(stranger.state.calls).toEqual([]);

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { AVATAR as Foto, currentSite, getEvents, getVisits } from "../../lib/content";
+import { AVATAR as Foto, currentSite, siteFeatures, getEvents, getVisits } from "../../lib/content";
 import { isSaas } from "../../lib/edition";
-import { FREE_STATS_DAYS, isPro } from "../../lib/plans";
+
 import { supabase } from "../../lib/supabase";
 import { getTemplate } from "../../data/templates";
 import { navGroups, sections } from "./config";
@@ -10,31 +10,32 @@ import { Panel } from "./ui";
 function Visits() {
   const [all, setAll] = useState(null);
   const [error, setError] = useState(false);
-  const year = isSaas && isPro(currentSite()); // SaaS: Pro keeps a year, free only FREE_STATS_DAYS (enforced by RLS)
+  const days = isSaas ? siteFeatures().stats_days : 365; // v16: per package (enforced by RLS)
+  const year = days > 30;
   useEffect(() => {
     if (supabase) getVisits(year ? 365 : 30).then(setAll, () => setError(true));
   }, [year]);
   if (error) return <p className="text-muted small mb-0">Statistik belum aktif. Jalankan ulang <code>setup.sql</code> versi 2 dari menu Database.</p>;
   if (!all) return <p className="text-muted small mb-0">Memuat…</p>;
-  const days = all.slice(-30);
-  const max = Math.max(1, ...days.map((d) => d.count));
-  const total = days.reduce((a, d) => a + d.count, 0);
-  const week = days.slice(-7).reduce((a, d) => a + d.count, 0);
+  const last = all.slice(-30);
+  const max = Math.max(1, ...last.map((d) => d.count));
+  const total = last.reduce((a, d) => a + d.count, 0);
+  const week = last.slice(-7).reduce((a, d) => a + d.count, 0);
   return (
     <>
       <div className="visit-totals">
         {year && <span><strong>{all.reduce((a, d) => a + d.count, 0)}</strong> 1 tahun</span>}
         <span><strong>{total}</strong> 30 hari</span>
         <span><strong>{week}</strong> 7 hari</span>
-        <span><strong>{days[days.length - 1].count}</strong> hari ini</span>
+        <span><strong>{last[last.length - 1].count}</strong> hari ini</span>
       </div>
       <div className="visit-chart" role="img" aria-label={`Kunjungan 30 hari terakhir: total ${total}`}>
-        {days.map((d) => (
+        {last.map((d) => (
           <span key={d.day} title={`${d.day}: ${d.count}`} style={{ height: `${(d.count / max) * 100}%` }}></span>
         ))}
       </div>
       {isSaas && <Events pro={year} />}
-      {isSaas && !year && <p className="text-muted small mt-2 mb-0">Masa coba menyimpan statistik {FREE_STATS_DAYS} hari terakhir. Pro: 1 tahun dan sumber kunjungan.</p>}
+      {isSaas && days <= 7 && <p className="text-muted small mt-2 mb-0">Paket Anda menyimpan statistik {days} hari terakhir. Paket yang lebih lengkap: lebih lama dan sumber kunjungan.</p>}
     </>
   );
 }

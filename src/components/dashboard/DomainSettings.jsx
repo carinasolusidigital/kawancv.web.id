@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Button, Form, Spinner } from "react-bootstrap";
-import { currentSite, domainRequest } from "../../lib/content";
+import { currentSite, siteFeatures, domainRequest } from "../../lib/content";
 import { normalizeDomain } from "../../lib/domains";
-import { isPro } from "../../lib/plans";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { siteUrl } from "../../lib/tenant";
 import { CopyButton, Panel } from "./ui";
@@ -10,7 +9,7 @@ import { CopyButton, Panel } from "./ui";
 // SaaS: the free <slug>.<root> address, and connecting the user's own domain (api/domain.js does the work).
 export default function DomainSettings({ notify, onChange, go }) {
   const site = currentSite();
-  const pro = isPro(site);
+  const pro = siteFeatures().domain; // v16: domain is a package feature
   const free = siteUrl(site.slug, ROOT_DOMAIN);
   const [info, setInfo] = useState(site.custom_domain ? null : { domain: null }); // null = checking
   const [input, setInput] = useState("");

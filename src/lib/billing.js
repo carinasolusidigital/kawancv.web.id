@@ -1,8 +1,8 @@
 // Pro payments via Midtrans Snap (SaaS): logic behind api/billing.js (checkout) and api/midtrans.js
-// (payment notification). Prepaid: each paid order adds a month or a year of Pro.
+// (payment notification). Each package is paid once and never ends (schema v15).
 // env: { supabaseUrl, anonKey, serviceKey, midtransServerKey, midtransProduction }
 import { createHash, timingSafeEqual } from "node:crypto";
-import { catalogFrom, paymentLabel, periodOf, planOf } from "./plans.js";
+import { periodOf } from "./plans.js";
 import { reply, supabaseAdmin } from "./server.js";
 
 const snapUrl = (env) => `https://app${env.midtransProduction ? "" : ".sandbox"}.midtrans.com/snap/v1/transactions`;
@@ -13,21 +13,23 @@ export async function handleCheckout({ token, body = {}, origin, site: siteId },
   const { sb, getUser, findSite } = supabaseAdmin(env, f);
   const user = await getUser(token);
   if (!user) return reply(401, { error: "Sesi berakhir. Silakan masuk lagi." });
-  // Legacy body { period: "agency-year" } = the seeded package of that kind.
-  const dur = String(body.period || "").endsWith("year") ? "year" : String(body.period || "").endsWith("month") ? "month" : "";
-  const planId = typeof body.plan === "string" ? body.plan : planOf(body.period);
-  if (!dur) return reply(400, { error: "Pilih paket bulanan atau tahunan." });
+  // v15: every package is paid once and never ends.
+  const planId = typeof body.plan === "string" ? body.plan : "";
+  if (!planId) return reply(400, { error: "Pilih paket." });
   const site = await findSite(user, siteId, "id,slug,status");
   if (!site) return reply(404, { error: "Buat situs terlebih dahulu." });
   if (site.status === "suspended") return reply(403, { error: "Situs sedang dinonaktifkan." });
 
-  // Packages as the operator set them (plan_catalog); plans.js defaults if the table can't be read.
-  const cat = await sb("/rest/v1/plan_catalog?select=*");
-  const list = catalogFrom(cat.ok ? await cat.json() : []);
-  const plan = list.find((x) => x.id === planId && x.active);
-  const amount = plan?.[dur === "year" ? "price_year" : "price_month"];
-  if (!(amount > 0)) return reply(400, { error: "Paket ini tidak tersedia. Muat ulang halaman lalu pilih lagi." });
-  const period = periodOf(plan.kind, dur);
+  // v16: the price after the upgrade credit, from the SQL (cvcms_quote): a lower or equal package is refused.
+  const q = await sb("/rest/v1/rpc/cvcms_quote", { method: "POST", body: JSON.stringify({ p_site: site.id, p_plan: planId }) });
+  const quote = q.ok ? (await q.json())[0] : null;
+  if (!quote) {
+    const why = q.ok ? null : await q.json().catch(() => null);
+    return reply(400, { error: why?.code === "P0001" ? why.message : "Paket ini tidak tersedia. Muat ulang halaman lalu pilih lagi." });
+  }
+  const amount = quote.price;
+  const period = periodOf(quote.kind, "once");
+  const plan = { id: planId, max_sites: quote.sites };
   const orderId = `kcv-${site.id.slice(0, 8)}-${Date.now().toString(36)}`;
   const saved = await sb("/rest/v1/payments", {
     method: "POST",
@@ -41,7 +43,7 @@ export async function handleCheckout({ token, body = {}, origin, site: siteId },
     headers: { Authorization: "Basic " + btoa(env.midtransServerKey + ":"), Accept: "application/json", "content-type": "application/json" },
     body: JSON.stringify({
       transaction_details: { order_id: orderId, gross_amount: amount },
-      item_details: [{ id: `${plan.id}-${dur}`.slice(0, 50), price: amount, quantity: 1, name: `KawanCV ${paymentLabel({ plan: plan.id, period }, list)}`.slice(0, 50) }],
+      item_details: [{ id: plan.id, price: amount, quantity: 1, name: `KawanCV ${quote.name} ${quote.credit ? "(upgrade)" : "selamanya"}`.slice(0, 50) }],
       customer_details: { email: user.email },
       callbacks: { finish: `${origin}/users?bayar=selesai` },
     }),

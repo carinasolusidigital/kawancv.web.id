@@ -1,11 +1,13 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MethodsTab, PaymentsTab, PricesTab } from "./OperatorConsole";
+import { DEFAULT_PLANS, featuresOf } from "../../lib/plans";
+import templates from "../../data/templates";
 
 vi.mock("../../lib/supabase", () => ({ supabase: null }));
 
 const plans = [
-  { id: "pro", kind: "pro", name: "Pro", description: "x", price_month: 29000, price_year: 249000, active: true, sort: 1, updated_at: "2026-12-01T00:00:00Z" },
-  { id: "institution", kind: "institution", name: "Institusi", description: "", price_month: null, price_year: 2500000, max_sites: 300, active: true, sort: 3, updated_at: "2026-12-01T00:00:00Z" },
+  { id: "pro", kind: "pro", name: "Pro", description: "x", price: 249000, active: true, sort: 1, updated_at: "2026-12-01T00:00:00Z" },
+  { id: "institution", kind: "institution", name: "Institusi", description: "", price: 2500000, max_sites: 300, active: true, sort: 3, updated_at: "2026-12-01T00:00:00Z" },
 ];
 
 test("prices tab edits a package, keeping its id, kind and visibility", async () => {
@@ -16,11 +18,28 @@ test("prices tab edits a package, keeping its id, kind and visibility", async ()
   fireEvent.click(screen.getAllByRole("button", { name: /Ubah/ })[0]);
   expect(screen.getByLabelText("Jenis")).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Nama paket"), { target: { value: "Premium" } });
-  fireEvent.change(screen.getByLabelText("Harga per bulan (Rp)"), { target: { value: "39000" } });
+  fireEvent.change(screen.getByLabelText("Harga sekali bayar (Rp)"), { target: { value: "399000" } });
   fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
   expect(await screen.findByText(/Tersimpan/)).toBeInTheDocument();
-  expect(calls[0]).toEqual({ name: "admin_save_plan", args: { p_id: "pro", p_kind: "pro", p_name: "Premium", p_description: "x", p_month: 39000, p_year: 249000, p_sites: null, p_active: true, p_sort: 1 } });
+  const { p_features, ...args } = calls[0].args;
+  expect(args).toEqual({ p_id: "pro", p_kind: "pro", p_name: "Premium", p_description: "x", p_price: 399000, p_sites: null, p_active: true, p_sort: 1 });
+  expect(p_features).toEqual(featuresOf(DEFAULT_PLANS.pro.features)); // a row without features gets Pro's
   expect(onSaved).toHaveBeenCalled();
+});
+
+test("features editor: templates picked by hand, a switch, a limit and the AI period reach admin_save_plan", async () => {
+  const calls = [];
+  render(<PricesTab rpc={async (name, args) => calls.push(args)} onSaved={() => {}} rows={plans} />);
+  fireEvent.click(screen.getAllByRole("button", { name: /Ubah/ })[0]);
+  fireEvent.click(screen.getAllByLabelText("Pilih sendiri")[0]); // site templates: first 3 ticked
+  fireEvent.click(screen.getByLabelText(templates[1].name)); // untick the second
+  fireEvent.click(screen.getByLabelText("Domain sendiri"));
+  fireEvent.change(screen.getByLabelText("Item portofolio"), { target: { value: "3" } });
+  fireEvent.change(screen.getByLabelText("Kuota AI per"), { target: { value: "month" } });
+  expect(screen.queryByLabelText("Impor CSV siswa")).toBeNull(); // only for Agency/Institution
+  fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+  await screen.findByText(/Tersimpan/);
+  expect(calls[0].p_features).toMatchObject({ templates: [templates[0].id, templates[2].id], cv_templates: null, domain: false, portfolio: 3, ai_per: "month" });
 });
 
 test("prices tab adds a package with an id from its name, and hides one after confirming", async () => {
@@ -30,11 +49,11 @@ test("prices tab adds a package with an id from its name, and hides one after co
   fireEvent.click(screen.getByRole("button", { name: /Tambah paket/ }));
   fireEvent.change(screen.getByLabelText("Nama paket"), { target: { value: "Agensi Besar" } });
   fireEvent.change(screen.getByLabelText("Jenis"), { target: { value: "agency" } });
-  fireEvent.change(screen.getByLabelText("Harga per tahun (Rp)"), { target: { value: "2900000" } });
+  fireEvent.change(screen.getByLabelText("Harga sekali bayar (Rp)"), { target: { value: "2900000" } });
   fireEvent.change(screen.getByLabelText("Jumlah situs"), { target: { value: "25" } });
   fireEvent.click(screen.getAllByRole("button", { name: "Tambah paket" }).at(-1));
   expect(await screen.findByText("Paket Agensi Besar ditambahkan.")).toBeInTheDocument();
-  expect(calls[0].args).toMatchObject({ p_id: "agensi-besar", p_kind: "agency", p_month: null, p_year: 2900000, p_sites: 25, p_active: true });
+  expect(calls[0].args).toMatchObject({ p_id: "agensi-besar", p_kind: "agency", p_price: 2900000, p_sites: 25, p_active: true });
 
   window.confirm = () => true;
   fireEvent.click(screen.getAllByRole("button", { name: /Sembunyikan/ })[1]);

@@ -790,18 +790,19 @@ select t_ok((select count(*) from public.site_revisions where site_id = current_
 reset role;
 
 -- ---------- Operator console: plan catalog, users, payments, revenue ----------
+select set_config('t.prof', (select features::text from public.plan_catalog where id = 'pro'), false);
 set role anon;
 select set_config('request.jwt.claims', '', false);
-select t_ok((select price_month from public.plan_catalog where id = 'pro') = 29000, 'anyone reads the plan catalog');
+select t_ok((select price from public.plan_catalog where id = 'pro') = 249000, 'anyone reads the plan catalog');
 do $$ begin
-  update public.plan_catalog set price_month = 1000 where id = 'pro';
+  update public.plan_catalog set price = 1000 where id = 'pro';
   raise exception 'FAIL: anon changed a price';
 exception when insufficient_privilege then raise notice 'ok - visitors cannot change prices';
 end $$;
 set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
 do $$ begin
-  perform public.admin_save_plan('pro', 'pro', 'Murah', '', 1000, 1000, null, true, 1);
+  perform public.admin_save_plan('pro', 'pro', 'Murah', '', 1000, null, true, 1, current_setting('t.prof')::jsonb);
   raise exception 'FAIL: user set a price';
 exception when insufficient_privilege then raise notice 'ok - only operators set prices';
 end $$;
@@ -811,33 +812,33 @@ do $$ begin
 exception when insufficient_privilege then raise notice 'ok - users, payments and revenue are for operators only';
 end $$;
 select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
-select public.admin_save_plan('pro', 'pro', ' Pro Plus ', 'Paket lengkap', 39000, 349000, null, true, 1);
-select t_ok((select name = 'Pro Plus' and price_month = 39000 and price_year = 349000 from public.plan_catalog where id = 'pro'), 'operator sets name, description and prices');
+select public.admin_save_plan('pro', 'pro', ' Pro Plus ', 'Paket lengkap', 399000, null, true, 1, current_setting('t.prof')::jsonb);
+select t_ok((select name = 'Pro Plus' and price = 399000 from public.plan_catalog where id = 'pro'), 'operator sets name, description and prices');
 do $$ begin
-  perform public.admin_save_plan('pro', 'pro', 'Pro', '', 500, 349000, null, true, 1);
+  perform public.admin_save_plan('pro', 'pro', 'Pro', '', 500, null, true, 1, current_setting('t.prof')::jsonb);
   raise exception 'FAIL: price below minimum';
 exception when check_violation then raise notice 'ok - prices below Rp1.000 are refused';
 end $$;
-select public.admin_save_plan('agensi-besar', 'agency', 'Agensi Besar', '', null, 2900000, 25, true, 4);
-select t_ok((select kind = 'agency' and max_sites = 25 and price_month is null and active from public.plan_catalog where id = 'agensi-besar'),
-  'operator adds a yearly-only package of an existing kind');
+select public.admin_save_plan('agensi-besar', 'agency', 'Agensi Besar', '', 2900000, 25, true, 4, '{}'::jsonb);
+select t_ok((select kind = 'agency' and max_sites = 25 and price = 2900000 and active from public.plan_catalog where id = 'agensi-besar'),
+  'operator adds a package of an existing kind');
 do $$ begin
-  perform public.admin_save_plan('agensi-besar', 'pro', 'Agensi Besar', '', null, 2900000, null, true, 4);
+  perform public.admin_save_plan('agensi-besar', 'pro', 'Agensi Besar', '', 2900000, null, true, 4, '{}'::jsonb);
   raise exception 'FAIL: kind changed';
 exception when sqlstate 'P0001' then raise notice 'ok - the kind of a package never changes';
 end $$;
 do $$ begin
-  perform public.admin_save_plan('agensi-kecil', 'agency', 'Agensi Kecil', '', 99000, 990000, null, true, 5);
+  perform public.admin_save_plan('agensi-kecil', 'agency', 'Agensi Kecil', '', 990000, null, true, 5, '{}'::jsonb);
   raise exception 'FAIL: agency without sites';
 exception when sqlstate 'P0001' then raise notice 'ok - agency packages need a site count';
 end $$;
 do $$ begin
-  perform public.admin_save_plan('Bad Id!', 'pro', 'X', '', 1000, 10000, null, true, 0);
+  perform public.admin_save_plan('Bad Id!', 'pro', 'X', '', 10000, null, true, 0, '{}'::jsonb);
   raise exception 'FAIL: bad id';
 exception when check_violation then raise notice 'ok - package ids are lowercase slugs';
 end $$;
-select public.admin_save_plan('agensi-besar', 'agency', 'Agensi Besar', '', null, 2900000, 25, false, 4);
-select t_ok((select not active from public.plan_catalog where id = 'agensi-besar') and (select count(*) from public.plan_catalog) = 4,
+select public.admin_save_plan('agensi-besar', 'agency', 'Agensi Besar', '', 2900000, 25, false, 4, '{}'::jsonb);
+select t_ok((select not active from public.plan_catalog where id = 'agensi-besar') and (select count(*) from public.plan_catalog) = 5,
   'hiding a package keeps its row');
 reset role;
 insert into public.payments (order_id, site_id, period, plan, sites, amount)
@@ -845,6 +846,12 @@ insert into public.payments (order_id, site_id, period, plan, sites, amount)
 select t_ok(public.cvcms_apply_payment('kcv-big', 'paid', 2900000, '{}') = 'paid', 'operator-added package payment applied');
 select t_ok((select max_sites = 400 and kind = 'institution' from public.agencies where user_id = 'eeeeeeee-0000-0000-0000-000000000005'),
   'a package''s own site count applies; an institution stays one');
+insert into public.payments (order_id, site_id, period, plan, sites, amount)
+  select 'kcv-life', id, 'agency-once', 'agency', 10, 1490000 from public.sites where slug = 'eka';
+select t_ok(public.cvcms_apply_payment('kcv-life', 'paid', 1490000, '{}') = 'paid', 'one-time agency payment applied');
+select t_ok((select until = '9999-12-31'::timestamptz and max_sites = 400 from public.agencies where user_id = 'eeeeeeee-0000-0000-0000-000000000005')
+  and (select bool_and(pro_until = '9999-12-31'::timestamptz) from public.sites where owner_id = 'eeeeeeee-0000-0000-0000-000000000005'),
+  'a one-time agency never ends, nor do its sites, and keeps the larger site count');
 select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
 set role authenticated;
 select t_ok((select plan from public.admin_payments() where order_id = 'kcv-big') = 'agensi-besar', 'orders show the package bought');
@@ -852,10 +859,12 @@ select t_ok((select count(*) from public.admin_users() where email = 'andi@conto
 select t_ok((select count(*) from public.admin_payments('paid')) >= 1 and (select count(*) from public.admin_payments()) >= (select count(*) from public.admin_payments('paid')),
   'operator lists orders, filterable by status');
 select t_ok((select coalesce(sum(revenue), 0) from public.admin_revenue()) > 0, 'operator sees income per month');
-select public.admin_save_plan('pro', 'pro', 'Pro', 'Semua template, domain sendiri, dua bahasa, dan statistik 1 tahun.', 29000, 249000, null, true, 1);
+select public.admin_save_plan('pro', 'pro', 'Pro', 'Semua template, domain sendiri, dua bahasa, dan statistik 1 tahun.', 249000, null, true, 1, current_setting('t.prof')::jsonb);
 reset role;
 
 -- ---------- Manual payments: QRIS / bank transfer methods, orders, proofs, review ----------
+reset role;
+update public.sites set pro_until = now() + interval '1 day' where slug = 'andi'; -- a dated Pro: no upgrade credit yet
 set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
 do $$ begin
@@ -878,16 +887,16 @@ select set_config('t.pm_off', (select id::text from public.payment_methods where
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
 select t_ok((select count(*) from public.payment_methods) = 1, 'users see only the active methods');
 do $$ begin
-  perform public.create_manual_order(current_setting('t.site_a')::uuid, 'pro', 'year', current_setting('t.pm_off')::uuid);
+  perform public.create_manual_order(current_setting('t.site_a')::uuid, 'pro', 'once', current_setting('t.pm_off')::uuid);
   raise exception 'FAIL: ordered with a hidden method';
 exception when sqlstate 'P0001' then raise notice 'ok - hidden methods cannot be used';
 end $$;
-select set_config('t.mo', (select order_id from public.create_manual_order(current_setting('t.site_a')::uuid, 'pro', 'year', current_setting('t.pm')::uuid)), false);
+select set_config('t.mo', (select order_id from public.create_manual_order(current_setting('t.site_a')::uuid, 'pro', 'once', current_setting('t.pm')::uuid)), false);
 select t_ok((select amount = 249000 + 2500 and fee = 2500 and method = 'manual' and status = 'pending' and method_name like 'Transfer BCA · BCA 123 456 7890%'
   from public.payments where order_id = current_setting('t.mo')), 'manual order: package price plus the method fee, method kept on the order');
 select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
 do $$ begin
-  perform public.create_manual_order(current_setting('t.site_a')::uuid, 'pro', 'year', current_setting('t.pm')::uuid);
+  perform public.create_manual_order(current_setting('t.site_a')::uuid, 'pro', 'once', current_setting('t.pm')::uuid);
   raise exception 'FAIL: ordered for someone else''s site';
 exception when insufficient_privilege then raise notice 'ok - only the owner orders for a site';
 end $$;
@@ -920,26 +929,63 @@ select t_ok((select count(*) from storage.objects where bucket_id = 'payment-pro
 select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
 select t_ok((select count(*) from storage.objects where bucket_id = 'payment-proofs') = 1, 'operators read proofs');
 select t_ok((select proof_path is not null from public.admin_payments() where order_id = current_setting('t.mo')), 'operator sees the proof on the order');
-reset role;
-update public.sites set pro_until = now() + interval '1 day' where slug = 'andi'; -- a dated Pro, so the extension shows
-select set_config('t.until', (select pro_until::text from public.sites where slug = 'andi'), false);
-set role authenticated;
 select t_ok(public.admin_review_payment(current_setting('t.mo'), true, '') = 'paid', 'operator approves the manual payment');
 reset role;
-select t_ok((select pro_until >= current_setting('t.until')::timestamptz + interval '1 year' from public.sites where slug = 'andi'), 'approving starts the package like Midtrans does');
+select t_ok((select s.plan = 'pro' and s.pro_until is null and p.period = 'once' from public.sites s, public.payments p where s.slug = 'andi' and p.order_id = current_setting('t.mo')),
+  'approving starts the package for good, like Midtrans does');
 set role authenticated;
 do $$ begin
   perform public.admin_review_payment(current_setting('t.mo'), false, 'x');
   raise exception 'FAIL: reviewed twice';
 exception when sqlstate 'P0001' then raise notice 'ok - an order is reviewed once';
 end $$;
+-- v16: upgrades pay the difference.
+select public.admin_save_plan('pro-plus', 'pro', 'Pro Plus', '', 499000, null, true, 5, current_setting('t.prof')::jsonb);
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
-select set_config('t.mo2', (select order_id from public.create_manual_order(current_setting('t.site_a')::uuid, 'pro', 'month', current_setting('t.pm')::uuid)), false);
+select t_ok((select package = 'pro' and lifetime and credit = 249000 from public.site_plan(current_setting('t.site_a')::uuid)),
+  'a package bought for good counts as credit');
+do $$ begin
+  perform public.create_manual_order(current_setting('t.site_a')::uuid, 'pro', 'once', current_setting('t.pm')::uuid);
+  raise exception 'FAIL: bought the same package again';
+exception when sqlstate 'P0001' then raise notice 'ok - only a higher package can be bought';
+end $$;
+select set_config('t.mo2', (select order_id from public.create_manual_order(current_setting('t.site_a')::uuid, 'pro-plus', 'once', current_setting('t.pm')::uuid)), false);
+select t_ok((select amount = 499000 - 249000 + 2500 and plan = 'pro-plus' from public.payments where order_id = current_setting('t.mo2')),
+  'an upgrade costs the difference (plus the method fee)');
 select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
 select t_ok(public.admin_review_payment(current_setting('t.mo2'), false, ' Dana belum masuk ') = 'failed', 'operator rejects a manual payment');
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
 select t_ok((select note = 'Dana belum masuk' and status = 'failed' from public.payments where order_id = current_setting('t.mo2')), 'owner sees why it was rejected');
+
+-- v16: each package has its own features and templates.
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+select public.admin_save_plan('pro-plus', 'pro', 'Pro Plus', '', 499000, null, true, 5,
+  current_setting('t.prof')::jsonb || '{"templates": ["developer"], "portfolio": 1, "video": false, "revisions": 2, "storage_mb": 10}');
 reset role;
+update public.sites set package = 'pro-plus', published = '{"template": "legal", "portfolio": [{"file": "a.jpg"}, {"file": "b.jpg"}]}' where slug = 'andi';
+select t_ok((select public.cvcms_site_features(id) ->> 'revisions' = '2' and public.cvcms_storage_quota(id::text) = 10 * 1048576 from public.sites where slug = 'andi'),
+  'quotas come from the site''s package');
+select t_ok((select data ->> 'template' = 'developer' and jsonb_array_length(data -> 'portfolio') = 1 from public.get_public_site('andi')),
+  'the public site shows only what the package allows');
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+update public.sites set draft = '{"template": "legal"}' where slug = 'andi';
+do $$ begin
+  perform public.publish_site(current_setting('t.site_a')::uuid);
+  raise exception 'FAIL: published a template outside the package';
+exception when sqlstate 'P0001' then raise notice 'ok - publishing checks the package''s templates';
+end $$;
+update public.sites set draft = '{"template": "developer"}' where slug = 'andi';
+select t_ok(public.publish_site(current_setting('t.site_a')::uuid) is not null, 'a template in the package publishes');
+select t_ok((select features -> 'templates' = '["developer"]' from public.site_plan(current_setting('t.site_a')::uuid)), 'the owner reads the package''s features');
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+do $$ begin
+  perform public.site_plan(current_setting('t.site_a')::uuid);
+  raise exception 'FAIL: read another site''s plan';
+exception when insufficient_privilege then raise notice 'ok - only owners and editors read a site''s plan';
+end $$;
+reset role;
+update public.sites set package = null where slug = 'andi';
 
 -- ---------- Deleting a site removes its data ----------
 select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);

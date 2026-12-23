@@ -1,3 +1,4 @@
+import { featuresOf } from "./plans.js";
 // Shared by the serverless functions (api/*): Supabase calls with the service key, and "who is asking".
 // env: { supabaseUrl, anonKey, serviceKey, ... }; f: fetch (injected so tests can fake it).
 
@@ -30,5 +31,10 @@ export function supabaseAdmin(env, f) {
     const ed = await (await sb(`/rest/v1/site_editors?site_id=eq.${site.id}&user_id=eq.${encodeURIComponent(user.id)}&select=site_id`)).json();
     return Array.isArray(ed) && ed.length ? site : null;
   };
-  return { sb, getUser, findSite };
+  // v16: what the site's package allows (trial features if it can't be read).
+  const features = async (siteId) => {
+    const r = await sb("/rest/v1/rpc/cvcms_site_features", { method: "POST", body: JSON.stringify({ p_site: siteId }) });
+    return featuresOf(r.ok ? await r.json() : null);
+  };
+  return { sb, getUser, findSite, features };
 }

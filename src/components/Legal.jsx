@@ -27,7 +27,7 @@ const terms = [
     "Domain sendiri tetap milik Anda dan menjadi tanggung jawab Anda di penyedia domain. Domain yang tidak pernah diverifikasi dapat kami lepaskan.",
   ]],
   ["Paket dan pembayaran", [
-    "Setiap akun mendapat satu masa coba gratis 30 hari sejak situs pertama dibuat, dengan batasan fitur yang tertera di halaman harga. Membuat ulang situs atau situs berikutnya tidak memulai masa coba baru. Paket Pro dibayar di muka per bulan atau per tahun lewat Midtrans dan tidak diperpanjang otomatis.",
+    "Setiap akun mendapat satu masa coba gratis 30 hari sejak situs pertama dibuat, dengan batasan fitur yang tertera di halaman harga. Membuat ulang situs atau situs berikutnya tidak memulai masa coba baru. Paket berbayar (Pro, Agensi, Institusi) dibayar sekali lewat Midtrans atau transfer manual dan aktif selamanya selama layanan KawanCV beroperasi, tanpa langganan. Paket yang dibeli sebelum perubahan ini tetap berlaku sampai masa aktifnya habis.",
     "Setelah masa coba berakhir, atau saat masa Pro berakhir, situs tidak dapat dibuka publik sampai Anda membayar Pro. Kami mengirim email pengingat 7 hari dan 1 hari sebelumnya. Isi Anda tidak dihapus, dashboard tetap bisa dipakai, dan situs langsung tampil lagi setelah pembayaran. Domain sendiri hanya menampilkan situs selama Pro aktif.",
     "Pembayaran yang sudah berhasil tidak dapat dikembalikan, kecuali terjadi kesalahan tagihan atau layanan tidak dapat kami sediakan. Hubungi kami untuk pengajuan.",
     "Perubahan harga diumumkan lebih dulu dan tidak berlaku untuk masa yang sudah dibayar. Layanan diberikan apa adanya, tanpa jaminan ketersediaan 100%.",

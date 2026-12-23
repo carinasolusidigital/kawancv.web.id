@@ -4,7 +4,7 @@ import { fonts, resolveTemplate } from "../data/templates";
 import { safeUrl } from "../data/socials";
 import { DASHBOARD, isSaas, ROOT_DOMAIN } from "./edition";
 import { canonicalUrl, siteBase, tenantKey } from "./tenant";
-import { catalogFrom, isLive, isPro, isVideo } from "./plans";
+import { DEFAULT_PLANS, catalogFrom, featuresOf, isLive, isPro, isVideo } from "./plans";
 
 const TABLE = "site_content";
 const ROW_ID = 1;
@@ -92,8 +92,18 @@ export async function getMySite() {
     // storage blocked: the oldest site
   }
   mySite = data.find((x) => x.id === want) || data[0] || null;
+  if (mySite) mySite = { ...mySite, ...(await sitePlan(mySite)) };
   return mySite;
 }
+
+// v16: { package, lifetime, credit, features } of a site (what its package allows; the SQL enforces it).
+async function sitePlan(site) {
+  const { data, error } = await supabase.rpc("site_plan", { p_site: site.id });
+  const row = !error && Array.isArray(data) ? data[0] : null;
+  return row ? { ...row, features: featuresOf(row.features) } : { package: isPro(site) ? "pro" : "trial", lifetime: false, credit: 0, features: featuresOf(isPro(site) ? DEFAULT_PLANS.pro.features : null) };
+}
+// What the site being edited may use (the trial's features before a site is loaded).
+export const siteFeatures = (site = mySite) => site?.features || featuresOf();
 
 // Site switcher: the dashboard reloads afterwards, so every view starts from the new site.
 export function switchSite(id) {
@@ -193,7 +203,7 @@ export async function updateSite(patch) {
 let catalog = null;
 export function planCatalog() {
   if (!supabase) return Promise.resolve(catalogFrom());
-  catalog ||= supabase.from("plan_catalog").select("id,kind,name,description,price_month,price_year,max_sites,active,sort").then(({ data }) => catalogFrom(data), () => catalogFrom());
+  catalog ||= supabase.from("plan_catalog").select("id,kind,name,description,price,max_sites,active,sort,features").then(({ data }) => catalogFrom(data), () => catalogFrom());
   return catalog;
 }
 export const resetPlanCatalog = () => (catalog = null);
@@ -256,9 +266,9 @@ export async function domainRequest(method, body) {
 }
 
 // ---------- SaaS: Pro plan ----------
-// Midtrans hosted payment page for a package (plan_catalog id) and "month" | "year".
-export async function checkout(plan, period) {
-  const { redirect_url } = await callApi("/api/billing", "POST", { plan, period });
+// Midtrans hosted payment page for a package (plan_catalog id), paid once.
+export async function checkout(plan) {
+  const { redirect_url } = await callApi("/api/billing", "POST", { plan });
   window.location.assign(redirect_url);
 }
 
@@ -270,8 +280,8 @@ export async function paymentMethods() {
   return data;
 }
 // -> { order_id, amount } (package price + the method's fee)
-export async function createManualOrder(plan, dur, method) {
-  const { data, error } = await supabase.rpc("create_manual_order", { p_site: mySite.id, p_plan: plan, p_dur: dur, p_method: method });
+export async function createManualOrder(plan, method) {
+  const { data, error } = await supabase.rpc("create_manual_order", { p_site: mySite.id, p_plan: plan, p_dur: "once", p_method: method });
   if (error) throw error;
   return data[0];
 }
@@ -422,7 +432,7 @@ export async function saveContent(content) {
 }
 
 export async function uploadImage(file, folder) {
-  if (isSaas && file.type.startsWith("video/") && !isPro(mySite)) throw new Error("video khusus paket Pro. Gunakan gambar atau PDF, atau tingkatkan paket.");
+  if (isSaas && file.type.startsWith("video/") && !siteFeatures().video) throw new Error("video tidak termasuk paket Anda. Gunakan gambar atau PDF, atau pilih paket yang lebih lengkap.");
   const ext = file.name.split(".").pop().toLowerCase();
   const path = `${mediaRoot()}${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error } = await supabase.storage.from(BUCKET).upload(path, file, {
@@ -431,7 +441,7 @@ export async function uploadImage(file, folder) {
   });
   // SaaS: the upload policy refuses files once the plan's storage quota is full (schema v10).
   if (error && isSaas && /row-level security/i.test(error.message))
-    throw new Error("ditolak paket Anda: kuota penyimpanan penuh atau video khusus Pro. Hapus file yang tidak dipakai di menu Database, atau tingkatkan paket.");
+    throw new Error("ditolak paket Anda: kuota penyimpanan penuh atau video tidak termasuk paket. Hapus file yang tidak dipakai di menu Database, atau tingkatkan paket.");
   if (error) throw error;
   return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
 }
@@ -542,7 +552,7 @@ export const EMAIL_RE = /^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/;
 // Bump together with cvcms_version() in public/setup.sql whenever the SQL changes.
 export const SCHEMA_VERSION = 2;
 // SaaS: bump together with cvcms_saas_version() in supabase/saas/schema.sql.
-export const SAAS_SCHEMA_VERSION = 14;
+export const SAAS_SCHEMA_VERSION = 16;
 
 // "ready" | "setup" (missing or outdated SQL) | "credentials" (bad URL/key) | "error" (network etc.)
 export async function checkSetup() {

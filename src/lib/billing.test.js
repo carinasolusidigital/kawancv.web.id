@@ -1,3 +1,4 @@
+import { catalogFrom } from "./plans";
 import { createHash } from "node:crypto";
 import { handleCheckout, handleMidtrans } from "./billing";
 
@@ -13,7 +14,11 @@ function world({ site = { id: "1234567890ab", slug: "andi", status: "active" }, 
     state.log.push({ host: u.host, auth: init.headers?.Authorization });
     if (u.pathname === "/auth/v1/user") return init.headers.Authorization === "Bearer good" ? res(200, { id: "u1", email: "andi@contoh.com" }) : res(401, {});
     if (u.pathname === "/rest/v1/sites") return res(200, site ? [{ owner_id: "u1", ...site }] : []);
-    if (u.pathname === "/rest/v1/plan_catalog") return catalog ? res(200, catalog) : res(500, {});
+    if (u.pathname === "/rest/v1/rpc/cvcms_quote") {
+      // like the SQL: the active package's price minus the credit (0 here)
+      const c = catalogFrom(catalog).find((x) => x.id === body.p_plan && x.active && x.kind !== "trial");
+      return c ? res(200, [{ price: c.price, kind: c.kind, sites: c.max_sites, name: c.name, credit: 0 }]) : res(400, { code: "P0001", message: "Paket ini tidak tersedia. Muat ulang halaman lalu pilih lagi." });
+    }
     if (u.pathname === "/rest/v1/payments" && method === "POST") return state.payments.push(body), res(201, null);
     if (u.host === "app.sandbox.midtrans.com") {
       state.snap = { body, auth: init.headers.Authorization };
@@ -27,10 +32,10 @@ function world({ site = { id: "1234567890ab", slug: "andi", status: "active" }, 
 
 test("checkout: pending payment row, then the Midtrans payment page", async () => {
   const { state, f } = world();
-  const r = await handleCheckout({ token: "good", body: { period: "year" }, origin: "https://app.kawancv.web.id" }, env, f);
+  const r = await handleCheckout({ token: "good", body: { plan: "pro" }, origin: "https://app.kawancv.web.id" }, env, f);
   expect(r.status).toBe(200);
   expect(r.json.redirect_url).toContain("midtrans.com");
-  expect(state.payments).toEqual([{ order_id: r.json.order_id, site_id: "1234567890ab", period: "year", plan: "pro", sites: null, amount: 249000 }]);
+  expect(state.payments).toEqual([{ order_id: r.json.order_id, site_id: "1234567890ab", period: "once", plan: "pro", sites: null, amount: 249000 }]);
   expect(state.snap.body.transaction_details).toEqual({ order_id: r.json.order_id, gross_amount: 249000 });
   expect(state.snap.body.callbacks.finish).toBe("https://app.kawancv.web.id/users?bayar=selesai");
   expect(state.snap.auth).toBe("Basic " + btoa("SB-Mid-server-xyz:"));
@@ -40,37 +45,36 @@ test("checkout: pending payment row, then the Midtrans payment page", async () =
 });
 
 test("checkout charges the operator's price and name; falls back to the defaults", async () => {
-  const set = world({ catalog: [{ id: "pro", name: "Premium", price_month: 39000, price_year: 349000 }] });
-  await handleCheckout({ token: "good", body: { period: "month" }, origin: "https://app.kawancv.web.id" }, env, set.f);
-  expect(set.state.payments[0].amount).toBe(39000);
-  expect(set.state.snap.body.item_details[0]).toMatchObject({ price: 39000, name: "KawanCV Premium 1 bulan" });
-  const down = world({ catalog: null });
-  await handleCheckout({ token: "good", body: { period: "agency-year" }, origin: "https://app.kawancv.web.id" }, env, down.f);
-  expect(down.state.payments[0].amount).toBe(1490000);
+  const set = world({ catalog: [{ id: "pro", name: "Premium", price: 399000 }] });
+  await handleCheckout({ token: "good", body: { plan: "pro" }, origin: "https://app.kawancv.web.id" }, env, set.f);
+  expect(set.state.payments[0].amount).toBe(399000);
+  expect(set.state.snap.body.item_details[0]).toMatchObject({ price: 399000, name: "KawanCV Premium selamanya" });
+  const seeded = world({ catalog: [] });
+  await handleCheckout({ token: "good", body: { plan: "agency" }, origin: "https://app.kawancv.web.id" }, env, seeded.f);
+  expect(seeded.state.payments[0]).toMatchObject({ amount: 1490000, period: "agency-once", sites: 10 });
 });
 
 test("checkout of an operator-added package records its kind and site count; hidden packages can't be bought", async () => {
   const catalog = [
-    { id: "agensi-besar", kind: "agency", name: "Agensi Besar", price_month: null, price_year: 2900000, max_sites: 25, active: true },
-    { id: "pro-lama", kind: "pro", name: "Pro Lama", price_month: 19000, price_year: 190000, active: false },
+    { id: "agensi-besar", kind: "agency", name: "Agensi Besar", price: 2900000, max_sites: 25, active: true },
+    { id: "pro-lama", kind: "pro", name: "Pro Lama", price: 190000, active: false },
   ];
   const w = world({ catalog });
-  const r = await handleCheckout({ token: "good", body: { plan: "agensi-besar", period: "year" }, origin: "https://x.id" }, env, w.f);
+  const r = await handleCheckout({ token: "good", body: { plan: "agensi-besar" }, origin: "https://x.id" }, env, w.f);
   expect(r.status).toBe(200);
-  expect(w.state.payments[0]).toMatchObject({ period: "agency-year", plan: "agensi-besar", sites: 25, amount: 2900000 });
-  expect(w.state.snap.body.item_details[0].name).toBe("KawanCV Agensi Besar 1 tahun");
-  expect((await handleCheckout({ token: "good", body: { plan: "agensi-besar", period: "month" } }, env, w.f)).status).toBe(400); // yearly only
-  expect((await handleCheckout({ token: "good", body: { plan: "pro-lama", period: "month" } }, env, w.f)).status).toBe(400);
+  expect(w.state.payments[0]).toMatchObject({ period: "agency-once", plan: "agensi-besar", sites: 25, amount: 2900000 });
+  expect(w.state.snap.body.item_details[0].name).toBe("KawanCV Agensi Besar selamanya");
+  expect((await handleCheckout({ token: "good", body: { plan: "pro-lama" } }, env, w.f)).status).toBe(400);
   expect(w.state.payments).toHaveLength(1);
 });
 
 test("checkout refuses bad input and unconfigured server", async () => {
   const { f } = world();
-  expect((await handleCheckout({ token: "bad", body: { period: "month" } }, env, f)).status).toBe(401);
-  expect((await handleCheckout({ token: "good", body: { period: "week" } }, env, f)).status).toBe(400);
-  expect((await handleCheckout({ token: "good", body: { period: "month" } }, { ...env, midtransServerKey: "" }, f)).status).toBe(503);
+  expect((await handleCheckout({ token: "bad", body: { plan: "pro" } }, env, f)).status).toBe(401);
+  expect((await handleCheckout({ token: "good", body: { period: "year" } }, env, f)).status).toBe(400); // no package named
+  expect((await handleCheckout({ token: "good", body: { plan: "pro" } }, { ...env, midtransServerKey: "" }, f)).status).toBe(503);
   const suspended = world({ site: { id: "1234567890ab", slug: "andi", status: "suspended" } });
-  expect((await handleCheckout({ token: "good", body: { period: "month" } }, env, suspended.f)).status).toBe(403);
+  expect((await handleCheckout({ token: "good", body: { plan: "pro" } }, env, suspended.f)).status).toBe(403);
 });
 
 const signed = (n, key = env.midtransServerKey) => ({

@@ -12,12 +12,12 @@ const bca = { id: "m1", kind: "bank", name: "Transfer BCA", bank_name: "BCA", ac
 test("manual payment: pick a method, see where to pay with the fee, send the proof", async () => {
   const onDone = vi.fn();
   const onMidtrans = vi.fn();
-  render(<PayModal pay={{ plan: "pro", dur: "year", price: 249000, label: "Pro 1 tahun" }} methods={[bca]} onMidtrans={onMidtrans} onClose={() => {}} onDone={onDone} />);
+  render(<PayModal pay={{ plan: "pro", price: 249000, label: "Pro" }} methods={[bca]} onMidtrans={onMidtrans} onClose={() => {}} onDone={onDone} />);
   expect(screen.getByText("Rp251.500")).toBeInTheDocument(); // price + fee shown before choosing
   fireEvent.click(screen.getByRole("button", { name: /Transfer BCA/ }));
   expect(await screen.findByText("123 456 7890")).toBeInTheDocument();
   expect(screen.getByText("PT Carina")).toBeInTheDocument();
-  expect(calls[0]).toEqual(["order", "pro", "year", "m1"]);
+  expect(calls[0]).toEqual(["order", "pro", "m1"]);
   expect(screen.getByRole("button", { name: /Kirim bukti/ })).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Bukti pembayaran"), { target: { files: [new File(["x"], "bukti.jpg", { type: "image/jpeg" })] } });
   expect(screen.getByRole("button", { name: /Kirim bukti/ })).toBeEnabled();

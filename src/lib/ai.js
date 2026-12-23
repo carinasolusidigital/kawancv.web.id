@@ -3,7 +3,6 @@
 // env: { supabaseUrl, anonKey, serviceKey, anthropicKey }; the Claude client is injected so tests can fake it.
 import Anthropic from "@anthropic-ai/sdk";
 import { betaJSONSchemaOutputFormat } from "@anthropic-ai/sdk/helpers/beta/json-schema";
-import { AI_PER, AI_QUOTA, isPro } from "./plans.js";
 import { reply, supabaseAdmin } from "./server.js";
 
 export const AI_MODEL = "claude-opus-5-5";
@@ -124,18 +123,19 @@ export async function handleAi({ token, body = {}, site: siteId }, env, f = fetc
   if (!task) return reply(400, { error: "Permintaan tidak dikenal." });
   if (!task.check(body)) return reply(400, { error: body.task === "import" ? "File harus PDF, maksimal 3 MB." : "Isi teks terlalu pendek atau terlalu panjang." });
 
-  const { sb, getUser, findSite } = supabaseAdmin(env, f);
+  const { sb, getUser, findSite, features } = supabaseAdmin(env, f);
   const user = await getUser(token);
   if (!user) return reply(401, { error: "Sesi berakhir. Silakan masuk lagi." });
-  const site = await findSite(user, siteId, "id,status,plan,pro_until", true);
+  const site = await findSite(user, siteId, "id,status", true);
   if (!site) return reply(404, { error: "Buat situs terlebih dahulu." });
   if (site.status === "suspended") return reply(403, { error: "Situs sedang dinonaktifkan." });
-  const pro = isPro(site);
-  const limit = pro ? AI_QUOTA.pro : AI_QUOTA.free;
-  const take = await sb("/rest/v1/rpc/cvcms_ai_take", { method: "POST", body: JSON.stringify({ p_site: site.id, p_limit: limit, p_month: !pro }) });
+  const feat = await features(site.id); // v16: AI quota per package
+  const limit = feat.ai_quota;
+  const monthly = feat.ai_per !== "day";
+  const take = await sb("/rest/v1/rpc/cvcms_ai_take", { method: "POST", body: JSON.stringify({ p_site: site.id, p_limit: limit, p_month: monthly }) });
   if (!take.ok) return reply(502, { error: "Coba lagi sebentar." });
   if (!(await take.json())) {
-    return reply(429, { error: pro ? `Batas ${limit} permintaan AI hari ini tercapai. Coba lagi besok.` : `Masa coba: ${limit} permintaan AI per ${AI_PER.free} sudah terpakai. Upgrade ke Pro untuk ${AI_QUOTA.pro} per ${AI_PER.pro}.` });
+    return reply(429, { error: monthly ? `Kuota ${limit} permintaan AI bulan ini sudah terpakai. Pilih paket yang lebih lengkap di menu Paket.` : `Batas ${limit} permintaan AI hari ini tercapai. Coba lagi besok.` });
   }
 
   try {

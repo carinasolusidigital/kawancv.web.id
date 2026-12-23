@@ -2,29 +2,28 @@ import React, { useEffect, useState } from "react";
 import { Button, Spinner } from "react-bootstrap";
 import { checkout, currentSite, getAgency, listPayments, myReferrals, paymentMethods, planCatalog } from "../../lib/content";
 import PayModal from "./ManualPay";
+import templates from "../../data/templates";
+import { cvTemplates } from "../CvPage";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { receiptHtml } from "../../lib/receipt";
 import { supabase } from "../../lib/supabase";
 import { dashboardUrl } from "../../lib/tenant";
-import { AGENCY_SITES, paymentLabel, AI_PER, AI_QUOTA, REVISIONS, STORAGE_MB, FREE_PORTFOLIO, FREE_STATS_DAYS, TRIAL_DAYS, catalogFrom, isLive, isPro, rupiah } from "../../lib/plans";
+import { AGENCY_SITES, FEATURE_FIELDS, isForever, featureLines, paymentLabel, TRIAL_DAYS, catalogFrom, isLive, isPro, rupiah } from "../../lib/plans";
 import { CopyButton, Panel, fmtDate } from "./ui";
 
-// SaaS: the site's plan, the 30-day trial, paying for Pro (Midtrans) and the payment history.
-const compare = [
-  ["Template situs", "6 pilihan", "Semua (22)"],
-  ["Template CV", "3 pilihan", "Semua (12) + unggah PDF"],
-  ["Item portofolio", `${FREE_PORTFOLIO}`, "Tanpa batas"],
-  ["Video di portofolio", "—", "Ya"],
-  ["Domain sendiri", "—", "Ya"],
-  ["Dua bahasa", "—", "Ya"],
-  ["Statistik", `${FREE_STATS_DAYS} hari`, "365 hari"],
-  ["Notifikasi email pesan masuk", "—", "Ya"],
-  ["Penyimpanan foto & file", `${STORAGE_MB.free} MB`, `${STORAGE_MB.pro / 1024} GB`],
-  ["Asisten AI (tulis, terjemahkan, cek ATS, impor PDF)", `${AI_QUOTA.free} per ${AI_PER.free}`, `${AI_QUOTA.pro} per ${AI_PER.pro}`],
-  ["Riwayat revisi", `${REVISIONS.free} versi`, `${REVISIONS.pro} versi`],
-  ["Situs tampil publik", `${TRIAL_DAYS} hari`, "Selama Pro aktif"],
-  ['Tulisan "Dibuat dengan KawanCV"', "Tampil", "Bisa disembunyikan"],
-];
+// SaaS: the site's package, the 30-day trial, buying or upgrading a package (paid once; an upgrade pays the
+// difference, the SQL cvcms_quote has the final word) and the payment history.
+const counts = { templates: templates.length, cvTemplates: cvTemplates.length };
+// One comparison cell: a template count, a limit, a yes/no or a number.
+function cell(f, key, type) {
+  if (key === "templates") return Array.isArray(f.templates) ? f.templates.length : `Semua (${counts.templates})`;
+  if (key === "cv_templates") return Array.isArray(f.cv_templates) ? f.cv_templates.length : `Semua (${counts.cvTemplates})`;
+  if (type === "limit") return f[key] == null ? "Tanpa batas" : f[key];
+  if (type === "bool") return f[key] ? <i className="bi bi-check-lg text-success" aria-label="Ya"></i> : "—";
+  if (key === "ai_quota") return `${f.ai_quota} per ${f.ai_per === "day" ? "hari" : "bulan"}`;
+  return f[key];
+}
+const COMPARE = [["templates", "Template situs"], ["cv_templates", "Template CV"], ...FEATURE_FIELDS.map(([k, l, t]) => [k, l, t])];
 const statusLabel = { pending: "Menunggu pembayaran", paid: "Lunas", expired: "Kedaluwarsa", failed: "Gagal" };
 
 export default function BillingSettings({ notify, onChange }) {
@@ -34,7 +33,11 @@ export default function BillingSettings({ notify, onChange }) {
   const [busy, setBusy] = useState("");
 
   const [plans, setCatalog] = useState(catalogFrom);
-  const offered = plans.filter((x) => x.active);
+  const credit = site.credit || 0; // what the package bought for good counts toward a higher one
+  const current = plans.find((x) => x.id === site.package);
+  const trial = plans.find((x) => x.kind === "trial");
+  const offered = plans.filter((x) => x.active && x.kind !== "trial" && x.id !== site.package && (!credit || x.price > credit));
+  const toPay = (x) => Math.max(x.price - credit, 1000);
   const [refs, setRefs] = useState(null);
   const [methods, setMethods] = useState([]);
   const [pay, setPay] = useState(null); // open payment dialog
@@ -58,9 +61,9 @@ export default function BillingSettings({ notify, onChange }) {
   };
 
   // No manual methods set up: straight to Midtrans as before.
-  const buy = (plan, dur, price, key) => {
-    if (!methods.length) return run(key, () => checkout(plan.id, dur));
-    setPay({ plan: plan.id, dur, price, label: `${plan.name} ${dur === "year" ? "1 tahun" : "1 bulan"}`, key });
+  const buy = (plan) => {
+    if (!methods.length) return run(plan.id, () => checkout(plan.id));
+    setPay({ plan: plan.id, price: toPay(plan), label: plan.name, key: plan.id });
   };
   const paid = (text) => {
     setPay(null);
@@ -77,21 +80,23 @@ export default function BillingSettings({ notify, onChange }) {
     }
   };
   const trialing = pro && site.trial_used_at && site.pro_until && new Date(site.pro_until) - new Date(site.trial_used_at) <= 15 * 864e5; // old 14-day Pro trials (before v12)
+  const forever = pro && isForever(site.pro_until);
   const daysLeft = site.pro_until ? Math.ceil((new Date(site.pro_until) - new Date()) / 864e5) : null;
   const trialLeft = site.trial_until ? Math.ceil((new Date(site.trial_until) - new Date()) / 864e5) : 0;
+  const columns = [trial, current && current.kind !== "trial" ? current : null, ...offered].filter(Boolean);
 
   return (
     <>
       <Panel title="Paket Anda">
         <div className="domain-row">
-          <span className={`plan-badge ${pro ? "pro" : ""}`}><i className={`bi ${pro ? "bi-gem" : "bi-person"}`}></i> {pro ? "Pro" : "Masa coba"}</span>
-          {pro && site.pro_until && (
+          <span className={`plan-badge ${pro ? "pro" : ""}`}><i className={`bi ${pro ? "bi-gem" : "bi-person"}`}></i> {pro ? current?.name || "Pro" : trial?.name || "Masa coba"}</span>
+          {pro && !forever && (
             <span className="text-muted fw-normal">
               {trialing ? "Masa coba" : "Aktif"} sampai {fmtDate(site.pro_until)}
               {daysLeft <= 7 && <b className="text-danger"> · tinggal {daysLeft} hari</b>}
             </span>
           )}
-          {pro && !site.pro_until && <span className="text-muted fw-normal">tanpa batas waktu</span>}
+          {forever && <span className="text-muted fw-normal">aktif selamanya</span>}
           {!pro && isLive(site) && (
             <span className="text-muted fw-normal">
               Gratis sampai {fmtDate(site.trial_until)}
@@ -102,65 +107,69 @@ export default function BillingSettings({ notify, onChange }) {
         {!isLive(site) && (
           <div className="trial-box">
             <div>
-              <strong>{site.pro_until ? `Pro berakhir ${fmtDate(site.pro_until)}` : `Masa coba ${TRIAL_DAYS} hari sudah habis`}</strong>
-              <small>Situs Anda tidak bisa dibuka publik. Semua isi tetap tersimpan dan langsung tampil lagi setelah Anda membayar Pro.</small>
+              <strong>{site.pro_until ? `Paket berakhir ${fmtDate(site.pro_until)}` : `Masa coba ${TRIAL_DAYS} hari sudah habis`}</strong>
+              <small>Situs Anda tidak bisa dibuka publik. Semua isi tetap tersimpan dan langsung tampil lagi setelah Anda membeli paket.</small>
             </div>
           </div>
         )}
+        {agency && (
+          <p className="mb-0 mt-3">
+            <span className="plan-badge pro"><i className="bi bi-people"></i> {(agency.kind || (agency.max_sites > AGENCY_SITES ? "institution" : "agency")) === "institution" ? "Institusi" : "Agensi"}</span>{" "}
+            <span className="text-muted">{agency.max_sites} situs, {isForever(agency.until) ? "aktif selamanya" : `aktif sampai ${fmtDate(agency.until)}`}</span>
+          </p>
+        )}
       </Panel>
 
-      {agency && (
-        <Panel title="Paket akun Anda">
-          <p className="mb-0">
-            <span className="plan-badge pro"><i className="bi bi-people"></i> {(agency.kind || (agency.max_sites > AGENCY_SITES ? "institution" : "agency")) === "institution" ? "Institusi" : "Agensi"}</span>{" "}
-            <span className="text-muted">{agency.max_sites} situs, aktif sampai {fmtDate(agency.until)}</span>
-          </p>
+      {offered.length > 0 && (
+        <Panel
+          title={credit ? "Naik paket" : "Pilih paket"}
+          desc={credit
+            ? `Bayar selisihnya saja: harga paket dikurangi ${rupiah(credit)} (paket ${current?.name || "Anda"}). Sekali bayar, aktif selamanya.`
+            : "Sekali bayar, aktif selamanya, tanpa langganan. QRIS, transfer bank (Virtual Account), atau e-wallet."}
+        >
+          <div className="pkg-grid">
+            {offered.map((plan) => (
+              <div key={plan.id} className="pkg-card">
+                <strong className="pkg-name">{plan.name}</strong>
+                {plan.description && <p className="text-muted small mb-2">{plan.description}</p>}
+                <div className="pkg-price">
+                  {credit > 0 && <s className="text-muted small me-2">{rupiah(plan.price)}</s>}
+                  {rupiah(toPay(plan))}
+                </div>
+                <small className="text-muted d-block mb-2">
+                  {plan.kind === "institution" ? `${rupiah(Math.round(plan.price / plan.max_sites))}/siswa · ` : ""}sekali bayar, aktif selamanya
+                </small>
+                <ul className="pkg-features">
+                  {featureLines(plan.features, { sites: plan.max_sites, ...counts }).map((l) => <li key={l}><i className="bi bi-check2"></i> {l}</li>)}
+                </ul>
+                <Button className="btn-save w-100 mt-auto" onClick={() => buy(plan)} disabled={!!busy}>
+                  {busy === plan.id ? <Spinner size="sm" /> : credit ? "Naik ke paket ini" : "Beli paket ini"}
+                </Button>
+              </div>
+            ))}
+          </div>
+          <p className="text-muted small mt-3 mb-0">Tanpa langganan dan tanpa perpanjangan. Kami tidak menyimpan data kartu atau rekening Anda.</p>
         </Panel>
       )}
+      {offered.length === 0 && pro && (
+        <Panel title="Paket tertinggi"><p className="mb-0 text-muted">Anda sudah memakai paket terlengkap yang kami jual. Terima kasih!</p></Panel>
+      )}
 
-      {offered.map((plan) => {
-        if (plan.kind === "pro" && pro && !site.pro_until) return null; // open-ended Pro (set by the operator) has nothing to buy
-        const options = [["month", plan.price_month], ["year", plan.price_year]].filter(([, price]) => price > 0);
-        const saving = plan.price_month ? Math.round((1 - plan.price_year / (plan.price_month * 12)) * 100) : 0;
-        const title = plan.kind === "pro" ? `${pro ? "Perpanjang" : "Upgrade ke"} ${plan.name}` : `Paket ${plan.name}`;
-        const desc = plan.kind === "pro"
-          ? `${plan.description} Bayar dengan QRIS, transfer bank (Virtual Account), atau e-wallet lewat Midtrans. Waktu ditambahkan ke sisa masa aktif Anda.`
-          : `${plan.description} ${plan.max_sites} situs, semuanya Pro.`;
-        return (
-          <Panel key={plan.id} title={title} desc={desc}>
-            <div className="price-options">
-              {options.map(([dur, price]) => {
-                const key = `${plan.id}-${dur}`;
-                return (
-                  <button key={dur} type="button" className="price-option" onClick={() => buy(plan, dur, price, key)} disabled={!!busy}>
-                    <span>{plan.name} {dur === "year" ? "1 tahun" : "1 bulan"}</span>
-                    <strong>{rupiah(price)}</strong>
-                    {dur === "year" && saving > 0 && <em>Hemat {saving}%</em>}
-                    {dur === "year" && plan.kind === "institution" && <em>{rupiah(Math.round(price / plan.max_sites))}/siswa</em>}
-                    {busy === key && <Spinner size="sm" />}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-muted small mt-3 mb-0">
-              {plan.kind === "pro" && "Prabayar, tidak diperpanjang otomatis. Kami tidak menyimpan data kartu atau rekening Anda."}
-              {plan.kind === "agency" && 'Setelah lunas, menu situs di kiri atas menampilkan "Tambah situs". Situs yang sudah ada otomatis ikut Pro.'}
-              {plan.kind === "institution" && "Butuh faktur atau pembayaran lewat bendahara? Hubungi kami dari halaman utama."}
-            </p>
-          </Panel>
-        );
-      })}
-
-      <Panel title="Perbandingan paket">
-        <div className="table-responsive">
-          <table className="table table-sm plan-table">
-            <thead><tr><th></th><th>Masa coba</th><th>Pro</th></tr></thead>
-            <tbody>
-              {compare.map(([k, free, p]) => <tr key={k}><td>{k}</td><td>{free}</td><td><b>{p}</b></td></tr>)}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
+      {columns.length > 1 && (
+        <Panel title="Perbandingan paket">
+          <div className="table-responsive">
+            <table className="table table-sm plan-table">
+              <thead><tr><th></th>{columns.map((c) => <th key={c.id}>{c.name}{c.id === site.package && pro ? " (Anda)" : ""}</th>)}</tr></thead>
+              <tbody>
+                {COMPARE.map(([k, label, type]) => (
+                  <tr key={k}><td>{label}</td>{columns.map((c) => <td key={c.id}>{cell(c.features, k, type)}</td>)}</tr>
+                ))}
+                <tr><td>Situs tampil publik</td>{columns.map((c) => <td key={c.id}>{c.kind === "trial" ? `${TRIAL_DAYS} hari` : "Selamanya"}</td>)}</tr>
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
 
       <Panel title="Ajak teman, dapat Pro gratis" desc="Bagikan tautan ini. Setiap teman yang mendaftar lewat tautan Anda lalu membayar Pro pertama kali memberi Anda 1 bulan Pro gratis.">
         <div className="domain-row">
@@ -211,7 +220,7 @@ export default function BillingSettings({ notify, onChange }) {
           methods={methods}
           onClose={() => { setPay(null); listPayments().then(setPayments, () => {}); }}
           onDone={paid}
-          onMidtrans={() => { const p = pay; setPay(null); run(p.key, () => checkout(p.plan, p.dur)); }}
+          onMidtrans={() => { const p = pay; setPay(null); run(p.key, () => checkout(p.plan)); }}
         />
       )}
     </>

@@ -48,6 +48,8 @@ alter table public.sites add column if not exists trial_used_at timestamptz;
 -- v12: no free-forever plan. Each account gets one 30-day trial with the free features; after that the site
 -- is not public until it's on Pro (content is kept). Sites that exist when v12 runs get 30 days from then.
 alter table public.sites add column if not exists trial_until timestamptz not null default now() + interval '30 days';
+-- v16: the package (plan_catalog.id) a site bought on its own; null = 'pro' (bought before v16). See cvcms_site_package.
+alter table public.sites add column if not exists package text;
 create table if not exists public.trial_starts (
   user_id uuid primary key references auth.users (id) on delete cascade,
   started_at timestamptz not null default now()
@@ -80,6 +82,8 @@ alter table public.agencies add column if not exists brand_name text;
 alter table public.agencies add column if not exists brand_url text;
 -- v13: which kind of package was bought last ('agency' | 'institution'); null on older rows = guess from max_sites.
 alter table public.agencies add column if not exists kind text check (kind in ('agency', 'institution'));
+-- v16: the multi-site package bought last (plan_catalog.id); null = the seeded 'agency' / 'institution'.
+alter table public.agencies add column if not exists package text;
 alter table public.agencies drop constraint if exists agencies_brand_check;
 alter table public.agencies add constraint agencies_brand_check
   check (char_length(brand_name) <= 60 and (brand_url is null or brand_url ~ '^https://[^\s"<>]{3,200}$'));
@@ -203,41 +207,123 @@ language sql immutable as $$ select array['ats', 'modern', 'sidebar'] $$;
 create or replace function public.cvcms_is_video(p text) returns boolean
 language sql immutable as $$ select coalesce(p, '') ~* '\.(mp4|webm|ogg|ogv|mov|m4v)([?#].*)?$' $$;
 
-create or replace function public.cvcms_pro_violations(c jsonb) returns text[]
+-- v16: what each package allows (plan_catalog.features, edited in the admin panel, tab Harga). A key the package
+-- doesn't set falls back to the trial's, the most limited. Lists: null = every template. Numbers: portfolio null = no limit.
+-- Same keys and trial values as TRIAL_FEATURES in src/lib/plans.js (a unit test checks).
+create or replace function public.cvcms_trial_features() returns jsonb
+language sql immutable as $$
+  select jsonb_build_object('templates', to_jsonb(public.cvcms_free_templates()), 'cv_templates', to_jsonb(public.cvcms_free_cv_templates()),
+    'portfolio', 6, 'video', false, 'cv_upload', false, 'domain', false, 'bilingual', false, 'notify', false, 'hide_badge', false,
+    'storage_mb', 50, 'ai_quota', 5, 'ai_per', 'month', 'revisions', 5, 'stats_days', 7, 'csv_import', false)
+$$;
+create or replace function public.cvcms_allowed(p_list jsonb, p_id text) returns boolean
+language sql immutable as $$ select jsonb_typeof(p_list) is distinct from 'array' or p_list ? p_id $$;
+create or replace function public.cvcms_feature_on(f jsonb, p_key text) returns boolean
+language sql immutable as $$ select coalesce((f ->> p_key)::boolean, false) $$;
+
+-- plpgsql: plan_catalog is created further down.
+create or replace function public.cvcms_package_features(p_package text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  return public.cvcms_trial_features() || coalesce((select c.features from public.plan_catalog c where c.id = p_package), '{}'::jsonb);
+end $$;
+
+-- The package an account's Agency/Institution plan runs on (null = none running).
+create or replace function public.cvcms_account_package(p_user uuid) returns text
+language plpgsql stable security definer set search_path = public as $$
+begin
+  return (select coalesce(a.package, case when coalesce(a.kind = 'institution', a.max_sites > 10) then 'institution' else 'agency' end)
+            from public.agencies a where a.user_id = p_user and a.until > now());
+end $$;
+
+-- The package a site runs on now: 'trial' unless paid; an Agency/Institution site its owner's package; else its own.
+create or replace function public.cvcms_site_package(p_site uuid) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare r text;
+begin
+  select case when not public.cvcms_pro(s.plan, s.pro_until) then 'trial'
+              when s.plan = 'business' then coalesce(public.cvcms_account_package(s.owner_id), 'agency')
+              else coalesce(s.package, 'pro') end
+    into r from public.sites s where s.id = p_site;
+  return coalesce(r, 'trial');
+end $$;
+create or replace function public.cvcms_site_features(p_site uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  return public.cvcms_package_features(public.cvcms_site_package(p_site));
+end $$;
+-- For storage paths ("<site id>/..."): compares text, so another folder name never fails a uuid cast.
+create or replace function public.cvcms_path_allows(p_site text, p_key text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+begin
+  return coalesce((select public.cvcms_feature_on(public.cvcms_site_features(s.id), p_key) from public.sites s where s.id::text = p_site), false);
+end $$;
+
+-- What in this content the package doesn't allow. Empty = fine.
+create or replace function public.cvcms_violations(c jsonb, f jsonb) returns text[]
 language sql immutable as $$
   select array_remove(array[
-    case when c ? 'template' and not (c ->> 'template' = any (public.cvcms_free_templates())) then 'template situs ini' end,
-    case when c #>> '{settings,cvTemplate}' is not null and not (c #>> '{settings,cvTemplate}' = any (public.cvcms_free_cv_templates())) then 'template CV ini' end,
-    case when c #>> '{settings,cvSource}' = 'upload' then 'CV PDF unggahan' end,
-    case when jsonb_typeof(c -> 'portfolio') = 'array' and jsonb_array_length(c -> 'portfolio') > 6 then 'lebih dari 6 item portofolio' end,
-    case when jsonb_typeof(c -> 'portfolio') = 'array' and exists (select 1 from jsonb_array_elements(c -> 'portfolio') e where public.cvcms_is_video(e ->> 'file')) then 'video di portofolio' end,
-    case when (c #>> '{settings,bilingual}')::boolean is true then 'dua bahasa' end
+    case when c ? 'template' and not public.cvcms_allowed(f -> 'templates', c ->> 'template') then 'template situs ini' end,
+    case when c #>> '{settings,cvTemplate}' is not null and not public.cvcms_allowed(f -> 'cv_templates', c #>> '{settings,cvTemplate}') then 'template CV ini' end,
+    case when c #>> '{settings,cvSource}' = 'upload' and not public.cvcms_feature_on(f, 'cv_upload') then 'CV PDF unggahan' end,
+    case when jsonb_typeof(f -> 'portfolio') = 'number' and jsonb_typeof(c -> 'portfolio') = 'array'
+          and jsonb_array_length(c -> 'portfolio') > (f ->> 'portfolio')::int then 'lebih dari ' || (f ->> 'portfolio') || ' item portofolio' end,
+    case when not public.cvcms_feature_on(f, 'video') and jsonb_typeof(c -> 'portfolio') = 'array'
+          and exists (select 1 from jsonb_array_elements(c -> 'portfolio') e where public.cvcms_is_video(e ->> 'file')) then 'video di portofolio' end,
+    case when (c #>> '{settings,bilingual}')::boolean is true and not public.cvcms_feature_on(f, 'bilingual') then 'dua bahasa' end
   ], null)
 $$;
+create or replace function public.cvcms_pro_violations(c jsonb) returns text[]
+language sql immutable as $$ select public.cvcms_violations(c, public.cvcms_trial_features()) $$;
 
--- A published site whose Pro period ended: shown with free-plan features only (nothing is deleted).
-create or replace function public.cvcms_free_content(c jsonb) returns jsonb
+-- A published site shown with what its package allows (a lower package, or Pro ended): nothing is deleted.
+create or replace function public.cvcms_limit_content(c jsonb, f jsonb) returns jsonb
 language plpgsql immutable as $$
-declare r jsonb := coalesce(c, '{}'::jsonb);
+declare
+  r jsonb := coalesce(c, '{}'::jsonb);
+  n int := case when jsonb_typeof(f -> 'portfolio') = 'number' then (f ->> 'portfolio')::int end;
 begin
-  if r ? 'template' and not (r ->> 'template' = any (public.cvcms_free_templates())) then
-    r := jsonb_set(r, '{template}', '"developer"');
+  if r ? 'template' and not public.cvcms_allowed(f -> 'templates', r ->> 'template') then
+    r := jsonb_set(r, '{template}', to_jsonb(coalesce(f -> 'templates' ->> 0, 'developer')));
   end if;
-  r := jsonb_set(r, '{settings}', coalesce(r -> 'settings', '{}'::jsonb) || '{"bilingual": false, "hideBranding": false}'::jsonb);
-  if not (coalesce(r #>> '{settings,cvTemplate}', 'ats') = any (public.cvcms_free_cv_templates())) then
-    r := jsonb_set(r, '{settings,cvTemplate}', '"ats"');
+  r := jsonb_set(r, '{settings}', coalesce(r -> 'settings', '{}'::jsonb) || jsonb_strip_nulls(jsonb_build_object(
+    'bilingual', case when not public.cvcms_feature_on(f, 'bilingual') then false end,
+    'hideBranding', case when not public.cvcms_feature_on(f, 'hide_badge') then false end)));
+  if not public.cvcms_allowed(f -> 'cv_templates', coalesce(r #>> '{settings,cvTemplate}', 'ats')) then
+    r := jsonb_set(r, '{settings,cvTemplate}', to_jsonb(coalesce(f -> 'cv_templates' ->> 0, 'ats')));
   end if;
-  if r #>> '{settings,cvSource}' = 'upload' then r := jsonb_set(r, '{settings,cvSource}', '"builtin"'); end if;
-  -- free: no video items, and the first 6 of the rest
+  if r #>> '{settings,cvSource}' = 'upload' and not public.cvcms_feature_on(f, 'cv_upload') then
+    r := jsonb_set(r, '{settings,cvSource}', '"builtin"');
+  end if;
   if jsonb_typeof(r -> 'portfolio') = 'array' then
     r := jsonb_set(r, '{portfolio}', coalesce((select jsonb_agg(e order by i) from (
-      select e, i, row_number() over (order by i) n from jsonb_array_elements(r -> 'portfolio') with ordinality t (e, i)
-       where not public.cvcms_is_video(e ->> 'file')) x where n <= 6), '[]'::jsonb));
+      select e, i, row_number() over (order by i) k from jsonb_array_elements(r -> 'portfolio') with ordinality t (e, i)
+       where public.cvcms_feature_on(f, 'video') or not public.cvcms_is_video(e ->> 'file')) x where n is null or k <= n), '[]'::jsonb));
   end if;
   return r;
 end $$;
+create or replace function public.cvcms_free_content(c jsonb) returns jsonb
+language sql immutable as $$ select public.cvcms_limit_content(c, public.cvcms_trial_features()) $$;
+revoke all on function public.cvcms_package_features(text), public.cvcms_account_package(uuid), public.cvcms_site_package(uuid),
+  public.cvcms_site_features(uuid) from public, anon, authenticated;
+grant execute on function public.cvcms_site_features(uuid) to service_role; -- api/ai.js, notify.js, domain.js
+revoke all on function public.cvcms_path_allows(text, text) from public, anon;
+grant execute on function public.cvcms_path_allows(text, text) to authenticated; -- storage upload policy
 
--- Copy the draft to the public site. On the free plan the draft may not use Pro features.
+-- For the dashboard: the site's package, whether it was bought for good, the credit toward a higher package
+-- (what that package costs now), and its features. Owner and editors only.
+create or replace function public.site_plan(p_site uuid)
+returns table (package text, lifetime boolean, credit int, features jsonb)
+language plpgsql stable security definer set search_path = public as $$
+#variable_conflict use_column
+begin
+  if not public.cvcms_owns_site(p_site) then raise exception 'Situs tidak ditemukan.' using errcode = '42501'; end if;
+  return query select q.package, q.lifetime, q.credit, public.cvcms_package_features(q.package) from public.cvcms_site_credit(p_site) q;
+end $$;
+revoke all on function public.site_plan(uuid) from public, anon;
+grant execute on function public.site_plan(uuid) to authenticated;
+
+-- Copy the draft to the public site. The draft may use only what the site's package allows.
 create or replace function public.publish_site(p_site uuid) returns timestamptz
 language plpgsql security definer set search_path = public as $$
 declare
@@ -249,12 +335,10 @@ begin
   if not found then
     raise exception 'Situs tidak ditemukan atau sedang dinonaktifkan.' using errcode = '42501';
   end if;
-  if not public.cvcms_pro(s.plan, s.pro_until) then
-    v := public.cvcms_pro_violations(s.draft);
-    if cardinality(v) > 0 then
-      raise exception 'Fitur khusus Pro: %. Ganti dulu, atau upgrade ke Pro.', array_to_string(v, ', ')
-        using errcode = 'P0001', hint = 'pro_required';
-    end if;
+  v := public.cvcms_violations(s.draft, public.cvcms_site_features(s.id)); -- v16: what the site's package allows
+  if cardinality(v) > 0 then
+    raise exception 'Belum termasuk paket Anda: %. Ganti dulu, atau pilih paket yang lebih lengkap.', array_to_string(v, ', ')
+      using errcode = 'P0001', hint = 'pro_required';
   end if;
   update public.sites set published = draft, published_at = now() where id = p_site returning published_at into t;
   return t;
@@ -268,17 +352,17 @@ create or replace function public.get_public_site(p_key text)
 returns table (id uuid, data jsonb)
 language sql stable security definer set search_path = public as $$
   select s.id,
-         case when public.cvcms_pro(s.plan, s.pro_until) then s.published else public.cvcms_free_content(s.published) end
+         public.cvcms_limit_content(s.published, public.cvcms_site_features(s.id))
          || coalesce((select jsonb_build_object('_brand', jsonb_build_object('name', a.brand_name, 'url', a.brand_url))
                         from public.agencies a
                        where a.user_id = s.owner_id and a.until > now() and coalesce(a.brand_name, '') <> ''), '{}'::jsonb)
          -- v12: the active custom domain, for the canonical URL (null = <root>/<slug>)
          || jsonb_build_object('_domain', case when s.custom_domain is not null and s.domain_verified_at is not null
-                                                 and public.cvcms_pro(s.plan, s.pro_until) then s.custom_domain end)
+                                                 and public.cvcms_feature_on(public.cvcms_site_features(s.id), 'domain') then s.custom_domain end)
   from public.sites s
   where s.status = 'active' and s.published is not null and public.cvcms_live(s.plan, s.pro_until, s.trial_until)
     and (s.slug = lower(p_key)
-      or (s.custom_domain = lower(p_key) and s.domain_verified_at is not null and public.cvcms_pro(s.plan, s.pro_until)))
+      or (s.custom_domain = lower(p_key) and s.domain_verified_at is not null and public.cvcms_feature_on(public.cvcms_site_features(s.id), 'domain')))
   limit 1
 $$;
 
@@ -294,8 +378,8 @@ create or replace function public.sitemap_sites()
 returns table (slug text, domain text, published_at timestamptz)
 language sql stable security definer set search_path = public as $$
   select s.slug,
-         case when s.custom_domain is not null and s.domain_verified_at is not null and public.cvcms_pro(s.plan, s.pro_until)
-              then s.custom_domain end,
+         case when s.custom_domain is not null and s.domain_verified_at is not null
+               and public.cvcms_feature_on(public.cvcms_site_features(s.id), 'domain') then s.custom_domain end,
          s.published_at
     from public.sites s
    where s.status = 'active' and s.published is not null and public.cvcms_live(s.plan, s.pro_until, s.trial_until)
@@ -329,7 +413,7 @@ begin
     delete from public.site_revisions
      where site_id = old.id
        and id not in (select r.id from public.site_revisions r where r.site_id = old.id order by r.id desc
-                       limit case when public.cvcms_pro(old.plan, old.pro_until) then 30 else 5 end); -- REVISIONS in plans.js
+                       limit (public.cvcms_site_features(old.id) ->> 'revisions')::int); -- v16: per package
   end if;
   return new;
 end $$;
@@ -509,7 +593,8 @@ create table if not exists public.payments (
 );
 -- v7: Agency periods. Named constraint so re-runs can widen it.
 alter table public.payments drop constraint if exists payments_period_check;
-alter table public.payments add constraint payments_period_check check (period in ('month', 'year', 'agency-month', 'agency-year', 'institution-month', 'institution-year'));
+alter table public.payments add constraint payments_period_check check (period in ('month', 'year', 'agency-month', 'agency-year', 'institution-month', 'institution-year', 'once', 'agency-once', 'institution-once'));
+-- v15: packages are paid once and never end ('once'); the month/year periods stay for older orders.
 -- v13: the package (plan_catalog.id) and its site count at checkout, so later price/package edits don't change what was bought.
 alter table public.payments add column if not exists plan text;
 alter table public.payments add column if not exists sites int check (sites between 1 and 1000);
@@ -546,15 +631,17 @@ begin
   if p.status = 'paid' then return 'already_paid'; end if;
   update public.payments set status = p_status, raw = p_raw, paid_at = case when p_status = 'paid' then now() end
    where order_id = p_order;
-  iv := case when p.period like '%year' then interval '1 year' else interval '1 month' end;
+  -- v15: 'once' = lifetime. Agency/Institution: until 9999-12-31 (the column needs a date); Pro: pro_until null.
+  iv := case when p.period like '%once' then null when p.period like '%year' then interval '1 year' else interval '1 month' end;
   if p_status = 'paid' and (p.period like 'agency-%' or p.period like 'institution-%') then
     -- Agency/Institution: extend the account's period (and site allowance), then lift every site it owns.
     select owner_id into o from public.sites where id = p.site_id;
-    insert into public.agencies (user_id, until, max_sites, kind)
-    values (o, now() + iv, coalesce(p.sites, case when p.period like 'institution-%' then 300 else 10 end), split_part(p.period, '-', 1))
-    on conflict (user_id) do update set until = greatest(public.agencies.until, now()) + iv,
+    insert into public.agencies (user_id, until, max_sites, kind, package)
+    values (o, coalesce(now() + iv, '9999-12-31'), coalesce(p.sites, case when p.period like 'institution-%' then 300 else 10 end), split_part(p.period, '-', 1), p.plan)
+    on conflict (user_id) do update set until = coalesce(greatest(public.agencies.until, now()) + iv, '9999-12-31'),
                                         max_sites = greatest(public.agencies.max_sites, excluded.max_sites),
-                                        kind = case when public.agencies.kind = 'institution' then 'institution' else excluded.kind end
+                                        kind = case when public.agencies.kind = 'institution' then 'institution' else excluded.kind end,
+                                        package = coalesce(excluded.package, public.agencies.package)
     returning until into u;
     update public.sites set plan = 'business', pro_until = greatest(coalesce(pro_until, u), u)
      where owner_id = o and not (plan <> 'free' and pro_until is null);
@@ -562,7 +649,8 @@ begin
   elsif p_status = 'paid' then
     update public.sites
        set plan = case when plan = 'free' then 'pro' else plan end,
-           pro_until = greatest(coalesce(pro_until, now()), now()) + iv
+           package = coalesce(p.plan, package), -- v16
+           pro_until = greatest(coalesce(pro_until, now()), now()) + iv -- null (lifetime) when iv is null
      where id = p.site_id
        and not (plan <> 'free' and pro_until is null); -- an open-ended plan from the operator stays open-ended
     perform public.cvcms_reward_referrer(p.site_id);
@@ -587,7 +675,7 @@ grant select on public.site_visits to authenticated;
 -- Free plan: last 7 days. Pro: a year.
 create or replace function public.cvcms_stats_days(p_site uuid) returns int
 language sql stable security definer set search_path = public as $$
-  select case when public.cvcms_pro(plan, pro_until) then 365 else 7 end from public.sites where id = p_site
+  select (public.cvcms_site_features(id) ->> 'stats_days')::int from public.sites where id = p_site -- v16: per package
 $$;
 revoke all on function public.cvcms_stats_days(uuid) from public;
 grant execute on function public.cvcms_stats_days(uuid) to authenticated;
@@ -677,7 +765,7 @@ create or replace function public.list_showcase()
 returns table (slug text, domain text, name text, role text, photo text, template text)
 language sql stable security definer set search_path = public as $$
   select s.slug,
-         case when s.domain_verified_at is not null and public.cvcms_pro(s.plan, s.pro_until) then s.custom_domain end,
+         case when s.domain_verified_at is not null and public.cvcms_feature_on(public.cvcms_site_features(s.id), 'domain') then s.custom_domain end,
          s.published #>> '{profile,name}', s.published #>> '{profile,role}', s.published #>> '{profile,photo}', s.published ->> 'template'
     from public.sites s
    where s.showcase and s.showcase_ok and s.status = 'active' and s.published is not null
@@ -843,6 +931,9 @@ begin
   if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 300 then
     raise exception 'Maksimal 300 baris sekali impor.' using errcode = 'P0001';
   end if;
+  if not public.cvcms_feature_on(public.cvcms_package_features(public.cvcms_account_package(auth.uid())), 'csv_import') then
+    raise exception 'Impor CSV tidak termasuk paket Anda.' using errcode = 'P0001'; -- v16: per package
+  end if;
   for r in select * from jsonb_array_elements(p_rows) loop
     slug := lower(r ->> 'slug'); site_id := null; token := null; error := null;
     if public.cvcms_site_count(auth.uid()) >= public.cvcms_site_limit(auth.uid()) then
@@ -909,7 +1000,7 @@ insert into storage.buckets (id, name, public) values ('media', 'media', true) o
 -- Storage quota per site (same as STORAGE_MB in src/lib/plans.js): free 50 MB, Pro 2 GB, Agency/Institution 5 GB.
 create or replace function public.cvcms_storage_quota(p_site text) returns bigint
 language sql stable security definer set search_path = public as $$
-  select (case when not public.cvcms_pro(s.plan, s.pro_until) then 50 when s.plan = 'business' then 5120 else 2048 end)::bigint * 1048576
+  select (public.cvcms_site_features(s.id) ->> 'storage_mb')::bigint * 1048576 -- v16: per package
     from public.sites s where s.id::text = p_site
 $$;
 create or replace function public.cvcms_storage_used(p_site text) returns bigint
@@ -938,7 +1029,7 @@ create policy "saas owner uploads" on storage.objects
   for insert to authenticated with check (
     bucket_id = 'media' and public.cvcms_owns_path(name)
     and public.cvcms_storage_used(split_part(name, '/', 1)) < public.cvcms_storage_quota(split_part(name, '/', 1))
-    and (not public.cvcms_is_video(name) or public.cvcms_site_is_pro(split_part(name, '/', 1))));
+    and (not public.cvcms_is_video(name) or public.cvcms_path_allows(split_part(name, '/', 1), 'video')));
 
 drop policy if exists "saas owner lists" on storage.objects;
 create policy "saas owner lists" on storage.objects
@@ -1033,11 +1124,6 @@ create table if not exists public.plan_catalog (
   price_year int not null check (price_year >= 1000),
   updated_at timestamptz not null default now()
 );
-insert into public.plan_catalog (id, name, description, price_month, price_year) values
-  ('pro', 'Pro', 'Semua template, domain sendiri, dua bahasa, dan statistik 1 tahun.', 29000, 249000),
-  ('agency', 'Agensi', 'Hingga 10 situs Pro dalam satu akun, undang klien sebagai editor.', 149000, 1490000),
-  ('institution', 'Institusi', '300 situs siswa, impor daftar siswa dari CSV, dan merek institusi.', null, 2500000)
-on conflict (id) do nothing;
 -- v13: the operator adds packages of an existing kind (same features) and hides old ones (kept for history).
 alter table public.plan_catalog drop constraint if exists plan_catalog_id_check;
 alter table public.plan_catalog add constraint plan_catalog_id_check check (id ~ '^[a-z][a-z0-9-]{1,29}$');
@@ -1045,11 +1131,40 @@ alter table public.plan_catalog add column if not exists kind text not null defa
 alter table public.plan_catalog add column if not exists max_sites int check (max_sites between 2 and 1000);
 alter table public.plan_catalog add column if not exists active boolean not null default true;
 alter table public.plan_catalog add column if not exists sort int not null default 0;
+-- v15: one price, paid once, the package never ends. price_month / price_year are kept only for older rows.
+alter table public.plan_catalog add column if not exists price int check (price >= 1000);
+alter table public.plan_catalog alter column price_year drop not null;
+insert into public.plan_catalog (id, kind, name, description, price, max_sites, sort) values
+  ('pro', 'pro', 'Pro', 'Semua template, domain sendiri, dua bahasa, dan statistik 1 tahun.', 249000, null, 1),
+  ('agency', 'agency', 'Agensi', 'Hingga 10 situs Pro dalam satu akun, undang klien sebagai editor.', 1490000, 10, 2),
+  ('institution', 'institution', 'Institusi', '300 situs siswa, impor daftar siswa dari CSV, dan merek institusi.', 2500000, 300, 3)
+on conflict (id) do nothing;
+-- Rows from before v13/v15.
 update public.plan_catalog set kind = id, max_sites = case id when 'agency' then 10 else 300 end, sort = case id when 'agency' then 2 else 3 end
  where id in ('agency', 'institution') and max_sites is null;
 update public.plan_catalog set sort = 1 where id = 'pro' and sort = 0;
+update public.plan_catalog set price = price_year where price is null;
+alter table public.plan_catalog alter column price set not null;
+-- v16: features per package (see cvcms_trial_features), and the trial itself as a package (id 'trial', price 0,
+-- never sold, never hidden): the operator sets what the 30-day trial includes.
+alter table public.plan_catalog add column if not exists features jsonb not null default '{}'::jsonb check (jsonb_typeof(features) = 'object');
+alter table public.plan_catalog drop constraint if exists plan_catalog_kind_check;
+alter table public.plan_catalog add constraint plan_catalog_kind_check check (kind in ('trial', 'pro', 'agency', 'institution'));
+alter table public.plan_catalog drop constraint if exists plan_catalog_price_check;
+alter table public.plan_catalog add constraint plan_catalog_price_check check (case when kind = 'trial' then price = 0 else price >= 1000 end);
+alter table public.plan_catalog drop constraint if exists plan_catalog_sites_check; -- re-added below with the trial
+insert into public.plan_catalog (id, kind, name, description, price, max_sites, sort, features)
+values ('trial', 'trial', 'Masa coba', 'Gratis 30 hari untuk mencoba.', 0, null, 0, public.cvcms_trial_features())
+on conflict (id) do nothing;
+-- Packages from before v16 get what Pro/Agency/Institution always had.
+update public.plan_catalog
+   set features = jsonb_build_object('templates', null, 'cv_templates', null, 'portfolio', null, 'video', true, 'cv_upload', true,
+         'domain', true, 'bilingual', true, 'notify', true, 'hide_badge', true,
+         'storage_mb', case when kind = 'pro' then 2048 else 5120 end, 'ai_quota', 30, 'ai_per', 'day', 'revisions', 30,
+         'stats_days', 365, 'csv_import', kind <> 'pro')
+ where features = '{}'::jsonb and kind <> 'trial';
 alter table public.plan_catalog drop constraint if exists plan_catalog_sites_check;
-alter table public.plan_catalog add constraint plan_catalog_sites_check check ((kind = 'pro') = (max_sites is null));
+alter table public.plan_catalog add constraint plan_catalog_sites_check check ((kind in ('pro', 'trial')) = (max_sites is null));
 alter table public.plan_catalog enable row level security;
 revoke all on public.plan_catalog from anon, authenticated;
 grant select on public.plan_catalog to anon, authenticated;
@@ -1057,24 +1172,63 @@ drop policy if exists "anyone reads the plan catalog" on public.plan_catalog;
 create policy "anyone reads the plan catalog" on public.plan_catalog for select using (true);
 
 drop function if exists public.admin_set_plan(text, text, text, int, int); -- v13: admin_save_plan
--- Add (new id) or edit a package. The kind of an existing package never changes. p_month null = yearly only.
+drop function if exists public.admin_save_plan(text, text, text, text, int, int, int, boolean, int); -- v15: one price
+drop function if exists public.admin_save_plan(text, text, text, text, int, int, boolean, int); -- v16: features
+-- Add (new id) or edit a package and its features. The kind of an existing package never changes.
 -- Hiding (p_active false) keeps the row: old payments and receipts still name it, buyers keep what they paid for.
+-- The trial: name, description and features only (price 0, always on).
 create or replace function public.admin_save_plan(p_id text, p_kind text, p_name text, p_description text,
-  p_month int, p_year int, p_sites int, p_active boolean, p_sort int)
+  p_price int, p_sites int, p_active boolean, p_sort int, p_features jsonb)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   perform public.cvcms_require_operator();
-  if p_kind not in ('pro', 'agency', 'institution') then raise exception 'Jenis paket tidak dikenal.' using errcode = 'P0001'; end if;
-  if p_kind <> 'pro' and p_sites is null then raise exception 'Jumlah situs wajib diisi untuk paket ini.' using errcode = 'P0001'; end if;
+  if p_kind not in ('pro', 'agency', 'institution', 'trial') or (p_kind = 'trial') <> (p_id = 'trial') then
+    raise exception 'Jenis paket tidak dikenal.' using errcode = 'P0001';
+  end if;
+  if p_kind in ('agency', 'institution') and p_sites is null then raise exception 'Jumlah situs wajib diisi untuk paket ini.' using errcode = 'P0001'; end if;
   if exists (select 1 from public.plan_catalog where id = p_id and kind <> p_kind) then
     raise exception 'Jenis paket yang sudah ada tidak bisa diubah. Buat paket baru.' using errcode = 'P0001';
   end if;
-  insert into public.plan_catalog (id, kind, name, description, price_month, price_year, max_sites, active, sort, updated_at)
-  values (p_id, p_kind, btrim(p_name), btrim(coalesce(p_description, '')), p_month, p_year,
-          case when p_kind = 'pro' then null else p_sites end, coalesce(p_active, true), coalesce(p_sort, 0), now())
-  on conflict (id) do update set name = excluded.name, description = excluded.description, price_month = excluded.price_month,
-    price_year = excluded.price_year, max_sites = excluded.max_sites, active = excluded.active, sort = excluded.sort, updated_at = now();
+  if jsonb_typeof(p_features) is distinct from 'object' then raise exception 'Fitur paket tidak valid.' using errcode = 'P0001'; end if;
+  insert into public.plan_catalog (id, kind, name, description, price, max_sites, active, sort, features, updated_at)
+  values (p_id, p_kind, btrim(p_name), btrim(coalesce(p_description, '')), case when p_kind = 'trial' then 0 else p_price end,
+          case when p_kind in ('pro', 'trial') then null else p_sites end, p_kind = 'trial' or coalesce(p_active, true),
+          coalesce(p_sort, 0), p_features, now())
+  on conflict (id) do update set name = excluded.name, description = excluded.description, price = excluded.price,
+    max_sites = excluded.max_sites, active = excluded.active, sort = excluded.sort, features = excluded.features, updated_at = now();
 end $$;
+
+-- v16: upgrade = pay the difference. A package bought for good counts as credit at what it costs now.
+create or replace function public.cvcms_site_credit(p_site uuid)
+returns table (package text, lifetime boolean, credit int)
+language plpgsql stable security definer set search_path = public as $$
+#variable_conflict use_column
+declare pk text := public.cvcms_site_package(p_site); life boolean;
+begin
+  select (s.plan = 'pro' and s.pro_until is null)
+      or (s.plan = 'business' and exists (select 1 from public.agencies a where a.user_id = s.owner_id and a.until >= '9999-01-01'))
+    into life from public.sites s where s.id = p_site;
+  life := coalesce(life, false) and pk <> 'trial';
+  return query select pk, life, case when life then coalesce((select c.price from public.plan_catalog c where c.id = pk), 0) else 0 end;
+end $$;
+
+-- What a site pays now for a package: its price minus the credit. Refuses a package that isn't higher.
+create or replace function public.cvcms_quote(p_site uuid, p_plan text)
+returns table (price int, kind text, sites int, name text, credit int)
+language plpgsql stable security definer set search_path = public as $$
+#variable_conflict use_column
+declare c public.plan_catalog; cr int;
+begin
+  select * into c from public.plan_catalog x where x.id = p_plan and x.active and x.kind <> 'trial';
+  if not found then raise exception 'Paket ini tidak tersedia. Muat ulang halaman lalu pilih lagi.' using errcode = 'P0001'; end if;
+  select q.credit into cr from public.cvcms_site_credit(p_site) q;
+  if cr > 0 and c.price <= cr then
+    raise exception 'Paket Anda sudah setara atau lebih tinggi dari paket ini.' using errcode = 'P0001';
+  end if;
+  return query select greatest(c.price - coalesce(cr, 0), 1000), c.kind, c.max_sites, c.name, coalesce(cr, 0);
+end $$;
+revoke all on function public.cvcms_site_credit(uuid), public.cvcms_quote(uuid, text) from public, anon, authenticated;
+grant execute on function public.cvcms_quote(uuid, text) to service_role;
 
 -- Every account with its sites, Pro sites, total paid and Agency/Institution end.
 create or replace function public.admin_users(p_search text default '')
@@ -1133,9 +1287,9 @@ begin
      where coalesce(p.paid_at, p.created_at) >= date_trunc('month', now()) - interval '11 months'
      group by 1 order by 1 desc;
 end $$;
-revoke all on function public.admin_save_plan(text, text, text, text, int, int, int, boolean, int), public.admin_users(text),
+revoke all on function public.admin_save_plan(text, text, text, text, int, int, boolean, int, jsonb), public.admin_users(text),
   public.admin_payments(text), public.admin_revenue() from public;
-grant execute on function public.admin_save_plan(text, text, text, text, int, int, int, boolean, int), public.admin_users(text),
+grant execute on function public.admin_save_plan(text, text, text, text, int, int, boolean, int, jsonb), public.admin_users(text),
   public.admin_payments(text), public.admin_revenue() to authenticated;
 
 -- ---------- v14: manual payment methods (QRIS / bank transfer) next to Midtrans ----------
@@ -1181,9 +1335,9 @@ begin
   if not exists (select 1 from public.sites where id = p_site and owner_id = auth.uid() and status = 'active') then
     raise exception 'Situs tidak ditemukan atau sedang dinonaktifkan.' using errcode = '42501';
   end if;
-  select * into c from public.plan_catalog where id = p_plan and active;
-  price := case p_dur when 'month' then c.price_month when 'year' then c.price_year end;
-  if price is null then raise exception 'Paket ini tidak tersedia. Muat ulang halaman lalu pilih lagi.' using errcode = 'P0001'; end if;
+  if p_dur is distinct from 'once' then raise exception 'Paket ini tidak tersedia. Muat ulang halaman lalu pilih lagi.' using errcode = 'P0001'; end if;
+  select * into c from public.plan_catalog where id = p_plan;
+  select q.price into price from public.cvcms_quote(p_site, p_plan) q; -- v16: the difference on an upgrade
   select * into m from public.payment_methods where id = p_method and active;
   if not found then raise exception 'Metode pembayaran ini tidak tersedia.' using errcode = 'P0001'; end if;
   if (select count(*) from public.payments where site_id = p_site and method = 'manual' and status = 'pending') >= 3 then
@@ -1191,7 +1345,7 @@ begin
   end if;
   o := 'kcv-' || left(p_site::text, 8) || '-' || to_hex((extract(epoch from clock_timestamp()) * 1000)::bigint);
   insert into public.payments (order_id, site_id, period, plan, sites, amount, method, method_id, method_name, fee)
-  values (o, p_site, case when c.kind = 'pro' then p_dur else c.kind || '-' || p_dur end, c.id, c.max_sites, price + m.fee, 'manual', m.id,
+  values (o, p_site, case when c.kind = 'pro' then 'once' else c.kind || '-once' end, c.id, c.max_sites, price + m.fee, 'manual', m.id,
           m.name || case when m.kind = 'bank' then ' · ' || m.bank_name || ' ' || m.account_number || ' a.n. ' || m.account_name else '' end, m.fee);
   return query select o, price + m.fee;
 end $$;
@@ -1249,5 +1403,5 @@ grant usage on schema public to service_role;
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 14 $$;
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 16 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

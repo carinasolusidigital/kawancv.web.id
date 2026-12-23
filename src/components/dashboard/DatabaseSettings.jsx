@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Spinner } from "react-bootstrap";
-import { currentSite, deleteMedia, getStatus, listMedia, listRevisions, mergeContent, parseBackup, storageUsage } from "../../lib/content";
+import { currentSite, siteFeatures, deleteMedia, getStatus, listMedia, listRevisions, mergeContent, parseBackup, storageUsage } from "../../lib/content";
 import { isSaas } from "../../lib/edition";
-import { REVISIONS, isPro } from "../../lib/plans";
 import defaultContent from "../../data/defaultContent";
 import { MediaPreview, Panel, fmtDate, fmtSize } from "./ui";
 
@@ -202,7 +201,7 @@ export default function DatabaseSettings({ content, saved, dirty, setContent, no
         </div>
       </Panel>
 
-      <Panel title="Riwayat revisi" desc={`${isSaas && !isPro(currentSite()) ? REVISIONS.free : REVISIONS.pro} versi terakhir disimpan otomatis setiap kali Anda ${isSaas ? "menerbitkan" : "menekan Simpan"}. Muat versi lama ke editor, periksa, lalu simpan.`}>
+      <Panel title="Riwayat revisi" desc={`${isSaas ? siteFeatures().revisions : 30} versi terakhir disimpan otomatis setiap kali Anda ${isSaas ? "menerbitkan" : "menekan Simpan"}. Muat versi lama ke editor, periksa, lalu simpan.`}>
         {!revisions && !revErr && (
           <Button variant="light" onClick={loadRevisions}><i className="bi bi-clock-history"></i> Tampilkan riwayat</Button>
         )}

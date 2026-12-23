@@ -2,8 +2,9 @@ import React, { useEffect, useState } from "react";
 import { ROOT_DOMAIN } from "../lib/edition";
 import { listShowcase, planCatalog } from "../lib/content";
 import { dashboardUrl, siteUrl } from "../lib/tenant";
-import { getTemplate } from "../data/templates";
-import { FREE_PORTFOLIO, TRIAL_DAYS, catalogFrom, rupiah } from "../lib/plans";
+import templates, { getTemplate } from "../data/templates";
+import { cvTemplates } from "./CvPage";
+import { TRIAL_DAYS, catalogFrom, featureLines, rupiah } from "../lib/plans";
 
 // SaaS: marketing page on the root domain (no site lives there).
 const root = ROOT_DOMAIN || "kawancv.web.id";
@@ -54,7 +55,7 @@ const features = [
 
 const faqs = [
   ["Apakah gratis?", `Gratis ${TRIAL_DAYS} hari tanpa kartu, dengan fitur dasar. Setelah itu situs tampil publik selama Pro aktif. Isi Anda tidak pernah dihapus.`],
-  ["Bagaimana cara bayar Pro?", "Lewat Midtrans: QRIS, transfer bank (Virtual Account), atau e-wallet. Prabayar per bulan atau per tahun, tidak diperpanjang otomatis. Kalau Pro berakhir, situs tidak bisa dibuka publik sampai diperpanjang, tetapi isinya tidak dihapus."],
+  ["Bagaimana cara bayar Pro?", "Sekali bayar, Pro aktif selamanya, tanpa langganan. Bayar lewat Midtrans (QRIS, Virtual Account, e-wallet) atau transfer manual. Setelah masa coba habis, situs tidak bisa dibuka publik sampai Anda membayar, tetapi isinya tidak dihapus."],
   ["Apakah saya perlu bisa coding?", "Tidak. Semua diisi lewat formulir di dashboard, lalu klik Terbitkan."],
   ["Bisa pakai domain sendiri?", `Bisa, di paket Pro. Beli domain di penyedia mana pun, lalu hubungkan dari menu Domain. Tanpa domain pun situs Anda tetap online di ${root}/nama.`],
   ["Bagaimana dengan data saya?", "Isi situs adalah milik Anda. Anda bisa mengubah atau menghapus akun beserta semua datanya kapan saja dari dashboard. Lihat Kebijakan Privasi."],
@@ -89,8 +90,10 @@ function Showcase() {
 
 export default function Landing() {
   const [catalog, setCatalog] = useState(catalogFrom);
-  const offered = catalog.filter((x) => x.active);
-  const price = (x) => (x.price_month ? <>{rupiah(x.price_month)}<small>/bulan</small></> : <>{rupiah(x.price_year)}<small>/tahun</small></>);
+  const offered = catalog.filter((x) => x.active && x.kind !== "trial");
+  const trial = catalog.find((x) => x.kind === "trial");
+  const lines = (x) => featureLines(x.features, { sites: x.max_sites, templates: templates.length, cvTemplates: cvTemplates.length });
+  const price = (x) => <>{rupiah(x.price)}<small> sekali bayar</small></>;
   useEffect(() => {
     document.title = "KawanCV — Situs CV dan portofolio online";
     planCatalog().then(setCatalog);
@@ -147,39 +150,24 @@ export default function Landing() {
             <h2>Harga</h2>
             <div className="lp-plans">
               <div className="lp-plan">
-                <h3>Masa coba</h3>
+                <h3>{trial?.name || "Masa coba"}</h3>
                 <div className="lp-price">Rp0<small>/{TRIAL_DAYS} hari</small></div>
                 <ul>
                   <li><i className="bi bi-check2"></i> Situs di {root}/nama</li>
-                  <li><i className="bi bi-check2"></i> 6 template situs, 3 template CV</li>
-                  <li><i className="bi bi-check2"></i> {FREE_PORTFOLIO} item portofolio (gambar & PDF)</li>
-                  <li><i className="bi bi-check2"></i> Formulir kontak, statistik 7 hari</li>
+                  {trial && lines(trial).map((l) => <li key={l}><i className="bi bi-check2"></i> {l}</li>)}
                 </ul>
                 <a href={`${appHref()}?daftar=1`} className="lp-btn ghost w-100">Mulai coba gratis</a>
               </div>
               {offered.filter((x) => x.kind !== "institution").map((x, i) => (
-                <div key={x.id} className={`lp-plan ${x.kind === "pro" && i === 0 ? "featured" : ""}`}>
+                <div key={x.id} className={`lp-plan ${i === 0 ? "featured" : ""}`}>
                   <h3>{x.name}</h3>
                   <div className="lp-price">{price(x)}</div>
-                  {x.price_month && <p className="lp-muted">atau {rupiah(x.price_year)}/tahun</p>}
+                  <p className="lp-muted">Aktif selamanya, tanpa langganan</p>
                   {x.description && <p className="lp-muted">{x.description}</p>}
-                  {x.kind === "pro" ? (
-                    <ul>
-                      <li><i className="bi bi-check2"></i> Semua 22 template situs dan 12 template CV</li>
-                      <li><i className="bi bi-check2"></i> Domain sendiri</li>
-                      <li><i className="bi bi-check2"></i> Portofolio tanpa batas dengan video, unggah CV PDF</li>
-                      <li><i className="bi bi-check2"></i> Dua bahasa, statistik 1 tahun</li>
-                      <li><i className="bi bi-check2"></i> Notifikasi email pesan masuk</li>
-                      <li><i className="bi bi-check2"></i> Tanpa tulisan "Dibuat dengan KawanCV"</li>
-                    </ul>
-                  ) : (
-                    <ul>
-                      <li><i className="bi bi-check2"></i> Hingga {x.max_sites} situs, semuanya Pro</li>
-                      <li><i className="bi bi-check2"></i> Undang klien sebagai editor situsnya</li>
-                      <li><i className="bi bi-check2"></i> Untuk agensi, freelancer, dan career center</li>
-                    </ul>
-                  )}
-                  <a href={`${appHref()}?daftar=1`} className={`lp-btn w-100 ${x.kind === "pro" && i === 0 ? "" : "ghost"}`}>
+                  <ul>
+                    {lines(x).map((l) => <li key={l}><i className="bi bi-check2"></i> {l}</li>)}
+                  </ul>
+                  <a href={`${appHref()}?daftar=1`} className={`lp-btn w-100 ${i === 0 ? "" : "ghost"}`}>
                     {x.kind === "pro" ? `Mulai, bayar setelah ${TRIAL_DAYS} hari` : "Mulai sebagai agensi"}
                   </a>
                 </div>
@@ -187,7 +175,7 @@ export default function Landing() {
             </div>
             {offered.filter((x) => x.kind === "institution").map((x) => (
               <p key={x.id} className="lp-muted text-center mt-4 mb-0">
-                Kampus atau SMK? Paket <b>{x.name}</b> {rupiah(x.price_year)}/tahun. {x.description}
+                Kampus atau SMK? Paket <b>{x.name}</b> {rupiah(x.price)} sekali bayar, aktif selamanya. {x.description}
               </p>
             ))}
           </div>

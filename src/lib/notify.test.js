@@ -1,3 +1,4 @@
+import { DEFAULT_PLANS, TRIAL_FEATURES, isPro } from "./plans";
 import { handleMessageNotify } from "./notify";
 
 const env = { supabaseUrl: "https://sb.test", serviceKey: "service", notifySecret: "s3cret", resendKey: "re_key", notifyFrom: "KawanCV <notifikasi@kawancv.web.id>", rootDomain: "kawancv.web.id" };
@@ -10,6 +11,8 @@ function world(site = { owner_id: "u1", slug: "andi", plan: "pro", pro_until: la
     const u = new URL(url);
     state.log.push({ host: u.host, auth: init.headers?.Authorization });
     if (u.pathname === "/rest/v1/sites") return res(200, site ? [site] : []);
+    if (u.pathname === "/rest/v1/rpc/cvcms_site_features") return res(200, isPro(site) ? DEFAULT_PLANS.pro.features : TRIAL_FEATURES);
+
     if (u.pathname === "/auth/v1/admin/users/u1") return res(200, { email: "andi@contoh.com" });
     if (u.host === "api.resend.com") return state.emails.push(JSON.parse(init.body)), res(200, { id: "e1" });
     throw new Error(`unexpected ${url}`);
@@ -31,7 +34,7 @@ test("wrong secret, free plan and expired Pro send nothing", async () => {
   const w = world();
   expect((await handleMessageNotify({ secret: "nope", body: event() }, env, w.f)).status).toBe(401);
   const free = world({ owner_id: "u1", slug: "andi", plan: "free", pro_until: null });
-  expect((await handleMessageNotify({ secret: "s3cret", body: event() }, env, free.f)).json.skipped).toBe("free plan");
+  expect((await handleMessageNotify({ secret: "s3cret", body: event() }, env, free.f)).json.skipped).toBe("not in package");
   const expired = world({ owner_id: "u1", slug: "andi", plan: "pro", pro_until: "2020-01-01T00:00:00Z" });
   await handleMessageNotify({ secret: "s3cret", body: event() }, env, expired.f);
   const off = world({ owner_id: "u1", slug: "andi", plan: "pro", pro_until: later, notify_email: false });

@@ -1,8 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Button, Spinner } from "react-bootstrap";
-import { AVATAR, EMAIL_RE, mergeContent, publishSite, saveContent } from "../../lib/content";
+import { AVATAR, EMAIL_RE, mergeContent, planCatalog, publishSite, saveContent } from "../../lib/content";
 import templates, { templateGroups } from "../../data/templates";
-import { FREE_TEMPLATES } from "../../lib/plans";
+import { TRIAL_FEATURES, allowed } from "../../lib/plans";
 import ThemeMockup from "./ThemeMockup";
 import { FieldGroup } from "./ui";
 
@@ -15,8 +15,13 @@ export default function Onboarding({ email, onDone }) {
   const [profile, setProfile] = useState({ name: "", role: "", photo: "", about: "", email: email || "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  // New sites are on the free plan: offer only free templates, so publishing at the end can't fail.
-  const ids = templateGroups.find((g) => g.value === group).ids.filter((id) => FREE_TEMPLATES.includes(id));
+  // New sites are in the trial: offer only the trial package's templates, so publishing at the end can't fail.
+  const [trialTpl, setTrialTpl] = useState(TRIAL_FEATURES.templates);
+  useEffect(() => {
+    planCatalog().then((list) => setTrialTpl(list.find((x) => x.id === "trial")?.features.templates ?? TRIAL_FEATURES.templates), () => {});
+  }, []);
+  const ids = templateGroups.find((g) => g.value === group).ids.filter((id) => allowed(trialTpl, id));
+  const more = Array.isArray(trialTpl) ? templates.length - trialTpl.length : 0;
   const ready = profile.name.trim() && profile.role.trim() && EMAIL_RE.test(profile.email.trim());
 
   const publish = async () => {
@@ -66,7 +71,7 @@ export default function Onboarding({ email, onDone }) {
         {step === 2 && (
           <>
             <h1>Apa profesi Anda?</h1>
-            <p className="text-muted">Pilih tampilan yang paling cocok. Bisa diganti kapan saja; {templates.length - FREE_TEMPLATES.length} template lain tersedia di paket Pro.</p>
+            <p className="text-muted">Pilih tampilan yang paling cocok. Bisa diganti kapan saja{more > 0 ? `; ${more} template lain tersedia di paket berbayar` : ""}.</p>
             <div className="segmented mb-3 flex-wrap" role="group" aria-label="Bidang">
               {templateGroups.map((g) => (
                 <button key={g.value} type="button" className={group === g.value ? "active" : ""} aria-pressed={group === g.value} onClick={() => setGroup(g.value)}>

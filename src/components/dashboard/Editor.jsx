@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Form, Spinner } from "react-bootstrap";
 import { supabase } from "../../lib/supabase";
-import { AVATAR as Foto, countUnread, currentSite, getMySite, loadContent, publishSite, publishState, saveContent, updateSite, writePreview, getAgency, mySiteList, siteBrand, switchSite } from "../../lib/content";
-import { FREE_TEMPLATES, isPro, proViolations } from "../../lib/plans";
+import { AVATAR as Foto, countUnread, currentSite, getMySite, loadContent, publishSite, publishState, saveContent, updateSite, writePreview, getAgency, mySiteList, siteBrand, switchSite, siteFeatures } from "../../lib/content";
+import { allowed, violations } from "../../lib/plans";
 import { DASHBOARD, isSaas, ROOT_DOMAIN } from "../../lib/edition";
 import { siteUrl } from "../../lib/tenant";
 import defaultContent from "../../data/defaultContent";
@@ -163,9 +163,10 @@ export default function Editor({ session, onAddSite }) {
     }
   };
   const pubState = isSaas ? (dirty ? "dirty" : publishState(site)) : null;
-  const pubLabel = { dirty: "Ada perubahan belum disimpan", never: "Belum diterbitkan", changes: "Ada perubahan belum terbit", live: "Sudah terbit", offline: "Masa coba habis: situs tidak tampil publik. Upgrade ke Pro" }[pubState];
-  const pro = isSaas && isPro(site);
-  const needsPro = isSaas && !pro && content ? proViolations(content) : [];
+  const pubLabel = { dirty: "Ada perubahan belum disimpan", never: "Belum diterbitkan", changes: "Ada perubahan belum terbit", live: "Sudah terbit", offline: "Masa coba habis: situs tidak tampil publik. Pilih paket" }[pubState];
+  const feat = siteFeatures(); // v16: what this site's package allows
+  const needsPro = isSaas && content ? violations(content, feat) : [];
+  const locked = (list, id) => isSaas && !allowed(list, id);
   const publicUrl = isSaas ? siteUrl(site.slug, ROOT_DOMAIN, site.domain_verified_at ? site.custom_domain : null) : "/";
   saveRef.current = save;
 
@@ -247,7 +248,7 @@ export default function Editor({ session, onAddSite }) {
             )}
             {needsPro.length > 0 && (
               <button type="button" className="publish-warn" onClick={() => go("plan")}>
-                <i className="bi bi-gem"></i> Pakai fitur Pro: {needsPro.join(", ")}. Lihat paket →
+                <i className="bi bi-gem"></i> Belum termasuk paket Anda: {needsPro.join(", ")}. Lihat paket →
               </button>
             )}
             <Button size="sm" className="btn-save w-100" onClick={publish} disabled={publishing || pubState === "live"}>
@@ -323,7 +324,7 @@ export default function Editor({ session, onAddSite }) {
                           <span className="template-icon" style={{ "--c": t.theme.accent }}><i className={`bi ${t.icon}`}></i></span>
                           <strong>{t.name}</strong>
                           {on && <span className="template-badge"><i className="bi bi-check2"></i> Aktif</span>}
-                          {isSaas && !pro && !FREE_TEMPLATES.includes(t.id) && <span className="template-badge pro"><i className="bi bi-gem"></i> Pro</span>}
+                          {locked(feat.templates, t.id) && <span className="template-badge pro"><i className="bi bi-gem"></i> Paket lain</span>}
                         </div>
                         <p>{t.desc}</p>
                         <div className="template-tags">
@@ -656,6 +657,7 @@ export default function Editor({ session, onAddSite }) {
                           <CvDocument content={content} lang="id" showPhoto={cvShowsPhoto(content.settings.cvPhoto, t.id)} template={t.id} />
                         </div>
                         <strong>{t.name}{on && <i className="bi bi-check-circle-fill ms-1"></i>}</strong>
+                        {locked(feat.cv_templates, t.id) && <span className="template-badge pro"><i className="bi bi-gem"></i> Paket lain</span>}
                         <small>{t.desc}</small>
                       </button>
                     );
