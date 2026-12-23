@@ -1,0 +1,103 @@
+# Menyiapkan edisi SaaS (untuk operator)
+
+Edisi SaaS menjalankan banyak situs pengguna dari **satu** deployment Vercel dan **satu** proyek Supabase.
+Edisi self-host (yang dijual sebagai lisensi) tetap bekerja seperti biasa selama `VITE_EDITION` tidak diisi.
+
+## 1. Supabase
+1. Buat proyek Supabase **baru**, terpisah dari situs pribadi atau instalasi self-host mana pun.
+2. SQL Editor → tempel isi `supabase/saas/schema.sql` → **Run**. Aman dijalankan ulang.
+3. Authentication → URL Configuration: isi **Site URL** dengan `https://app.kawancv.web.id` dan tambahkan `https://app.kawancv.web.id/admin` di Redirect URLs.
+4. Authentication → Sign In / Providers: biarkan pendaftaran email **aktif** dan konfirmasi email **wajib**. Tautan masuk lewat email (magic link) ikut aktif bersama provider Email.
+5. Masuk dengan Google (opsional): Authentication → Sign In / Providers → Google, isi Client ID dan Secret dari Google Cloud Console (OAuth client "Web application", redirect URI = callback yang ditampilkan Supabase). Selama belum diaktifkan, tombol Google menampilkan "Masuk dengan Google belum diaktifkan".
+6. Email: pengiriman email bawaan Supabase dibatasi beberapa email per jam. Sebelum beta, pasang SMTP sendiri (Authentication → Emails → SMTP), misalnya Resend atau Brevo.
+7. Siapkan kotak surat `halo@kawancv.web.id`. Alamat ini tercantum di halaman Syarat, Privasi, dan footer pemasaran.
+
+## 2. Vercel
+Environment variables:
+
+| Nama | Nilai |
+|---|---|
+| `REACT_APP_SUPABASE_URL` | URL proyek SaaS |
+| `REACT_APP_SUPABASE_ANON_KEY` | anon key proyek SaaS |
+| `VITE_EDITION` | `saas` |
+| `VITE_SAAS_ROOT_DOMAIN` | `kawancv.web.id` |
+| `SUPABASE_SERVICE_ROLE_KEY` | service role key proyek SaaS (**rahasia**, hanya server) |
+| `SAAS_VERCEL_TOKEN` | token Vercel (Account Settings → Tokens) dengan akses ke proyek ini (**rahasia**) |
+| `SAAS_VERCEL_PROJECT_ID` | Project Settings → General → Project ID |
+| `SAAS_VERCEL_TEAM_ID` | hanya jika proyek milik tim (Team Settings → Team ID) |
+
+| `MIDTRANS_SERVER_KEY` | Midtrans → Settings → Access Keys → Server Key (**rahasia**) |
+| `MIDTRANS_PRODUCTION` | `true` untuk transaksi sungguhan; kosong/`false` = sandbox |
+| `RESEND_API_KEY` | Resend → API Keys (**rahasia**) |
+| `NOTIFY_FROM` | mis. `KawanCV <notifikasi@kawancv.web.id>` (domainnya harus terverifikasi di Resend) |
+| `NOTIFY_WEBHOOK_SECRET` | string acak panjang (**rahasia**), sama dengan header webhook di Supabase |
+
+Variabel server dipakai fungsi di `api/` (domain sendiri, hapus akun, pembayaran, notifikasi). Jangan beri awalan `VITE_`/`REACT_APP_`, nanti ikut terkirim ke browser.
+
+Domains: tambahkan `kawancv.web.id`, `app.kawancv.web.id`, dan wildcard `*.kawancv.web.id`. Wildcard di Vercel mengharuskan nameserver domain diarahkan ke Vercel.
+
+## 2b. Pembayaran Pro (Midtrans)
+1. Daftar di Midtrans dan selesaikan verifikasi bisnis untuk mode produksi. Mulai dengan sandbox (kunci berawalan `SB-`).
+2. Settings → Configuration:
+   - **Payment Notification URL**: `https://app.kawancv.web.id/api/midtrans`
+   - **Finish Redirect URL**: `https://app.kawancv.web.id/admin?bayar=selesai` (dikirim juga per transaksi)
+3. Isi `MIDTRANS_SERVER_KEY` (dan `MIDTRANS_PRODUCTION=true` saat siap), lalu redeploy.
+4. Coba di sandbox: menu **Paket** → bayar → pakai simulator pembayaran Midtrans. Status di Riwayat pembayaran berubah menjadi Lunas, dan masa Pro bertambah.
+
+Cara kerja: prabayar. Setiap pesanan yang lunas menambah 1 bulan (Rp29.000) atau 1 tahun (Rp249.000), dihitung dari akhir masa Pro yang sedang berjalan. Notifikasi Midtrans hanya dipercaya kalau tanda tangannya cocok dengan server key, dan setiap pesanan hanya diterapkan sekali. Harga ada di `src/lib/plans.js`.
+
+## 2c. Notifikasi email pesan masuk (Pro, Resend)
+1. Resend → Domains: tambahkan dan verifikasi `kawancv.web.id`, dengan catatan DNS dari Resend. Buat API key.
+2. Isi `RESEND_API_KEY`, `NOTIFY_FROM`, `NOTIFY_WEBHOOK_SECRET` di Vercel, lalu redeploy.
+3. Supabase → Database → Webhooks → **Create a new hook**:
+   - Table `site_messages`, event **Insert**
+   - Type **HTTP Request**, method POST, URL `https://app.kawancv.web.id/api/notify`
+   - HTTP Headers: `Authorization` = `Bearer <NOTIFY_WEBHOOK_SECRET>`
+4. Email hanya dikirim untuk situs Pro. Reply-To diisi email pengunjung, jadi pemilik situs bisa langsung membalas.
+
+## 3. Alamat
+| Alamat | Isi |
+|---|---|
+| `app.kawancv.web.id/admin` | Daftar, masuk, dan dashboard pengguna |
+| `<slug>.kawancv.web.id` | Situs publik pengguna (versi yang sudah diterbitkan) |
+| `<slug>.kawancv.web.id/cv` | CV pengguna |
+| `kawancv.web.id` | Halaman pemasaran (juga tampil di `app.kawancv.web.id/`) |
+| `/syarat`, `/privasi` | Syarat & Ketentuan dan Kebijakan Privasi (di domain mana pun) |
+| `app.kawancv.web.id/admin/operator` | Panel operator (khusus akun operator) |
+
+Domain sendiri: pengguna membuka menu **Domain** di dashboard, mengetik domainnya, lalu menambahkan catatan DNS yang ditampilkan (A `@` → IP Vercel dan CNAME `www` untuk domain utama; CNAME ke Vercel untuk subdomain; TXT bila Vercel meminta verifikasi). Tombol "Periksa lagi" menandai domain aktif setelah DNS benar; baru saat itu domain melayani situs. SSL dipasang otomatis oleh Vercel.
+
+Untuk mencoba tanpa domain: `http://localhost:3000/?site=<slug>` atau `http://<slug>.localhost:3000`.
+
+## 4. Operator
+Jadikan akun Anda operator (sekali saja, lalu keluar dan masuk lagi agar berlaku):
+```sql
+update auth.users set raw_app_meta_data = raw_app_meta_data || '{"role":"operator"}' where email = 'email-anda@contoh.com';
+```
+Panel operator di `/admin/operator` berisi daftar akun dan situs (cari email, alamat, atau domain), tombol Nonaktifkan/Aktifkan situs, dan laporan penyalahgunaan dari tombol "Laporkan situs ini" di footer setiap situs. Situs yang dinonaktifkan langsung hilang dari publik, dan pemiliknya tidak bisa menerbitkan.
+
+Tindakan lain masih lewat SQL Editor:
+```sql
+-- Beri Pro tanpa batas waktu (mis. untuk mitra); pro_until null = tanpa akhir
+update public.sites set plan = 'pro', pro_until = null where slug = 'nama';
+-- Beri Pro sampai tanggal tertentu
+update public.sites set plan = 'pro', pro_until = '2027-12-31' where slug = 'nama';
+-- Lepas domain sendiri yang diklaim tapi tak pernah diverifikasi (mencegah "parkir" domain orang lain)
+update public.sites set custom_domain = null where custom_domain = 'nama.com' and domain_verified_at is null;
+-- lalu hapus juga domainnya dari proyek di Vercel → Settings → Domains
+```
+
+Paket (ditegakkan di database, lihat `cvcms_pro_violations` dan `cvcms_free_content`):
+- Gratis tidak bisa **menerbitkan** template Pro, template CV Pro, CV PDF unggahan, lebih dari 6 item portofolio, atau dua bahasa. Pesan error menyebutkan fitur mana yang perlu diganti.
+- Saat Pro berakhir, situs publik otomatis tampil dengan fitur Gratis dan domain sendiri berhenti melayani. Isi situs tidak dihapus.
+- Statistik: Gratis 7 hari, Pro 365 hari.
+
+Perlindungan bawaan:
+- Formulir kontak: paling banyak 5 pesan per IP per 10 menit dan 20 pesan per situs per jam. Laporan: 3 per IP per 10 menit, 30 per situs per jam. IP hanya disimpan sebagai hash selama 1 hari (`cvcms_hits`).
+- Alamat terlarang: nama layanan, merek dan bank, serta kata judi/porno/kasar (`cvcms_slug_reserved`). Mengubah daftar ini tidak memengaruhi situs yang sudah ada.
+- Hapus akun (menu Pengaturan → Akun) lewat `api/account.js`: file Storage, domain di Vercel, lalu user Supabase. Data lain ikut terhapus berantai. Butuh `SUPABASE_SERVICE_ROLE_KEY`.
+
+## 5. Test
+- `pnpm test` — unit test, termasuk lapisan data mode SaaS dengan Supabase tiruan.
+- `pnpm run test:db` — test isolasi antar-tenant di Postgres lokal sementara (butuh `initdb`, `pg_ctl`, dan `psql`).
+  Wajib lolos setiap kali `supabase/saas/schema.sql` diubah.

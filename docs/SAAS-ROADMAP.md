@@ -1,0 +1,176 @@
+# Roadmap: KawanCV sebagai SaaS
+
+> Status: draf rencana, 23 Desember 2026. Branch: `saas`.
+> Angka harga dan estimasi waktu adalah asumsi awal yang perlu divalidasi.
+
+## 1. Dari mana kita mulai
+
+Saat ini KawanCV adalah produk **self-host, single-tenant**:
+
+| Aspek | Sekarang | Yang dibutuhkan SaaS |
+|---|---|---|
+| Data | Satu baris `site_content` (`id = 1`) | Satu baris per situs, milik satu akun |
+| Akses tulis | RLS dicek ke satu email admin (`{{ADMIN_EMAIL}}`) | RLS dicek ke `auth.uid()` pemilik situs |
+| Instalasi | Pembeli membuat Supabase + Vercel sendiri, lalu menjalankan wizard SQL | Daftar → langsung punya situs, tanpa setup teknis |
+| Alamat situs | Domain milik pembeli | `nama.kawancv.web.id` (subdomain) + domain sendiri (paket berbayar) |
+| File | Folder `profile/`, `portfolio/`, dll. di satu bucket | Prefix per situs: `{site_id}/portfolio/...` |
+| Pesan, kunjungan, revisi | Tabel tanpa kolom pemilik | Semua punya `site_id` |
+| Pembayaran | Lisensi dijual sekali | Langganan bulanan/tahunan |
+
+Bagian yang **bisa dipakai ulang hampir utuh**: semua tampilan publik (22 template situs, 12 template CV, dua bahasa), editor dashboard, kompresi gambar, CV PDF, backup/restore, dan statistik.
+
+Kode yang **harus diubah**:
+- `src/lib/content.js`: `TABLE` / `ROW_ID`, `uploadImage`, `listMedia`, `checkSetup`
+- `public/setup.sql`: menjadi migrasi skema multi-tenant
+- `middleware.js`: menentukan situs dari hostname, bukan dari `id = 1`
+- `vercel.json` dan `src/index.jsx`: routing untuk halaman pemasaran, aplikasi, dan situs pengguna
+- `dashboard/Auth.jsx`: wizard instalasi diganti pendaftaran dan onboarding
+
+## 2. Keputusan arsitektur (rekomendasi)
+
+1. **Satu codebase, dua edisi.** Tambahkan mode `VITE_EDITION=saas|selfhost`. Lapisan data (`content.js`) memilih sumber situs: `id = 1` untuk self-host, atau hostname/slug untuk SaaS. Dengan begitu template dan editor tidak bercabang, dan pembeli lisensi lama tetap mendapat pembaruan.
+2. **Satu proyek Supabase untuk semua tenant**, dengan isolasi lewat RLS. Lebih murah dan sederhana daripada satu database per tenant. RLS wajib diuji otomatis karena kebocoran antar-tenant adalah risiko terbesar.
+3. **Draf dan terbit dipisah.** Kolom `draft` dan `published` di tabel `sites`. Simpan berarti draf; tombol "Terbitkan" baru mengubah situs publik. Ini menggantikan mekanisme pratinjau lewat localStorage dan aman dipakai lintas perangkat.
+4. **Data publik hanya lewat RPC.** `get_public_site(host text)` mengembalikan `published` saja, untuk situs yang aktif. Tabel `sites` tidak dibuka untuk dibaca langsung oleh `anon`.
+5. **Pembayaran lokal dulu.** Untuk pasar Indonesia, Midtrans atau Xendit (QRIS, VA, e-wallet) lebih cocok daripada Stripe. Webhook diterima oleh serverless function yang memakai service key di server, bukan di browser.
+
+Sketsa skema inti:
+
+```sql
+create table public.sites (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users on delete cascade,
+  slug text unique not null check (slug ~ '^[a-z0-9](-?[a-z0-9]){2,29}$'),
+  custom_domain text unique,
+  plan text not null default 'free',
+  status text not null default 'active',      -- active | suspended
+  draft jsonb not null default '{}',
+  published jsonb,
+  published_at timestamptz,
+  created_at timestamptz not null default now()
+);
+-- RLS: owner_id = auth.uid() untuk select/update; insert dibatasi jumlah situs per paket.
+-- messages / visits / revisions: tambah site_id uuid references sites on delete cascade.
+-- storage.objects: (storage.foldername(name))[1] = id situs milik auth.uid().
+```
+
+## 3. Paket (usulan awal)
+
+| | **Gratis** | **Pro** | **Bisnis / Agensi** |
+|---|---|---|---|
+| Harga (asumsi) | Rp0 | ±Rp29.000/bln atau ±Rp249.000/thn | ±Rp149.000/bln |
+| Situs | 1 | 1 | Hingga 10 (kelola klien) |
+| Alamat | `nama.kawancv.web.id` | + domain sendiri | + domain sendiri per situs |
+| Template situs | 6 pilihan | Semua (22+) | Semua |
+| Template CV | Klasik ATS + 2 | Semua (12+) + unggah PDF | Semua |
+| Branding "Dibuat dengan KawanCV" | Tampil | Bisa dihapus | Bisa dihapus / white-label |
+| Portofolio | 6 item, 200 MB | Tanpa batas wajar, 2 GB | 5 GB per situs |
+| Statistik | 7 hari | 365 hari + sumber kunjungan | 365 hari + laporan klien |
+| Formulir kontak | Ya (dengan batas harian) | Ya + notifikasi email | Ya + notifikasi email |
+| Dua bahasa | Tidak | Ya | Ya |
+
+Batas paket **harus ditegakkan di server** (RLS, trigger, atau fungsi), bukan hanya disembunyikan di tampilan.
+
+## 4. Roadmap bertahap
+
+### Fase 0 — Fondasi multi-tenant ✅ selesai di kode (belum diuji di Supabase sungguhan)
+Tujuan: dua akun berbeda bisa punya situs masing-masing di satu deployment, tanpa bisa saling melihat atau mengubah.
+
+- [x] Skema `sites` + tabel `site_messages`, `site_visits`, `site_revisions` dengan `site_id` (`supabase/saas/schema.sql`)
+- [x] RLS berbasis `auth.uid()` + **test otomatis isolasi tenant**: 46 pemeriksaan, termasuk Storage (`pnpm run test:db`)
+- [x] RPC `get_public_site(key)`, `publish_site(site)`, dan `track_visit(site)`
+- [x] Prefix Storage per situs + kebijakan Storage per pemilik
+- [x] `VITE_EDITION` dan lapisan data yang memilih sumber situs; edisi self-host tidak berubah
+- [x] Resolusi tenant dari hostname di aplikasi dan di `middleware.js` (`src/lib/tenant.js`)
+- [x] Alur draf → terbitkan, dengan status terbit di dashboard
+- [x] Daftar akun dan pilih alamat situs (versi minimal; onboarding lengkap di Fase 1)
+
+Catatan yang dibawa ke Fase 1:
+- ~~File Storage milik situs yang dihapus belum ikut terhapus~~ → hapus akun di Fase 1 menghapus file.
+- Batas satu situs per akun masih untuk semua paket (`shortcut:` di schema).
+- ~~Formulir kontak belum punya rate limit di server~~ → selesai di Fase 1.
+- Langkah penyiapan operator: `docs/SAAS-SETUP.md`.
+
+### Fase 1 — MVP publik, paket Gratis ✅ selesai di kode (belum diuji di Supabase/Vercel sungguhan)
+Tujuan: orang asing bisa daftar dan punya situs online dalam 5 menit.
+
+- [x] Halaman pemasaran di domain utama (fitur, cara kerja, harga, FAQ) — `src/components/Landing.jsx`. Belum ada galeri contoh situs (Fase 3)
+- [x] Daftar/masuk: email + password, magic link, Google (Google perlu diaktifkan operator di Supabase)
+- [x] Onboarding 3 langkah: pilih alamat → pilih profesi/template → nama, foto, profesi, bio → terbit
+- [ ] Wildcard subdomain `*.kawancv.web.id` di Vercel (tugas operator: nameserver ke Vercel; kode sudah siap)
+- [x] Daftar slug terlarang (layanan, merek, bank, judi/porno/kasar)
+- [x] Rate limit formulir kontak di server (per IP dan per situs), juga untuk laporan
+- [x] Halaman Syarat & Ketentuan dan Kebijakan Privasi (mengacu UU PDP) — **perlu ditinjau ahli hukum sebelum beta**
+- [x] Hapus akun beserta semua data, file, dan domain (`api/account.js`)
+- [x] Panel super-admin minimal (`/admin/operator`): daftar akun/situs, suspend, laporan penyalahgunaan
+
+Catatan yang dibawa ke Fase 2:
+- Batas satu situs per akun masih untuk semua paket (Bisnis/Agensi di Fase 4). ~~Domain sendiri dan semua template terbuka untuk semua paket~~ → dibatasi di Fase 2.
+- IP untuk rate limit diambil dari header proxy (`cf-connecting-ip`, lalu `x-forwarded-for`), dan `x-forwarded-for` bisa dipalsukan. Batas per situs tetap membatasi banjir pesan.
+- Pengiriman email Supabase bawaan sangat terbatas: pasang SMTP sendiri sebelum beta.
+
+### Fase 2 — Monetisasi ✅ selesai di kode (belum diuji dengan Midtrans/Resend sungguhan)
+Keputusan: Midtrans, Pro Rp29.000/bln atau Rp249.000/thn, batas Gratis sesuai tabel paket, email lewat Resend.
+
+- [x] Midtrans Snap: checkout (`api/billing.js`), notifikasi bertanda tangan (`api/midtrans.js`), perpanjangan (prabayar, ditambahkan ke sisa masa), gagal/kedaluwarsa tercatat, riwayat pembayaran di dashboard
+- [x] Penegakan batas paket di server (`publish_site`, `get_public_site`, kebijakan statistik, `api/domain.js`), dengan pesan upgrade di dashboard
+- [x] Domain sendiri: input domain → instruksi DNS → verifikasi → SSL, sekarang khusus Pro
+- [x] Sembunyikan "Dibuat dengan KawanCV" (Pro)
+- [x] Notifikasi email untuk pesan masuk (Resend, lewat Supabase Database Webhook)
+- [x] Masa coba Pro 14 hari (sekali per situs)
+
+Catatan yang dibawa ke Fase 3:
+- Belum ada faktur PDF sendiri; bukti bayar dari email Midtrans dan Riwayat pembayaran di dashboard.
+- Belum ada email pengingat sebelum Pro berakhir (butuh cron, mis. Vercel Cron); dashboard sudah menampilkan "tinggal N hari".
+- Kuota penyimpanan (200 MB / 2 GB) belum ditegakkan; batas ukuran per file diatur di bucket Supabase.
+- Pemilik Pro belum bisa mematikan notifikasi email.
+
+### Fase 3 — Pertumbuhan & retensi (berkelanjutan)
+- [ ] **Asisten AI** (Claude API, `claude-sonnet-5-5`): menulis/memperbaiki bio dan deskripsi pengalaman, menerjemahkan isi ke Inggris sekali klik, saran kata kunci ATS untuk CV
+- [ ] Impor dari PDF CV / profil LinkedIn (ekstraksi ke kolom pengalaman dan pendidikan)
+- [ ] CV yang disesuaikan per lowongan (salin CV, ubah urutan dan isi, unduh PDF)
+- [ ] Statistik lanjutan: sumber kunjungan, klik tombol Unduh CV, klik kontak
+- [ ] Galeri "Contoh situs" (opt-in) sebagai etalase pemasaran
+- [ ] Program referral (gratis 1 bulan Pro per rujukan yang berlangganan)
+- [ ] Template baru setiap bulan
+
+### Fase 4 — B2B & skala
+- [ ] Paket Agensi: kelola banyak situs klien, undang klien sebagai editor
+- [ ] Paket institusi: career center kampus/SMK membuat situs untuk ratusan siswa sekaligus (impor CSV), dengan dashboard institusi
+- [ ] White-label untuk agensi
+- [ ] API publik (baca profil) untuk integrasi portal lowongan
+
+## 5. Metrik yang dipantau
+
+| Tahap | Metrik |
+|---|---|
+| Aktivasi | % pendaftar yang menerbitkan situs dalam 24 jam (target awal ≥40%) |
+| Nilai | Situs aktif mingguan; jumlah unduhan CV per situs |
+| Monetisasi | Konversi Gratis → Pro (target awal 2–4%); MRR |
+| Retensi | Churn bulanan Pro (target <5%) |
+| Biaya | Biaya Supabase + Vercel + AI per pengguna aktif |
+
+## 6. Risiko utama
+
+| Risiko | Mitigasi |
+|---|---|
+| Kebocoran data antar-tenant | RLS default deny, test isolasi otomatis di CI, review setiap migrasi |
+| Penyalahgunaan (phishing, spam, konten ilegal) di subdomain gratis | Slug terlarang, verifikasi email sebelum terbit, tombol laporkan, suspend dari super-admin |
+| Biaya Storage/bandwidth membengkak dari akun gratis | Kuota per paket, kompresi gambar (sudah ada), batas video di paket Gratis |
+| Supabase/Vercel gratis tidak cukup | Rencanakan Supabase Pro dan Vercel Pro sejak peluncuran publik; hitung biaya per pengguna |
+| Pembeli lisensi self-host merasa ditinggalkan | Edisi self-host tetap dipelihara dari codebase yang sama |
+| Domain sendiri gagal verifikasi | Panduan DNS per registrar populer di Indonesia, status verifikasi yang jelas |
+
+## 7. Keputusan yang perlu diambil pemilik produk
+
+1. ~~Nama domain utama SaaS~~ — diputuskan: `kawancv.web.id`; fokus sekarang edisi SaaS. Nama merek (KawanCV vs KawanCV) belum diputuskan.
+2. ~~Payment gateway~~ — diputuskan: Midtrans.
+3. ~~Harga dan isi paket Gratis~~ — diputuskan: Rp29.000/bln, Rp249.000/thn; Gratis sesuai tabel.
+4. Apakah edisi self-host tetap dijual setelah SaaS diluncurkan.
+5. Pakai lagi proyek Supabase/Vercel yang ada, atau buat proyek baru khusus SaaS (rekomendasi: baru, terpisah dari situs pribadi).
+
+## 8. Langkah pertama yang disarankan
+
+1. Putuskan poin 7.1, 7.4, dan 7.5.
+2. Buat proyek Supabase baru untuk pengembangan SaaS.
+3. Kerjakan Fase 0 dimulai dari skema `sites` dan test isolasi RLS, sebelum menyentuh tampilan.

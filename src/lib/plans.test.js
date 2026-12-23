@@ -1,0 +1,35 @@
+import fs from "fs";
+import templates from "../data/templates";
+import { cvTemplates } from "../components/CvPage";
+import { FREE_CV_TEMPLATES, FREE_PORTFOLIO, FREE_TEMPLATES, isPro, proViolations } from "./plans";
+
+const sql = fs.readFileSync("supabase/saas/schema.sql", "utf8"); // vitest runs from the repo root
+const sqlArray = (fn) => {
+  const m = sql.match(new RegExp(`${fn}\\(\\) returns text\\[\\]\\s*language sql immutable as \\$\\$ select array\\[([^\\]]*)\\]`));
+  return m[1].split(",").map((x) => x.trim().replace(/'/g, ""));
+};
+
+test("free lists in plans.js match the SQL that enforces them, and name real templates", () => {
+  expect(sqlArray("cvcms_free_templates")).toEqual(FREE_TEMPLATES);
+  expect(sqlArray("cvcms_free_cv_templates")).toEqual(FREE_CV_TEMPLATES);
+  expect(sql).toContain(`> ${FREE_PORTFOLIO} then`);
+  FREE_TEMPLATES.forEach((id) => expect(templates.some((t) => t.id === id)).toBe(true));
+  FREE_CV_TEMPLATES.forEach((id) => expect(cvTemplates.some((t) => t.id === id)).toBe(true));
+});
+
+test("isPro", () => {
+  const later = new Date(Date.now() + 864e5).toISOString();
+  const before = new Date(Date.now() - 1000).toISOString();
+  expect(isPro({ plan: "free" })).toBe(false);
+  expect(isPro({ plan: "pro", pro_until: later })).toBe(true);
+  expect(isPro({ plan: "pro", pro_until: before })).toBe(false);
+  expect(isPro({ plan: "pro", pro_until: null })).toBe(true); // operator, no end
+  expect(isPro(null)).toBe(false);
+  expect(isPro({})).toBe(false); // missing plan is never Pro
+});
+
+test("proViolations lists what needs Pro", () => {
+  expect(proViolations({ template: "developer", settings: { cvTemplate: "ats" }, portfolio: [1, 2] })).toEqual([]);
+  expect(proViolations({ template: "legal", settings: { cvTemplate: "ats", cvSource: "upload", bilingual: true }, portfolio: Array(7).fill(0) }))
+    .toEqual(["template situs ini", "CV PDF unggahan", "lebih dari 6 item portofolio", "dua bahasa"]);
+});

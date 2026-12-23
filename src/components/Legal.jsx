@@ -1,0 +1,103 @@
+import React, { useEffect } from "react";
+import { ROOT_DOMAIN } from "../lib/edition";
+import { LpFooter, LpNav, contactEmail } from "./Landing";
+
+// SaaS: /syarat and /privasi. Plain text the operator should have reviewed before launch.
+const UPDATED = "23 Desember 2026";
+const root = ROOT_DOMAIN || "kawancv.web.id";
+
+const terms = [
+  ["Tentang layanan", [
+    `KawanCV ("kami") menyediakan layanan untuk membuat situs CV dan portofolio di alamat ${root} dan domain yang Anda hubungkan. Dengan membuat akun, Anda menyetujui Syarat & Ketentuan ini dan Kebijakan Privasi kami.`,
+  ]],
+  ["Akun", [
+    "Anda wajib memberikan alamat email yang benar dan menjaga kerahasiaan password Anda. Satu akun untuk satu orang.",
+    "Anda harus berusia minimal 17 tahun, atau mendapat izin orang tua/wali.",
+  ]],
+  ["Konten Anda", [
+    "Isi situs (teks, foto, file CV, dan lainnya) tetap milik Anda. Anda memberi kami izin terbatas untuk menyimpan dan menampilkannya agar layanan berjalan.",
+    "Anda bertanggung jawab atas kebenaran isi situs Anda, dan memastikan Anda berhak memakai foto, logo, dan materi yang diunggah.",
+  ]],
+  ["Yang dilarang", [
+    "Situs tidak boleh dipakai untuk: penipuan atau phishing (termasuk meminta password, data kartu, atau OTP); mengaku sebagai orang atau lembaga lain; perjudian; pornografi; ujaran kebencian; menyebarkan data pribadi orang lain tanpa izin; malware; spam; atau hal lain yang melanggar hukum Indonesia.",
+    "Kami dapat menonaktifkan situs atau akun yang melanggar, dengan atau tanpa pemberitahuan lebih dulu. Siapa pun dapat melaporkan situs lewat tautan \"Laporkan\" di bagian bawah setiap situs.",
+  ]],
+  ["Alamat dan domain", [
+    "Alamat gratis dipilih saat mendaftar dan tidak dapat dipindahtangankan. Alamat tertentu (misalnya nama merek atau kata terlarang) tidak dapat dipakai.",
+    "Domain sendiri tetap milik Anda dan menjadi tanggung jawab Anda di penyedia domain. Domain yang tidak pernah diverifikasi dapat kami lepaskan.",
+  ]],
+  ["Paket dan pembayaran", [
+    "Paket Gratis dapat dipakai tanpa batas waktu dengan batasan fitur yang tertera di halaman harga. Paket Pro dibayar di muka per bulan atau per tahun lewat Midtrans dan tidak diperpanjang otomatis. Masa coba Pro diberikan satu kali per situs.",
+    "Saat masa Pro berakhir, situs tetap online dengan fitur Gratis. Isi Anda tidak dihapus, dan fitur Pro aktif lagi setelah Anda memperpanjang. Domain sendiri tidak menampilkan situs selama Pro tidak aktif.",
+    "Pembayaran yang sudah berhasil tidak dapat dikembalikan, kecuali terjadi kesalahan tagihan atau layanan tidak dapat kami sediakan. Hubungi kami untuk pengajuan.",
+    "Perubahan harga diumumkan lebih dulu dan tidak berlaku untuk masa yang sudah dibayar. Layanan diberikan apa adanya, tanpa jaminan ketersediaan 100%.",
+  ]],
+  ["Batas tanggung jawab", [
+    "Sejauh diizinkan hukum, kami tidak bertanggung jawab atas kerugian tidak langsung akibat penggunaan layanan, termasuk hilangnya kesempatan kerja. Simpan salinan isi penting Anda (fitur unduh cadangan tersedia di dashboard).",
+  ]],
+  ["Mengakhiri layanan", [
+    "Anda dapat menghapus akun kapan saja dari dashboard (Pengaturan → Akun). Situs, data, dan file Anda akan dihapus permanen.",
+  ]],
+  ["Hukum yang berlaku", [
+    "Syarat ini tunduk pada hukum Republik Indonesia. Kami dapat memperbarui syarat ini; perubahan penting akan diberitahukan lewat email atau dashboard.",
+  ]],
+];
+
+const privacy = [
+  ["Ringkasan", [
+    "Kami hanya mengumpulkan data yang perlu untuk menjalankan situs Anda, tidak menjual data pribadi, dan Anda bisa menghapus semuanya kapan saja. Kebijakan ini mengikuti Undang-Undang No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP).",
+  ]],
+  ["Data yang kami proses", [
+    "Akun: alamat email, password (disimpan dalam bentuk hash), waktu daftar dan masuk terakhir.",
+    "Isi situs: semua yang Anda isi di dashboard, termasuk foto dan file CV. Bagian yang Anda terbitkan dapat dilihat publik.",
+    "Pesan dari pengunjung: nama, email, dan isi pesan yang dikirim lewat formulir kontak situs Anda. Hanya Anda yang dapat membacanya.",
+    "Laporan penyalahgunaan: alasan, keterangan, dan (bila diisi) email pelapor. Hanya pengelola yang dapat membacanya.",
+    "Statistik: jumlah kunjungan per hari, tanpa data pribadi pengunjung.",
+    "Pencegahan spam: alamat IP pengirim pesan atau laporan, disimpan hanya dalam bentuk hash selama paling lama 1 hari.",
+    "Pembayaran: nomor pesanan, paket, jumlah, status, dan data transaksi dari Midtrans. Data kartu, rekening, dan e-wallet Anda diproses oleh Midtrans dan tidak kami simpan.",
+  ]],
+  ["Tujuan dan dasar pemrosesan", [
+    "Data diproses untuk menjalankan layanan sesuai perjanjian dengan Anda (membuat akun, menyimpan dan menampilkan situs), menjaga keamanan (mencegah spam dan penyalahgunaan), dan memenuhi kewajiban hukum. Kami tidak memakai data Anda untuk iklan.",
+  ]],
+  ["Pihak yang membantu kami", [
+    "Data disimpan di Supabase (database, login, dan penyimpanan file) dan situs disajikan lewat Vercel. Pembayaran diproses Midtrans. Notifikasi email untuk pengguna Pro dikirim lewat Resend, berisi nama, email, dan isi pesan pengunjung. Sebagian penyedia ini dapat menyimpan data di server di luar Indonesia, dengan perlindungan keamanan yang setara. Kami tidak membagikan data kepada pihak lain kecuali diwajibkan hukum.",
+  ]],
+  ["Berapa lama disimpan", [
+    "Data akun dan isi situs disimpan selama akun aktif. Saat akun dihapus, situs, pesan, statistik, riwayat revisi, dan file Anda dihapus permanen. Catatan transaksi pembayaran tetap disimpan tanpa tautan ke akun, sesuai kewajiban perpajakan. Salinan cadangan penyedia infrastruktur dapat bertahan sementara sebelum terhapus otomatis.",
+  ]],
+  ["Hak Anda", [
+    "Sesuai UU PDP, Anda berhak mengakses, memperbaiki, mendapatkan salinan, dan menghapus data pribadi Anda, serta menarik persetujuan. Sebagian besar bisa dilakukan sendiri di dashboard: ubah isi kapan saja, unduh cadangan, atau hapus akun. Untuk permintaan lain, hubungi kami.",
+  ]],
+  ["Keamanan", [
+    "Koneksi selalu terenkripsi (HTTPS). Akses data dibatasi per akun di tingkat database, sehingga satu pengguna tidak dapat membaca data pengguna lain. Bila terjadi kebocoran data, kami akan memberi tahu Anda sesuai ketentuan UU PDP.",
+  ]],
+  ["Kontak", [
+    `Pertanyaan atau permintaan terkait data pribadi: ${contactEmail}.`,
+  ]],
+];
+
+export default function Legal({ page }) {
+  const privacyPage = page === "privasi";
+  const title = privacyPage ? "Kebijakan Privasi" : "Syarat & Ketentuan";
+  useEffect(() => {
+    document.title = `${title} — KawanCV`;
+  }, [title]);
+  return (
+    <div className="lp">
+      <LpNav />
+      <main className="lp-section">
+        <article className="lp-wrap narrow lp-legal">
+          <h1>{title}</h1>
+          <p className="lp-muted">Terakhir diperbarui: {UPDATED}</p>
+          {(privacyPage ? privacy : terms).map(([h, ps], i) => (
+            <section key={h}>
+              <h2>{i + 1}. {h}</h2>
+              {ps.map((p) => <p key={p}>{p}</p>)}
+            </section>
+          ))}
+        </article>
+      </main>
+      <LpFooter />
+    </div>
+  );
+}

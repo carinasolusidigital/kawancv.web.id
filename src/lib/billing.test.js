@@ -1,0 +1,83 @@
+import { createHash } from "node:crypto";
+import { handleCheckout, handleMidtrans } from "./billing";
+
+const env = { supabaseUrl: "https://sb.test", anonKey: "anon", serviceKey: "service", midtransServerKey: "SB-Mid-server-xyz" };
+
+function world({ site = { id: "1234567890ab", slug: "andi", status: "active" }, snapOk = true } = {}) {
+  const state = { payments: [], snap: null, rpc: null, log: [] };
+  const res = (status, json) => ({ ok: status < 300, status, json: async () => json });
+  const f = async (url, init = {}) => {
+    const u = new URL(url);
+    const method = init.method || "GET";
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    state.log.push({ host: u.host, auth: init.headers?.Authorization });
+    if (u.pathname === "/auth/v1/user") return init.headers.Authorization === "Bearer good" ? res(200, { id: "u1", email: "andi@contoh.com" }) : res(401, {});
+    if (u.pathname === "/rest/v1/sites") return res(200, site ? [site] : []);
+    if (u.pathname === "/rest/v1/payments" && method === "POST") return state.payments.push(body), res(201, null);
+    if (u.host === "app.sandbox.midtrans.com") {
+      state.snap = { body, auth: init.headers.Authorization };
+      return snapOk ? res(201, { token: "t", redirect_url: "https://app.sandbox.midtrans.com/snap/v4/redirection/t" }) : res(500, {});
+    }
+    if (u.pathname === "/rest/v1/rpc/cvcms_apply_payment") return (state.rpc = body), res(200, "paid");
+    throw new Error(`unexpected ${method} ${url}`);
+  };
+  return { state, f };
+}
+
+test("checkout: pending payment row, then the Midtrans payment page", async () => {
+  const { state, f } = world();
+  const r = await handleCheckout({ token: "good", body: { period: "year" }, origin: "https://app.kawancv.web.id" }, env, f);
+  expect(r.status).toBe(200);
+  expect(r.json.redirect_url).toContain("midtrans.com");
+  expect(state.payments).toEqual([{ order_id: r.json.order_id, site_id: "1234567890ab", period: "year", amount: 249000 }]);
+  expect(state.snap.body.transaction_details).toEqual({ order_id: r.json.order_id, gross_amount: 249000 });
+  expect(state.snap.body.callbacks.finish).toBe("https://app.kawancv.web.id/admin?bayar=selesai");
+  expect(state.snap.auth).toBe("Basic " + btoa("SB-Mid-server-xyz:"));
+  expect(r.json.order_id.length).toBeLessThanOrEqual(50); // Midtrans limit
+  // each secret only goes to its own service
+  expect(state.log.filter((l) => l.host.includes("midtrans")).every((l) => l.auth !== "Bearer service")).toBe(true);
+});
+
+test("checkout refuses bad input and unconfigured server", async () => {
+  const { f } = world();
+  expect((await handleCheckout({ token: "bad", body: { period: "month" } }, env, f)).status).toBe(401);
+  expect((await handleCheckout({ token: "good", body: { period: "week" } }, env, f)).status).toBe(400);
+  expect((await handleCheckout({ token: "good", body: { period: "month" } }, { ...env, midtransServerKey: "" }, f)).status).toBe(503);
+  const suspended = world({ site: { id: "1234567890ab", slug: "andi", status: "suspended" } });
+  expect((await handleCheckout({ token: "good", body: { period: "month" } }, env, suspended.f)).status).toBe(403);
+});
+
+const signed = (n, key = env.midtransServerKey) => ({
+  ...n,
+  signature_key: createHash("sha512").update(n.order_id + n.status_code + n.gross_amount + key).digest("hex"),
+});
+
+test("notification with a valid signature applies the payment", async () => {
+  const { state, f } = world();
+  const n = signed({ order_id: "kcv-1", status_code: "200", gross_amount: "29000.00", transaction_status: "settlement" });
+  const r = await handleMidtrans(n, env, f);
+  expect(r.status).toBe(200);
+  expect(state.rpc).toMatchObject({ p_order: "kcv-1", p_status: "paid", p_amount: 29000 });
+});
+
+test("forged or tampered notifications are refused", async () => {
+  const { state, f } = world();
+  const forged = signed({ order_id: "kcv-1", status_code: "200", gross_amount: "29000.00", transaction_status: "settlement" }, "guess");
+  expect((await handleMidtrans(forged, env, f)).status).toBe(401);
+  const tampered = { ...signed({ order_id: "kcv-1", status_code: "200", gross_amount: "1.00", transaction_status: "settlement" }), gross_amount: "29000.00" };
+  expect((await handleMidtrans(tampered, env, f)).status).toBe(401);
+  expect((await handleMidtrans({ order_id: "kcv-1" }, env, f)).status).toBe(400);
+  expect(state.rpc).toBeNull();
+});
+
+test.each([
+  ["capture", "accept", "paid"],
+  ["capture", "challenge", null],
+  ["pending", undefined, null],
+  ["expire", undefined, "expired"],
+  ["deny", undefined, "failed"],
+])("status %s/%s -> %s", async (transaction_status, fraud_status, want) => {
+  const { state, f } = world();
+  await handleMidtrans(signed({ order_id: "kcv-1", status_code: "200", gross_amount: "29000.00", transaction_status, fraud_status }), env, f);
+  expect(state.rpc?.p_status ?? null).toBe(want);
+});

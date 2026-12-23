@@ -1,0 +1,20 @@
+{
+  "rewrites": [
+    {
+      "source": "/admin(.*)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/cv(.*)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/syarat",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/privasi",
+      "destination": "/index.html"
+    }
+  ]
+}

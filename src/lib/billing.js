@@ -1,0 +1,75 @@
+// Pro payments via Midtrans Snap (SaaS): logic behind api/billing.js (checkout) and api/midtrans.js
+// (payment notification). Prepaid: each paid order adds a month or a year of Pro.
+// env: { supabaseUrl, anonKey, serviceKey, midtransServerKey, midtransProduction }
+import { createHash, timingSafeEqual } from "node:crypto";
+import { PERIOD_LABEL, PRICES } from "./plans.js";
+import { reply, supabaseAdmin } from "./server.js";
+
+const snapUrl = (env) => `https://app${env.midtransProduction ? "" : ".sandbox"}.midtrans.com/snap/v1/transactions`;
+
+// Signed-in owner picks a period -> a pending payment row -> Midtrans hosted payment page URL.
+export async function handleCheckout({ token, body = {}, origin }, env, f = fetch) {
+  if (!env.serviceKey || !env.midtransServerKey) return reply(503, { error: "Pembayaran belum dikonfigurasi oleh operator." });
+  const { sb, getUser } = supabaseAdmin(env, f);
+  const user = await getUser(token);
+  if (!user) return reply(401, { error: "Sesi berakhir. Silakan masuk lagi." });
+  const period = body.period;
+  if (!PRICES[period]) return reply(400, { error: "Pilih paket bulanan atau tahunan." });
+  const sites = await (await sb(`/rest/v1/sites?owner_id=eq.${encodeURIComponent(user.id)}&select=id,slug,status&limit=1`)).json();
+  const site = Array.isArray(sites) ? sites[0] : null;
+  if (!site) return reply(404, { error: "Buat situs terlebih dahulu." });
+  if (site.status !== "active") return reply(403, { error: "Situs sedang dinonaktifkan." });
+
+  const amount = PRICES[period];
+  const orderId = `kcv-${site.id.slice(0, 8)}-${Date.now().toString(36)}`;
+  const saved = await sb("/rest/v1/payments", {
+    method: "POST",
+    headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({ order_id: orderId, site_id: site.id, period, amount }),
+  });
+  if (!saved.ok) return reply(502, { error: "Gagal membuat tagihan. Coba lagi." });
+
+  const snap = await f(snapUrl(env), {
+    method: "POST",
+    headers: { Authorization: "Basic " + btoa(env.midtransServerKey + ":"), Accept: "application/json", "content-type": "application/json" },
+    body: JSON.stringify({
+      transaction_details: { order_id: orderId, gross_amount: amount },
+      item_details: [{ id: `pro-${period}`, price: amount, quantity: 1, name: `KawanCV Pro ${PERIOD_LABEL[period]}` }],
+      customer_details: { email: user.email },
+      callbacks: { finish: `${origin}/admin?bayar=selesai` },
+    }),
+  });
+  if (!snap.ok) return reply(502, { error: "Midtrans tidak dapat dihubungi. Coba lagi." });
+  const { redirect_url } = await snap.json();
+  return reply(200, { redirect_url, order_id: orderId });
+}
+
+const sha512 = (s) => createHash("sha512").update(s).digest("hex");
+const sameHex = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+// Midtrans transaction_status -> our payment status. Others (pending, refund, ...) change nothing.
+function statusOf(n) {
+  if (n.transaction_status === "settlement") return "paid";
+  if (n.transaction_status === "capture") return n.fraud_status === "accept" ? "paid" : null; // "challenge": wait
+  if (n.transaction_status === "expire") return "expired";
+  if (["deny", "cancel", "failure"].includes(n.transaction_status)) return "failed";
+  return null;
+}
+
+// Midtrans HTTP notification. Trusted only if the signature (which includes our server key) matches.
+export async function handleMidtrans(n = {}, env, f = fetch) {
+  if (!env.serviceKey || !env.midtransServerKey) return reply(503, { error: "not configured" });
+  const { order_id, status_code, gross_amount, signature_key } = n;
+  if (![order_id, status_code, gross_amount, signature_key].every((v) => typeof v === "string")) return reply(400, { error: "bad request" });
+  if (!sameHex(sha512(order_id + status_code + gross_amount + env.midtransServerKey), signature_key)) return reply(401, { error: "bad signature" });
+
+  const status = statusOf(n);
+  if (!status) return reply(200, { ok: true, ignored: n.transaction_status });
+  const { sb } = supabaseAdmin(env, f);
+  const res = await sb("/rest/v1/rpc/cvcms_apply_payment", {
+    method: "POST",
+    body: JSON.stringify({ p_order: order_id, p_status: status, p_amount: Math.round(Number(gross_amount)), p_raw: n }),
+  });
+  if (!res.ok) return reply(500, { error: "db" }); // Midtrans retries non-2xx
+  return reply(200, { ok: true, result: await res.json() });
+}

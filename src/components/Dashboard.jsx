@@ -1,0 +1,66 @@
+import React, { useEffect, useState } from "react";
+import { supabase } from "../lib/supabase";
+import { checkSetup, getMySite } from "../lib/content";
+import { isSaas } from "../lib/edition";
+import { CreateSite, EnvGuide, Login, SetupWizard } from "./dashboard/Auth";
+import Editor from "./dashboard/Editor";
+import Onboarding from "./dashboard/Onboarding";
+import Operator from "./dashboard/Operator";
+
+export default function Dashboard() {
+  const [session, setSession] = useState(undefined);
+  const [setup, setSetup] = useState(null);
+  const [wizard, setWizard] = useState(false);
+  const [site, setSite] = useState(undefined); // SaaS: undefined = loading, null = none yet
+  const [siteErr, setSiteErr] = useState("");
+  const [onboarding, setOnboarding] = useState(false);
+
+  useEffect(() => {
+    if (!supabase) return;
+    checkSetup().then((r) => {
+      setSetup(r);
+      setWizard(r.state !== "ready");
+    });
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  const userId = session?.user?.id;
+  useEffect(() => {
+    if (!isSaas || !userId) return;
+    setSite(undefined);
+    getMySite().then(setSite, (e) => setSiteErr(e.message));
+  }, [userId]);
+
+  if (!supabase) return <EnvGuide />;
+  if (!setup || session === undefined) return <div className="page-loader"><span></span></div>;
+  if (isSaas && wizard) return <ServiceDown message={setup.error} />;
+  if (wizard) return <SetupWizard initial={setup} onDone={() => setWizard(false)} />;
+  if (!session) return <Login allowSignup={isSaas} />;
+  if (isSaas && window.location.pathname.startsWith("/admin/operator")) return <Operator />;
+  if (isSaas) {
+    if (siteErr) return <ServiceDown message={siteErr} />;
+    if (site === undefined) return <div className="page-loader"><span></span></div>;
+    if (!site) return <CreateSite onCreated={(s) => { setSite(s); setOnboarding(true); }} />;
+    if (onboarding) return <Onboarding email={session.user.email} onDone={() => setOnboarding(false)} />;
+  }
+  return <Editor session={session} />;
+}
+
+// SaaS: the operator's database isn't reachable or not set up. Users can't fix this, so no wizard.
+function ServiceDown({ message }) {
+  return (
+    <div className="dash-login">
+      <div className="login-card">
+        <span className="dash-logo lg"><i className="bi bi-cloud-slash"></i></span>
+        <h1>Layanan sedang tidak tersedia</h1>
+        <p className="text-muted">Silakan coba lagi beberapa saat lagi.</p>
+        <pre className="setup-error">{message}</pre>
+        <button type="button" className="btn btn-light w-100" onClick={() => window.location.reload()}>
+          <i className="bi bi-arrow-clockwise"></i> Coba lagi
+        </button>
+      </div>
+    </div>
+  );
+}

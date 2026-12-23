@@ -1,0 +1,454 @@
+-- Tenant isolation tests for supabase/saas/schema.sql. Run with scripts/test-saas-db.sh (psql, ON_ERROR_STOP).
+-- Two owners (Andi = A, Budi = B) and anonymous visitors. Every check raises on failure.
+
+create function t_ok(cond boolean, msg text) returns void language plpgsql as $$
+begin
+  if cond is not true then raise exception 'FAIL: %', msg; end if;
+  raise notice 'ok - %', msg;
+end $$;
+grant execute on function t_ok(boolean, text) to public;
+
+insert into auth.users (id, email) values
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'andi@contoh.com'),
+  ('bbbbbbbb-0000-0000-0000-000000000002', 'budi@contoh.com');
+
+-- ---------- Creating sites ----------
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+insert into public.sites (slug) values ('andi');
+select t_ok((select owner_id from public.sites where slug = 'andi') = auth.uid(), 'A creates a site; owner_id defaults to A');
+
+do $$ begin
+  insert into public.sites (slug) values ('andi-kedua');
+  raise exception 'FAIL: second site allowed';
+exception when insufficient_privilege then raise notice 'ok - A cannot create a second site';
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+do $$ begin
+  insert into public.sites (slug) values ('admin');
+  raise exception 'FAIL: reserved slug allowed';
+exception when check_violation then raise notice 'ok - reserved slug "admin" rejected';
+end $$;
+do $$ begin
+  insert into public.sites (slug) values ('Budi Santoso');
+  raise exception 'FAIL: invalid slug allowed';
+exception when check_violation then raise notice 'ok - slug with capitals/spaces rejected';
+end $$;
+do $$ begin
+  insert into public.sites (slug, owner_id) values ('budi', 'aaaaaaaa-0000-0000-0000-000000000001');
+  raise exception 'FAIL: owner_id could be set';
+exception when insufficient_privilege then raise notice 'ok - B cannot create a site owned by A';
+end $$;
+do $$ begin
+  insert into public.sites (slug, plan) values ('budi', 'pro');
+  raise exception 'FAIL: plan could be set';
+exception when insufficient_privilege then raise notice 'ok - B cannot pick a paid plan on insert';
+end $$;
+insert into public.sites (slug) values ('budi');
+
+reset role;
+select set_config('t.site_a', (select id::text from public.sites where slug = 'andi'), false);
+select set_config('t.site_b', (select id::text from public.sites where slug = 'budi'), false);
+
+-- ---------- Reading and editing ----------
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select t_ok((select count(*) from public.sites) = 1, 'A sees only their own site');
+with u as (update public.sites set draft = '{"hack":true}' where id = current_setting('t.site_b')::uuid returning 1)
+select t_ok((select count(*) from u) = 0, 'A cannot edit B''s draft');
+with u as (delete from public.sites where id = current_setting('t.site_b')::uuid returning 1)
+select t_ok((select count(*) from u) = 0, 'A cannot delete B''s site');
+
+do $$ begin
+  update public.sites set plan = 'pro' where slug = 'andi';
+  raise exception 'FAIL: plan editable';
+exception when insufficient_privilege then raise notice 'ok - A cannot upgrade their own plan';
+end $$;
+do $$ begin
+  update public.sites set status = 'active', custom_domain = 'andi.com' where slug = 'andi';
+  raise exception 'FAIL: status/domain editable';
+exception when insufficient_privilege then raise notice 'ok - A cannot change status or custom domain';
+end $$;
+do $$ begin
+  update public.sites set published = '{"x":1}' where slug = 'andi';
+  raise exception 'FAIL: published editable directly';
+exception when insufficient_privilege then raise notice 'ok - A cannot write published directly (must use publish_site)';
+end $$;
+do $$ begin
+  update public.sites set owner_id = 'bbbbbbbb-0000-0000-0000-000000000002' where slug = 'andi';
+  raise exception 'FAIL: owner_id editable';
+exception when insufficient_privilege then raise notice 'ok - A cannot hand the site to someone else';
+end $$;
+
+update public.sites set draft = '{"profile":{"name":"Andi"},"v":1}' where slug = 'andi';
+select t_ok((select draft ->> 'v' from public.sites where slug = 'andi') = '1', 'A edits their own draft');
+
+-- ---------- Publishing and public reads ----------
+reset role;
+set role anon;
+select set_config('request.jwt.claims', '', false);
+do $$ begin
+  perform 1 from public.sites;
+  raise exception 'FAIL: anon can select sites';
+exception when insufficient_privilege then raise notice 'ok - visitors cannot read the sites table';
+end $$;
+select t_ok((select count(*) from public.get_public_site('andi')) = 0, 'unpublished site is not public');
+
+reset role;
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+do $$ begin
+  perform public.publish_site(current_setting('t.site_a')::uuid);
+  raise exception 'FAIL: B published A';
+exception when insufficient_privilege then raise notice 'ok - B cannot publish A''s site';
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select public.publish_site(current_setting('t.site_a')::uuid);
+select t_ok((select updated_at <= published_at from public.sites where slug = 'andi'), 'publishing leaves no "unpublished changes"');
+update public.sites set draft = '{"profile":{"name":"Andi"},"v":2}' where slug = 'andi';
+select t_ok((select updated_at > published_at from public.sites where slug = 'andi'), 'editing the draft marks unpublished changes');
+
+reset role;
+set role anon;
+select set_config('request.jwt.claims', '', false);
+select t_ok((select data ->> 'v' from public.get_public_site('andi')) = '1', 'visitors see the published version, not the draft');
+select t_ok((select count(*) from public.get_public_site('ANDI')) = 1, 'slug lookup ignores case');
+select t_ok((select count(*) from public.get_public_site('budi')) = 0, 'B (never published) is not public');
+
+-- ---------- Revisions ----------
+reset role;
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select public.publish_site(current_setting('t.site_a')::uuid);
+select t_ok((select count(*) from public.site_revisions) = 1 and (select data ->> 'v' from public.site_revisions) = '1',
+  'publishing again keeps the previous version as a revision');
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+select t_ok((select count(*) from public.site_revisions) = 0, 'B cannot see A''s revisions');
+
+-- ---------- Messages ----------
+reset role;
+set role anon;
+select set_config('request.jwt.claims', '', false);
+insert into public.site_messages (site_id, name, email, message) values (current_setting('t.site_b')::uuid, 'Tamu', 'tamu@contoh.com', 'Halo Budi');
+select t_ok(true, 'visitor sends a message to B');
+do $$ begin
+  insert into public.site_messages (site_id, name, email, message, read) values (current_setting('t.site_b')::uuid, 'X', 'x@x.co', 'x', true);
+  raise exception 'FAIL: visitor set read';
+exception when insufficient_privilege then raise notice 'ok - visitor cannot set read';
+end $$;
+do $$ begin
+  insert into public.site_messages (site_id, name, email, message) values ('00000000-0000-0000-0000-000000000000', 'X', 'x@x.co', 'x');
+  raise exception 'FAIL: message to unknown site';
+exception when insufficient_privilege then raise notice 'ok - message to an unknown site rejected';
+end $$;
+do $$ begin
+  perform 1 from public.site_messages;
+  raise exception 'FAIL: visitor reads messages';
+exception when insufficient_privilege then raise notice 'ok - visitors cannot read messages';
+end $$;
+
+reset role;
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select t_ok((select count(*) from public.site_messages) = 0, 'A cannot read B''s messages');
+with u as (update public.site_messages set read = true returning 1) select t_ok((select count(*) from u) = 0, 'A cannot mark B''s messages read');
+with u as (delete from public.site_messages returning 1) select t_ok((select count(*) from u) = 0, 'A cannot delete B''s messages');
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+select t_ok((select count(*) from public.site_messages) = 1, 'B reads their own message');
+with u as (update public.site_messages set read = true returning 1) select t_ok((select count(*) from u) = 1, 'B marks their message read');
+
+-- ---------- Visits ----------
+reset role;
+set role anon;
+select set_config('request.jwt.claims', '', false);
+select public.track_visit(current_setting('t.site_b')::uuid);
+select public.track_visit(current_setting('t.site_b')::uuid);
+select public.track_visit('00000000-0000-0000-0000-000000000000');
+reset role;
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select t_ok((select count(*) from public.site_visits) = 0, 'A cannot read B''s visits');
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+select t_ok((select sum(count) from public.site_visits) = 2, 'B sees 2 visits; unknown site ids are ignored');
+
+-- ---------- Storage ----------
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+insert into storage.objects (bucket_id, name) values ('media', current_setting('t.site_a') || '/portfolio/a.jpg');
+select t_ok(true, 'A uploads into their own folder');
+do $$ begin
+  insert into storage.objects (bucket_id, name) values ('media', current_setting('t.site_b') || '/portfolio/evil.jpg');
+  raise exception 'FAIL: A wrote into B''s folder';
+exception when insufficient_privilege then raise notice 'ok - A cannot upload into B''s folder';
+end $$;
+do $$ begin
+  insert into storage.objects (bucket_id, name) values ('media', 'portfolio/legacy.jpg');
+  raise exception 'FAIL: unprefixed path allowed';
+exception when insufficient_privilege then raise notice 'ok - paths outside a site folder are rejected';
+end $$;
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+insert into storage.objects (bucket_id, name) values ('media', current_setting('t.site_b') || '/cv/b.pdf');
+select t_ok((select count(*) from storage.objects) = 1, 'B lists only their own files');
+with u as (delete from storage.objects where name like current_setting('t.site_a') || '/%' returning 1)
+select t_ok((select count(*) from u) = 0, 'B cannot delete A''s files');
+with u as (update storage.objects set name = current_setting('t.site_b') || '/x.jpg' where name like current_setting('t.site_a') || '/%' returning 1)
+select t_ok((select count(*) from u) = 0, 'B cannot move A''s files');
+
+-- ---------- Custom domains (set by the server function with the service key) ----------
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+do $$ begin
+  update public.sites set domain_verified_at = now() where slug = 'andi';
+  raise exception 'FAIL: owner verified their own domain';
+exception when insufficient_privilege then raise notice 'ok - A cannot mark a domain as verified';
+end $$;
+reset role;
+update public.sites set custom_domain = 'andi.com' where slug = 'andi';
+set role anon;
+select set_config('request.jwt.claims', '', false);
+select t_ok((select count(*) from public.get_public_site('andi.com')) = 0, 'unverified custom domain does not serve the site');
+reset role;
+update public.sites set domain_verified_at = now() where slug = 'andi';
+set role anon;
+select t_ok((select count(*) from public.get_public_site('andi.com')) = 0, 'verified domain on the free plan does not serve the site');
+reset role;
+update public.sites set plan = 'pro', pro_until = now() + interval '1 day' where slug = 'andi';
+set role anon;
+select t_ok((select count(*) from public.get_public_site('andi.com')) = 1, 'verified custom domain resolves to the site on Pro');
+reset role;
+update public.sites set custom_domain = 'andi.net' where slug = 'andi';
+select t_ok((select domain_verified_at is null from public.sites where slug = 'andi'), 'changing the domain clears its verification');
+update public.sites set custom_domain = 'andi.com', domain_verified_at = now() where slug = 'andi';
+select t_ok((select domain_verified_at is null from public.sites where slug = 'andi'), 'domain change and verification cannot happen in one update');
+update public.sites set domain_verified_at = now() where slug = 'andi';
+
+-- ---------- Reserved slugs ----------
+reset role;
+select t_ok(public.cvcms_slug_reserved('kawancv') and public.cvcms_slug_reserved('bca')
+  and public.cvcms_slug_reserved('slot88') and public.cvcms_slug_reserved('situs-judi-online'),
+  'brand, bank and gambling slugs are reserved');
+select t_ok(not public.cvcms_slug_reserved('andi-pratama') and not public.cvcms_slug_reserved('dana-putri'),
+  'ordinary names are not reserved');
+
+-- ---------- Rate limits (contact form and reports) ----------
+reset role;
+delete from public.cvcms_hits;
+set role anon;
+select set_config('request.headers', '{"x-forwarded-for":"1.1.1.1, 10.0.0.1"}', false);
+do $$ begin
+  for i in 1..5 loop
+    insert into public.site_messages (site_id, name, email, message) values (current_setting('t.site_b')::uuid, 'X', 'x@x.co', 'pesan ' || i);
+  end loop;
+  raise notice 'ok - one visitor can send 5 messages';
+end $$;
+do $$ begin
+  insert into public.site_messages (site_id, name, email, message) values (current_setting('t.site_b')::uuid, 'X', 'x@x.co', 'pesan 6');
+  raise exception 'FAIL: 6th message from one IP within 10 minutes allowed';
+exception when raise_exception then raise notice 'ok - 6th message from the same IP is refused';
+end $$;
+select set_config('request.headers', '{"x-forwarded-for":"2.2.2.2"}', false);
+insert into public.site_messages (site_id, name, email, message) values (current_setting('t.site_b')::uuid, 'Y', 'y@y.co', 'dari IP lain');
+select t_ok(true, 'another IP can still send');
+select set_config('request.headers', '{"cf-connecting-ip":"3.3.3.3","x-forwarded-for":"1.1.1.1"}', false);
+insert into public.site_messages (site_id, name, email, message) values (current_setting('t.site_b')::uuid, 'Z', 'z@z.co', 'cf ip wins');
+select t_ok(true, 'cf-connecting-ip is preferred over a forged x-forwarded-for');
+do $$
+declare sent int := 0;
+begin
+  for i in 10..40 loop
+    perform set_config('request.headers', json_build_object('x-forwarded-for', '9.9.9.' || i)::text, false);
+    begin
+      insert into public.site_messages (site_id, name, email, message) values (current_setting('t.site_b')::uuid, 'Q', 'q@q.co', 'flood');
+      sent := sent + 1;
+    exception when raise_exception then null;
+    end;
+  end loop;
+  if sent <> 13 then raise exception 'FAIL: per-site cap let % through (want 13 = 20 - 7)', sent; end if;
+  raise notice 'ok - a site accepts at most 20 messages per hour, whatever the IPs';
+end $$;
+do $$ begin
+  perform 1 from public.cvcms_hits;
+  raise exception 'FAIL: visitors can read hits';
+exception when insufficient_privilege then raise notice 'ok - visitors cannot read the hit log';
+end $$;
+reset role;
+select t_ok((select bool_and(ip_hash ~ '^[0-9a-f]{32}$') from public.cvcms_hits), 'IPs are stored only as hashes');
+delete from public.cvcms_hits;
+
+-- ---------- Abuse reports ----------
+set role anon;
+select set_config('request.headers', '{"x-forwarded-for":"4.4.4.4"}', false);
+insert into public.site_reports (site_id, reason, details) values (current_setting('t.site_b')::uuid, 'phishing', 'minta password');
+select t_ok(true, 'a visitor can report a site');
+do $$ begin
+  insert into public.site_reports (site_id, reason, resolved) values (current_setting('t.site_b')::uuid, 'spam', true);
+  raise exception 'FAIL: reporter could set resolved';
+exception when insufficient_privilege then raise notice 'ok - a reporter cannot mark a report resolved';
+end $$;
+do $$ begin
+  perform 1 from public.site_reports;
+  raise exception 'FAIL: visitors can read reports';
+exception when insufficient_privilege then raise notice 'ok - visitors cannot read reports';
+end $$;
+do $$ begin
+  for i in 1..3 loop
+    insert into public.site_reports (site_id, reason) values (current_setting('t.site_b')::uuid, 'spam');
+  end loop;
+  raise exception 'FAIL: report flood allowed';
+exception when raise_exception then raise notice 'ok - reports are rate limited too';
+end $$;
+reset role;
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+do $$ begin
+  perform 1 from public.site_reports;
+  raise exception 'FAIL: owner can read reports about their site';
+exception when insufficient_privilege then raise notice 'ok - site owners cannot read reports';
+end $$;
+
+-- ---------- Operator panel ----------
+do $$ begin
+  perform public.admin_sites();
+  raise exception 'FAIL: ordinary user listed all accounts';
+exception when insufficient_privilege then raise notice 'ok - ordinary users cannot use operator functions';
+end $$;
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002","user_metadata":{"role":"operator"}}', false);
+do $$ begin
+  perform public.admin_set_site_status(current_setting('t.site_a')::uuid, 'suspended');
+  raise exception 'FAIL: user_metadata made someone operator';
+exception when insufficient_privilege then raise notice 'ok - self-editable user_metadata does not grant operator';
+end $$;
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+select t_ok((select count(*) from public.admin_sites()) = 2, 'operator lists every account');
+select t_ok((select email from public.admin_sites('budi')) = 'budi@contoh.com', 'operator searches by slug');
+select t_ok((select open_reports from public.admin_sites('budi')) = 1, 'account list shows open reports');
+select t_ok((select reason from public.admin_reports()) = 'phishing', 'operator reads reports');
+select public.admin_set_site_status(current_setting('t.site_b')::uuid, 'suspended');
+select t_ok((select status from public.admin_sites('budi')) = 'suspended', 'operator suspends a site');
+select public.admin_set_site_status(current_setting('t.site_b')::uuid, 'active');
+select public.admin_resolve_report((select id from public.admin_reports()));
+select t_ok((select count(*) from public.admin_reports()) = 0, 'operator resolves a report');
+reset role;
+select set_config('request.headers', '', false);
+
+-- ---------- Plans: free limits, trial, payments ----------
+reset role;
+-- Budi (free) with a Pro-only draft
+update public.sites set draft = '{"template":"legal","settings":{"cvTemplate":"ats","bilingual":true},"portfolio":[1,2,3,4,5,6,7]}' where slug = 'budi';
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+do $$ begin
+  perform public.publish_site(current_setting('t.site_b')::uuid);
+  raise exception 'FAIL: free plan published Pro features';
+exception when raise_exception then
+  if sqlerrm not like '%template situs ini%dua bahasa%' then raise exception 'FAIL: unclear message: %', sqlerrm; end if;
+  raise notice 'ok - free plan cannot publish Pro features, and says which';
+end $$;
+do $$ begin
+  update public.sites set plan = 'pro' where id = current_setting('t.site_b')::uuid;
+  raise exception 'FAIL: owner set own plan';
+exception when insufficient_privilege then raise notice 'ok - owners cannot change their plan';
+end $$;
+do $$ begin
+  update public.sites set pro_until = now() + interval '10 years' where id = current_setting('t.site_b')::uuid;
+  raise exception 'FAIL: owner set own pro_until';
+exception when insufficient_privilege then raise notice 'ok - owners cannot extend Pro themselves';
+end $$;
+select t_ok(public.start_trial(current_setting('t.site_b')::uuid) > now() + interval '13 days', 'owner starts a 14-day Pro trial');
+select t_ok(public.publish_site(current_setting('t.site_b')::uuid) is not null, 'Pro (trial) publishes Pro features');
+do $$ begin
+  perform public.start_trial(current_setting('t.site_b')::uuid);
+  raise exception 'FAIL: second trial';
+exception when raise_exception then raise notice 'ok - only one trial per site';
+end $$;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+do $$ begin
+  perform public.start_trial(current_setting('t.site_b')::uuid);
+  raise exception 'FAIL: trial on someone else''s site';
+exception when raise_exception then raise notice 'ok - cannot start a trial on another site';
+end $$;
+
+-- Pro ends: the published Pro content is shown with free features only
+reset role;
+update public.sites set pro_until = now() - interval '1 minute' where slug = 'budi';
+set role anon;
+select t_ok((select data ->> 'template' from public.get_public_site('budi')) = 'developer'
+  and (select data #>> '{settings,bilingual}' from public.get_public_site('budi')) = 'false'
+  and (select jsonb_array_length(data -> 'portfolio') from public.get_public_site('budi')) = 6,
+  'expired Pro: public site falls back to free features');
+reset role;
+select t_ok((select published ->> 'template' from public.sites where slug = 'budi') = 'legal', 'expired Pro: nothing is deleted');
+
+-- Stats: free sees 7 days
+insert into public.site_visits (site_id, day, count) values
+  (current_setting('t.site_b')::uuid, current_date - 30, 5), (current_setting('t.site_b')::uuid, current_date - 2, 3)
+  on conflict do nothing;
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+select t_ok((select count(*) from public.site_visits where day < current_date - 7) = 0, 'free plan sees only the last 7 days of stats');
+reset role;
+update public.sites set pro_until = now() + interval '1 day' where slug = 'budi';
+set role authenticated;
+select t_ok((select count(*) from public.site_visits where day = current_date - 30) = 1, 'Pro sees older stats');
+
+-- Payments
+reset role;
+update public.sites set plan = 'free', pro_until = null where slug = 'budi';
+insert into public.payments (order_id, site_id, period, amount) values ('kcv-1', current_setting('t.site_b')::uuid, 'month', 29000);
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+select t_ok((select status from public.payments) = 'pending', 'owner sees own payment');
+do $$ begin
+  perform raw from public.payments;
+  raise exception 'FAIL: raw payload readable';
+exception when insufficient_privilege then raise notice 'ok - raw gateway payload is not readable';
+end $$;
+do $$ begin
+  perform public.cvcms_apply_payment('kcv-1', 'paid', 29000, '{}');
+  raise exception 'FAIL: user applied a payment';
+exception when insufficient_privilege then raise notice 'ok - users cannot mark payments paid';
+end $$;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select t_ok((select count(*) from public.payments) = 0, 'A cannot see B''s payments');
+reset role;
+select t_ok(public.cvcms_apply_payment('kcv-1', 'paid', 1000, '{}') = 'amount_mismatch', 'wrong amount is not applied');
+select t_ok(public.cvcms_apply_payment('kcv-1', 'paid', 29000, '{}') = 'paid', 'payment applied');
+select t_ok((select plan = 'pro' and pro_until between now() + interval '27 days' and now() + interval '32 days' from public.sites where slug = 'budi'),
+  'paid month gives a month of Pro');
+select t_ok(public.cvcms_apply_payment('kcv-1', 'paid', 29000, '{}') = 'already_paid', 'a repeated notification is not applied twice');
+insert into public.payments (order_id, site_id, period, amount) values ('kcv-2', current_setting('t.site_b')::uuid, 'year', 249000);
+select public.cvcms_apply_payment('kcv-2', 'paid', 249000, '{}');
+select t_ok((select pro_until > now() + interval '1 year 27 days' from public.sites where slug = 'budi'), 'renewal extends from the current end');
+select t_ok(public.cvcms_apply_payment('kcv-2', 'expired', 249000, '{}') = 'already_paid', 'a late expiry cannot undo a payment');
+
+-- ---------- Suspension (operator action) ----------
+
+reset role;
+update public.sites set status = 'suspended' where slug = 'andi';
+set role anon;
+select t_ok((select count(*) from public.get_public_site('andi')) = 0, 'suspended site is hidden');
+do $$ begin
+  insert into public.site_messages (site_id, name, email, message) values (current_setting('t.site_a')::uuid, 'X', 'x@x.co', 'x');
+  raise exception 'FAIL: message to suspended site';
+exception when insufficient_privilege then raise notice 'ok - suspended site receives no messages';
+end $$;
+reset role;
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+do $$ begin
+  perform public.publish_site(current_setting('t.site_a')::uuid);
+  raise exception 'FAIL: suspended site published';
+exception when insufficient_privilege then raise notice 'ok - suspended owner cannot publish';
+end $$;
+
+-- ---------- Deleting a site removes its data ----------
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+delete from public.sites where slug = 'budi';
+reset role;
+select t_ok((select count(*) from public.site_messages) = 0 and (select count(*) from public.site_visits) = 0
+  and (select count(*) from public.site_reports) = 0,
+  'deleting a site removes its messages, visits and reports');
+select t_ok((select count(*) from public.payments where site_id is null) = 2, 'payment records are kept (tax) without the site');
+
+select 'ALL TENANT ISOLATION TESTS PASSED' as result;

@@ -1,0 +1,501 @@
+-- KawanCV — SaaS (multi-tenant) schema.
+-- Run by the operator once per Supabase project: SQL Editor -> New query -> paste -> Run. Safe to re-run.
+-- Use a separate Supabase project from any self-host install (table names don't clash, but keep data apart).
+-- Tests: `pnpm run test:db` (scripts/test-saas-db.sh) runs supabase/saas/test/isolation.sql against this file.
+
+-- ---------- Sites ----------
+
+-- Subdomains that must never belong to a user: service names, brands people get phished with,
+-- and (anywhere in the slug) words used by gambling/porn spam and the worst profanity.
+-- Changing this list doesn't touch existing sites; suspend those from the operator panel.
+create or replace function public.cvcms_slug_reserved(s text) returns boolean
+language sql immutable as $$
+  select s = any (array[
+    'www', 'app', 'api', 'admin', 'dashboard', 'auth', 'login', 'signin', 'signup', 'daftar', 'masuk', 'billing',
+    'mail', 'email', 'smtp', 'imap', 'ftp', 'ns1', 'ns2', 'cdn', 'static', 'assets', 'media', 'storage', 'files', 'img',
+    'blog', 'docs', 'help', 'bantuan', 'support', 'status', 'about', 'tentang', 'pricing', 'harga', 'operator',
+    'syarat', 'privasi', 'terms', 'privacy', 'legal', 'security', 'abuse', 'lapor', 'report', 'webmaster', 'postmaster',
+    'cv', 'kawancv', 'kawan', 'carina', 'cvcms', 'official', 'resmi', 'test', 'demo', 'contoh', 'root', 'system', 'null',
+    'bca', 'bri', 'bni', 'mandiri', 'btn', 'bsi', 'cimb', 'permata', 'danamon', 'paypal', 'gopay', 'ovo', 'shopeepay',
+    'linkaja', 'shopee', 'tokopedia', 'bukalapak', 'lazada', 'google', 'facebook', 'instagram', 'whatsapp', 'tiktok',
+    'apple', 'microsoft', 'linkedin', 'pajak', 'djp', 'bpjs', 'polri', 'kemnaker', 'pemerintah', 'gov'
+  ]) or s ~ '(judi|slot|gacor|togel|toto|maxwin|casino|kasino|bokep|porn|xxx|ngentot|kontol|memek|jancok|bangsat)'
+$$;
+
+create table if not exists public.sites (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  slug text not null unique,
+  custom_domain text unique,
+  plan text not null default 'free',
+  status text not null default 'active',
+  draft jsonb not null default '{}'::jsonb,
+  published jsonb,
+  published_at timestamptz,
+  updated_at timestamptz not null default now(),
+  created_at timestamptz not null default now(),
+  constraint sites_slug_format check (slug ~ '^[a-z0-9](-?[a-z0-9]){2,29}$' and not public.cvcms_slug_reserved(slug)),
+  constraint sites_domain_format check (custom_domain is null or custom_domain ~ '^[a-z0-9.-]+\.[a-z]{2,}$'),
+  constraint sites_plan check (plan in ('free', 'pro', 'business')),
+  constraint sites_status check (status in ('active', 'suspended'))
+);
+create index if not exists sites_owner_idx on public.sites (owner_id);
+-- v2: a custom domain only serves the site once DNS/ownership is verified (set by api/domain.js).
+alter table public.sites add column if not exists domain_verified_at timestamptz;
+-- v4: paid period end (null on a paid plan = no end, set by the operator) and the one-time Pro trial.
+alter table public.sites add column if not exists pro_until timestamptz;
+alter table public.sites add column if not exists trial_used_at timestamptz;
+
+alter table public.sites enable row level security;
+
+-- Owners may only ever write slug (on create) and draft. plan, status, custom_domain, owner_id
+-- and published are changed by the operator or by the security-definer functions below.
+revoke all on public.sites from anon, authenticated;
+grant select, delete on public.sites to authenticated;
+grant insert (slug) on public.sites to authenticated;
+grant update (draft) on public.sites to authenticated;
+
+drop policy if exists "owner reads own sites" on public.sites;
+create policy "owner reads own sites" on public.sites
+  for select to authenticated using (owner_id = auth.uid());
+
+-- shortcut: one site per account for every plan; derive the limit from plan when Bisnis/Agensi ships.
+drop policy if exists "owner creates one site" on public.sites;
+create policy "owner creates one site" on public.sites
+  for insert to authenticated
+  with check (owner_id = auth.uid() and not exists (select 1 from public.sites s where s.owner_id = auth.uid()));
+
+drop policy if exists "owner edits own draft" on public.sites;
+create policy "owner edits own draft" on public.sites
+  for update to authenticated using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+drop policy if exists "owner deletes own site" on public.sites;
+create policy "owner deletes own site" on public.sites
+  for delete to authenticated using (owner_id = auth.uid());
+
+-- updated_at tracks draft edits only, so "updated_at > published_at" means "unpublished changes".
+create or replace function public.cvcms_touch_draft() returns trigger
+language plpgsql as $$
+begin
+  if new.draft is distinct from old.draft then new.updated_at := now(); end if;
+  -- A new (or removed) domain must be verified again.
+  if new.custom_domain is distinct from old.custom_domain then new.domain_verified_at := null; end if;
+  return new;
+end $$;
+drop trigger if exists sites_touch_draft on public.sites;
+create trigger sites_touch_draft before update on public.sites
+  for each row execute function public.cvcms_touch_draft();
+
+-- Helpers for policies that must look at sites the caller can't select (visitors, other tenants).
+create or replace function public.cvcms_site_active(p_site uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.sites where id = p_site and status = 'active')
+$$;
+
+create or replace function public.cvcms_owns_site(p_site uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.sites where id = p_site and owner_id = auth.uid())
+$$;
+
+-- Storage paths start with the site id: "<site uuid>/portfolio/file.jpg".
+create or replace function public.cvcms_owns_path(p_name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.sites
+    where id::text = (string_to_array(p_name, '/'))[1] and owner_id = auth.uid()
+  )
+$$;
+
+-- ---------- Plans (same lists as src/lib/plans.js; a unit test checks they match) ----------
+
+create or replace function public.cvcms_pro(p_plan text, p_until timestamptz) returns boolean
+language sql stable as $$ select p_plan <> 'free' and (p_until is null or p_until > now()) $$;
+
+create or replace function public.cvcms_free_templates() returns text[]
+language sql immutable as $$ select array['developer', 'marketing', 'designer', 'education', 'health', 'student'] $$;
+create or replace function public.cvcms_free_cv_templates() returns text[]
+language sql immutable as $$ select array['ats', 'modern', 'sidebar'] $$;
+
+-- What in this content needs Pro. Empty = fine on the free plan.
+create or replace function public.cvcms_pro_violations(c jsonb) returns text[]
+language sql immutable as $$
+  select array_remove(array[
+    case when c ? 'template' and not (c ->> 'template' = any (public.cvcms_free_templates())) then 'template situs ini' end,
+    case when c #>> '{settings,cvTemplate}' is not null and not (c #>> '{settings,cvTemplate}' = any (public.cvcms_free_cv_templates())) then 'template CV ini' end,
+    case when c #>> '{settings,cvSource}' = 'upload' then 'CV PDF unggahan' end,
+    case when jsonb_typeof(c -> 'portfolio') = 'array' and jsonb_array_length(c -> 'portfolio') > 6 then 'lebih dari 6 item portofolio' end,
+    case when (c #>> '{settings,bilingual}')::boolean is true then 'dua bahasa' end
+  ], null)
+$$;
+
+-- A published site whose Pro period ended: shown with free-plan features only (nothing is deleted).
+create or replace function public.cvcms_free_content(c jsonb) returns jsonb
+language plpgsql immutable as $$
+declare r jsonb := coalesce(c, '{}'::jsonb);
+begin
+  if r ? 'template' and not (r ->> 'template' = any (public.cvcms_free_templates())) then
+    r := jsonb_set(r, '{template}', '"developer"');
+  end if;
+  r := jsonb_set(r, '{settings}', coalesce(r -> 'settings', '{}'::jsonb) || '{"bilingual": false, "hideBranding": false}'::jsonb);
+  if not (coalesce(r #>> '{settings,cvTemplate}', 'ats') = any (public.cvcms_free_cv_templates())) then
+    r := jsonb_set(r, '{settings,cvTemplate}', '"ats"');
+  end if;
+  if r #>> '{settings,cvSource}' = 'upload' then r := jsonb_set(r, '{settings,cvSource}', '"builtin"'); end if;
+  if jsonb_typeof(r -> 'portfolio') = 'array' and jsonb_array_length(r -> 'portfolio') > 6 then
+    r := jsonb_set(r, '{portfolio}', (select jsonb_agg(e order by i) from jsonb_array_elements(r -> 'portfolio') with ordinality t (e, i) where i <= 6));
+  end if;
+  return r;
+end $$;
+
+-- Copy the draft to the public site. On the free plan the draft may not use Pro features.
+create or replace function public.publish_site(p_site uuid) returns timestamptz
+language plpgsql security definer set search_path = public as $$
+declare
+  s public.sites;
+  v text[];
+  t timestamptz;
+begin
+  select * into s from public.sites where id = p_site and owner_id = auth.uid() and status = 'active';
+  if not found then
+    raise exception 'Situs tidak ditemukan atau sedang dinonaktifkan.' using errcode = '42501';
+  end if;
+  if not public.cvcms_pro(s.plan, s.pro_until) then
+    v := public.cvcms_pro_violations(s.draft);
+    if cardinality(v) > 0 then
+      raise exception 'Fitur khusus Pro: %. Ganti dulu, atau upgrade ke Pro.', array_to_string(v, ', ')
+        using errcode = 'P0001', hint = 'pro_required';
+    end if;
+  end if;
+  update public.sites set published = draft, published_at = now() where id = p_site returning published_at into t;
+  return t;
+end $$;
+
+-- One 14-day Pro trial per site.
+create or replace function public.start_trial(p_site uuid) returns timestamptz
+language plpgsql security definer set search_path = public as $$
+declare t timestamptz;
+begin
+  update public.sites set plan = 'pro', pro_until = now() + interval '14 days', trial_used_at = now()
+   where id = p_site and owner_id = auth.uid() and status = 'active'
+     and trial_used_at is null and not public.cvcms_pro(plan, pro_until)
+  returning pro_until into t;
+  if t is null then
+    raise exception 'Masa coba sudah pernah dipakai.' using errcode = 'P0001';
+  end if;
+  return t;
+end $$;
+
+-- What visitors get: the published content of an active site, by slug or custom domain.
+create or replace function public.get_public_site(p_key text)
+returns table (id uuid, data jsonb)
+language sql stable security definer set search_path = public as $$
+  select s.id, case when public.cvcms_pro(s.plan, s.pro_until) then s.published else public.cvcms_free_content(s.published) end
+  from public.sites s
+  where s.status = 'active' and s.published is not null
+    and (s.slug = lower(p_key)
+      or (s.custom_domain = lower(p_key) and s.domain_verified_at is not null and public.cvcms_pro(s.plan, s.pro_until)))
+  limit 1
+$$;
+
+revoke all on function public.cvcms_site_active(uuid), public.cvcms_owns_site(uuid), public.cvcms_owns_path(text),
+  public.publish_site(uuid), public.get_public_site(text), public.start_trial(uuid) from public;
+grant execute on function public.start_trial(uuid) to authenticated;
+grant execute on function public.cvcms_site_active(uuid), public.cvcms_owns_site(uuid), public.cvcms_owns_path(text)
+  to anon, authenticated;
+grant execute on function public.publish_site(uuid) to authenticated;
+grant execute on function public.get_public_site(text) to anon, authenticated;
+
+-- ---------- Revisions (snapshot of the previous published version, 30 per site) ----------
+
+create table if not exists public.site_revisions (
+  id bigint generated always as identity primary key,
+  site_id uuid not null references public.sites (id) on delete cascade,
+  data jsonb not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists site_revisions_site_idx on public.site_revisions (site_id, id desc);
+alter table public.site_revisions enable row level security;
+revoke all on public.site_revisions from anon, authenticated;
+grant select on public.site_revisions to authenticated;
+
+drop policy if exists "owner reads own revisions" on public.site_revisions;
+create policy "owner reads own revisions" on public.site_revisions
+  for select to authenticated using (public.cvcms_owns_site(site_id));
+
+create or replace function public.cvcms_snapshot_site() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if old.published is not null and new.published is distinct from old.published then
+    insert into public.site_revisions (site_id, data, created_at) values (old.id, old.published, coalesce(old.published_at, now()));
+    delete from public.site_revisions
+     where site_id = old.id
+       and id not in (select r.id from public.site_revisions r where r.site_id = old.id order by r.id desc limit 30);
+  end if;
+  return new;
+end $$;
+drop trigger if exists sites_snapshot on public.sites;
+create trigger sites_snapshot before update on public.sites
+  for each row execute function public.cvcms_snapshot_site();
+
+-- ---------- Contact messages ----------
+
+create table if not exists public.site_messages (
+  id bigint generated always as identity primary key,
+  site_id uuid not null references public.sites (id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 100),
+  email text not null check (char_length(email) between 3 and 200),
+  message text not null check (char_length(message) between 1 and 5000),
+  read boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists site_messages_site_idx on public.site_messages (site_id, created_at desc);
+alter table public.site_messages enable row level security;
+revoke all on public.site_messages from anon, authenticated;
+grant insert (site_id, name, email, message) on public.site_messages to anon, authenticated;
+grant select, delete on public.site_messages to authenticated;
+grant update (read) on public.site_messages to authenticated;
+
+drop policy if exists "visitors send to active sites" on public.site_messages;
+create policy "visitors send to active sites" on public.site_messages
+  for insert to anon, authenticated with check (read = false and public.cvcms_site_active(site_id));
+
+drop policy if exists "owner manages own messages" on public.site_messages;
+create policy "owner manages own messages" on public.site_messages
+  for all to authenticated using (public.cvcms_owns_site(site_id)) with check (public.cvcms_owns_site(site_id));
+
+-- ---------- Rate limit for anonymous writes (contact form, abuse reports) ----------
+
+-- Recent anonymous writes, kept one day. The IP is only stored hashed. Nobody but these functions reads it.
+create table if not exists public.cvcms_hits (
+  kind text not null,
+  site_id uuid,
+  ip_hash text not null,
+  at timestamptz not null default now()
+);
+create index if not exists cvcms_hits_ip_idx on public.cvcms_hits (kind, ip_hash, at);
+create index if not exists cvcms_hits_site_idx on public.cvcms_hits (kind, site_id, at);
+alter table public.cvcms_hits enable row level security;
+revoke all on public.cvcms_hits from anon, authenticated;
+
+-- Trigger args: kind, max per IP per 10 minutes, max per site per hour.
+-- shortcut: the IP comes from the proxy headers PostgREST passes on (cf-connecting-ip, else the first
+-- x-forwarded-for entry, which a client can forge); the per-site cap still bounds a forged flood.
+create or replace function public.cvcms_rate_limit() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  h json := nullif(current_setting('request.headers', true), '')::json;
+  v_ip text := md5(coalesce(h ->> 'cf-connecting-ip', trim(split_part(h ->> 'x-forwarded-for', ',', 1)), ''));
+begin
+  delete from public.cvcms_hits where at < now() - interval '1 day';
+  if (select count(*) from public.cvcms_hits
+       where kind = tg_argv[0] and ip_hash = v_ip and at > now() - interval '10 minutes') >= tg_argv[1]::int
+     or (select count(*) from public.cvcms_hits
+       where kind = tg_argv[0] and site_id = new.site_id and at > now() - interval '1 hour') >= tg_argv[2]::int then
+    raise exception 'Terlalu banyak kiriman. Coba lagi nanti.' using errcode = 'P0001', hint = 'rate_limit';
+  end if;
+  insert into public.cvcms_hits (kind, site_id, ip_hash) values (tg_argv[0], new.site_id, v_ip);
+  return new;
+end $$;
+
+drop trigger if exists site_messages_rate_limit on public.site_messages;
+create trigger site_messages_rate_limit before insert on public.site_messages
+  for each row execute function public.cvcms_rate_limit('message', '5', '20');
+
+-- ---------- Abuse reports (anyone can report a public site; only the operator reads them) ----------
+
+create table if not exists public.site_reports (
+  id bigint generated always as identity primary key,
+  site_id uuid not null references public.sites (id) on delete cascade,
+  reason text not null check (reason in ('spam', 'phishing', 'illegal', 'impersonation', 'other')),
+  details text not null default '' check (char_length(details) <= 2000),
+  email text check (email is null or char_length(email) <= 200),
+  resolved boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists site_reports_open_idx on public.site_reports (resolved, created_at desc);
+alter table public.site_reports enable row level security;
+revoke all on public.site_reports from anon, authenticated;
+grant insert (site_id, reason, details, email) on public.site_reports to anon, authenticated;
+
+drop policy if exists "anyone reports active sites" on public.site_reports;
+create policy "anyone reports active sites" on public.site_reports
+  for insert to anon, authenticated with check (resolved = false and public.cvcms_site_active(site_id));
+
+drop trigger if exists site_reports_rate_limit on public.site_reports;
+create trigger site_reports_rate_limit before insert on public.site_reports
+  for each row execute function public.cvcms_rate_limit('report', '3', '30');
+
+-- ---------- Operator (super-admin) ----------
+-- Make someone operator (they must sign in again afterwards):
+--   update auth.users set raw_app_meta_data = raw_app_meta_data || '{"role":"operator"}' where email = '...';
+-- app_metadata can't be changed by users themselves, unlike user_metadata.
+
+create or replace function public.cvcms_is_operator() returns boolean
+language sql stable as $$
+  select coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'operator'
+$$;
+
+create or replace function public.cvcms_require_operator() returns void
+language plpgsql stable as $$
+begin
+  if not public.cvcms_is_operator() then
+    raise exception 'Khusus operator.' using errcode = '42501';
+  end if;
+end $$;
+
+-- Every account, with its site if it has one. p_search matches email, slug or domain.
+drop function if exists public.admin_sites(text); -- v4 added pro_until to the result
+create or replace function public.admin_sites(p_search text default '')
+returns table (user_id uuid, email text, signed_up_at timestamptz, last_sign_in_at timestamptz,
+               site_id uuid, slug text, custom_domain text, plan text, pro_until timestamptz, status text,
+               published_at timestamptz, open_reports bigint)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform public.cvcms_require_operator();
+  return query
+    select u.id, u.email::text, u.created_at, u.last_sign_in_at, s.id, s.slug, s.custom_domain, s.plan, s.pro_until, s.status, s.published_at,
+           (select count(*) from public.site_reports r where r.site_id = s.id and not r.resolved)
+      from auth.users u left join public.sites s on s.owner_id = u.id
+     where coalesce(p_search, '') = ''
+        or u.email ilike '%' || p_search || '%' or s.slug ilike '%' || p_search || '%' or s.custom_domain ilike '%' || p_search || '%'
+     order by u.created_at desc
+     limit 200;
+end $$;
+
+create or replace function public.admin_set_site_status(p_site uuid, p_status text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.cvcms_require_operator();
+  update public.sites set status = p_status where id = p_site;
+end $$;
+
+create or replace function public.admin_reports()
+returns table (id bigint, site_id uuid, slug text, status text, reason text, details text, email text, created_at timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform public.cvcms_require_operator();
+  return query
+    select r.id, r.site_id, s.slug, s.status, r.reason, r.details, r.email, r.created_at
+      from public.site_reports r join public.sites s on s.id = r.site_id
+     where not r.resolved
+     order by r.created_at desc
+     limit 200;
+end $$;
+
+create or replace function public.admin_resolve_report(p_id bigint) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.cvcms_require_operator();
+  update public.site_reports set resolved = true where id = p_id;
+end $$;
+
+revoke all on function public.cvcms_rate_limit(), public.admin_sites(text), public.admin_set_site_status(uuid, text),
+  public.admin_reports(), public.admin_resolve_report(bigint) from public;
+grant execute on function public.admin_sites(text), public.admin_set_site_status(uuid, text),
+  public.admin_reports(), public.admin_resolve_report(bigint) to authenticated;
+
+-- ---------- Payments (Midtrans; rows written only by api/billing.js and api/midtrans.js) ----------
+
+-- Kept after the account is deleted (tax records): site_id becomes null.
+create table if not exists public.payments (
+  order_id text primary key,
+  site_id uuid references public.sites (id) on delete set null,
+  period text not null check (period in ('month', 'year')),
+  amount int not null check (amount > 0),
+  status text not null default 'pending' check (status in ('pending', 'paid', 'expired', 'failed')),
+  created_at timestamptz not null default now(),
+  paid_at timestamptz,
+  raw jsonb
+);
+create index if not exists payments_site_idx on public.payments (site_id, created_at desc);
+alter table public.payments enable row level security;
+revoke all on public.payments from anon, authenticated;
+grant select (order_id, site_id, period, amount, status, created_at, paid_at) on public.payments to authenticated;
+
+drop policy if exists "owner reads own payments" on public.payments;
+create policy "owner reads own payments" on public.payments
+  for select to authenticated using (public.cvcms_owns_site(site_id));
+
+-- Called by api/midtrans.js (service key) after the notification signature checks out.
+-- Idempotent: a paid order is applied once; Pro is extended from whichever is later, now or the current end.
+create or replace function public.cvcms_apply_payment(p_order text, p_status text, p_amount int, p_raw jsonb) returns text
+language plpgsql security definer set search_path = public as $$
+declare p public.payments;
+begin
+  select * into p from public.payments where order_id = p_order for update;
+  if not found then return 'unknown'; end if;
+  if p.amount <> p_amount then return 'amount_mismatch'; end if;
+  if p.status = 'paid' then return 'already_paid'; end if;
+  update public.payments set status = p_status, raw = p_raw, paid_at = case when p_status = 'paid' then now() end
+   where order_id = p_order;
+  if p_status = 'paid' then
+    update public.sites
+       set plan = case when plan = 'free' then 'pro' else plan end,
+           pro_until = greatest(coalesce(pro_until, now()), now())
+                       + case p.period when 'year' then interval '1 year' else interval '1 month' end
+     where id = p.site_id
+       and not (plan <> 'free' and pro_until is null); -- an open-ended plan from the operator stays open-ended
+  end if;
+  return p_status;
+end $$;
+revoke all on function public.cvcms_apply_payment(text, text, int, jsonb) from public, anon, authenticated;
+grant execute on function public.cvcms_apply_payment(text, text, int, jsonb) to service_role;
+
+-- ---------- Visit counter (one row per site per day, no personal data) ----------
+
+create table if not exists public.site_visits (
+  site_id uuid not null references public.sites (id) on delete cascade,
+  day date not null default current_date,
+  count int not null default 0,
+  primary key (site_id, day)
+);
+alter table public.site_visits enable row level security;
+revoke all on public.site_visits from anon, authenticated;
+grant select on public.site_visits to authenticated;
+
+-- Free plan: last 7 days. Pro: a year.
+create or replace function public.cvcms_stats_days(p_site uuid) returns int
+language sql stable security definer set search_path = public as $$
+  select case when public.cvcms_pro(plan, pro_until) then 365 else 7 end from public.sites where id = p_site
+$$;
+revoke all on function public.cvcms_stats_days(uuid) from public;
+grant execute on function public.cvcms_stats_days(uuid) to authenticated;
+
+drop policy if exists "owner reads own visits" on public.site_visits;
+create policy "owner reads own visits" on public.site_visits
+  for select to authenticated using (public.cvcms_owns_site(site_id) and day > current_date - public.cvcms_stats_days(site_id));
+
+create or replace function public.track_visit(p_site uuid) returns void
+language sql security definer set search_path = public as $$
+  insert into public.site_visits (site_id, day, count)
+  select p_site, current_date, 1 where public.cvcms_site_active(p_site)
+  on conflict (site_id, day) do update set count = public.site_visits.count + 1;
+$$;
+revoke all on function public.track_visit(uuid) from public;
+grant execute on function public.track_visit(uuid) to anon, authenticated;
+
+-- ---------- Storage (public bucket, writes limited to the owner's "<site id>/" folder) ----------
+
+insert into storage.buckets (id, name, public) values ('media', 'media', true) on conflict (id) do nothing;
+
+drop policy if exists "saas owner uploads" on storage.objects;
+create policy "saas owner uploads" on storage.objects
+  for insert to authenticated with check (bucket_id = 'media' and public.cvcms_owns_path(name));
+
+drop policy if exists "saas owner lists" on storage.objects;
+create policy "saas owner lists" on storage.objects
+  for select to authenticated using (bucket_id = 'media' and public.cvcms_owns_path(name));
+
+drop policy if exists "saas owner updates" on storage.objects;
+create policy "saas owner updates" on storage.objects
+  for update to authenticated using (bucket_id = 'media' and public.cvcms_owns_path(name))
+  with check (bucket_id = 'media' and public.cvcms_owns_path(name));
+
+drop policy if exists "saas owner deletes" on storage.objects;
+create policy "saas owner deletes" on storage.objects
+  for delete to authenticated using (bucket_id = 'media' and public.cvcms_owns_path(name));
+
+-- ---------- Version (the app checks this; bump with SAAS_SCHEMA_VERSION in src/lib/content.js) ----------
+
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 4 $$;
+grant execute on function public.cvcms_saas_version() to anon, authenticated;

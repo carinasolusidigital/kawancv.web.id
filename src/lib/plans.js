@@ -1,0 +1,27 @@
+// SaaS plans. Shared by the browser, the serverless functions and (by a test) the SQL in
+// supabase/saas/schema.sql, which enforces the same lists: change both together.
+
+export const FREE_TEMPLATES = ["developer", "marketing", "designer", "education", "health", "student"];
+export const FREE_CV_TEMPLATES = ["ats", "modern", "sidebar"];
+export const FREE_PORTFOLIO = 6;
+export const FREE_STATS_DAYS = 7;
+export const PRICES = { month: 29000, year: 249000 };
+export const PERIOD_LABEL = { month: "1 bulan", year: "1 tahun" };
+export const TRIAL_DAYS = 14;
+
+// plan "free" | "pro" | "business"; pro_until null on a paid plan = no end (set by the operator).
+export const isPro = (site) => ["pro", "business"].includes(site?.plan) && (!site.pro_until || new Date(site.pro_until) > new Date());
+
+export const rupiah = (n) => "Rp" + Number(n).toLocaleString("id-ID");
+
+// What in this content needs Pro (publish_site refuses it on the free plan). Empty = fine for free.
+export function proViolations(c = {}) {
+  const s = c.settings || {};
+  const out = [];
+  if (c.template && !FREE_TEMPLATES.includes(c.template)) out.push("template situs ini");
+  if (s.cvTemplate && !FREE_CV_TEMPLATES.includes(s.cvTemplate)) out.push("template CV ini");
+  if (s.cvSource === "upload") out.push("CV PDF unggahan");
+  if ((c.portfolio || []).length > FREE_PORTFOLIO) out.push(`lebih dari ${FREE_PORTFOLIO} item portofolio`);
+  if (s.bilingual) out.push("dua bahasa");
+  return out;
+}

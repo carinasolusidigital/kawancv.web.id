@@ -1,0 +1,128 @@
+import React, { useEffect, useState } from "react";
+import { Button, Spinner } from "react-bootstrap";
+import { checkout, currentSite, listPayments, startTrial } from "../../lib/content";
+import { FREE_PORTFOLIO, FREE_STATS_DAYS, PERIOD_LABEL, PRICES, TRIAL_DAYS, isPro, rupiah } from "../../lib/plans";
+import { Panel, fmtDate } from "./ui";
+
+// SaaS: the site's plan, the one-time trial, paying for Pro (Midtrans) and the payment history.
+const compare = [
+  ["Template situs", "6 pilihan", "Semua (22)"],
+  ["Template CV", "3 pilihan", "Semua (12) + unggah PDF"],
+  ["Item portofolio", `${FREE_PORTFOLIO}`, "Tanpa batas"],
+  ["Domain sendiri", "—", "Ya"],
+  ["Dua bahasa", "—", "Ya"],
+  ["Statistik", `${FREE_STATS_DAYS} hari`, "365 hari"],
+  ["Notifikasi email pesan masuk", "—", "Ya"],
+  ['Tulisan "Dibuat dengan KawanCV"', "Tampil", "Bisa disembunyikan"],
+];
+const statusLabel = { pending: "Menunggu pembayaran", paid: "Lunas", expired: "Kedaluwarsa", failed: "Gagal" };
+const yearSaving = Math.round((1 - PRICES.year / (PRICES.month * 12)) * 100);
+
+export default function BillingSettings({ notify, onChange }) {
+  const site = currentSite();
+  const pro = isPro(site);
+  const [payments, setPayments] = useState(null);
+  const [busy, setBusy] = useState("");
+
+  useEffect(() => {
+    listPayments().then(setPayments, () => setPayments([]));
+  }, []);
+
+  const run = async (key, fn) => {
+    setBusy(key);
+    try {
+      await fn();
+    } catch (e) {
+      notify("danger", e.message);
+      setBusy("");
+    }
+  };
+  const trial = () =>
+    run("trial", async () => {
+      onChange(await startTrial());
+      notify("success", `Pro aktif selama ${TRIAL_DAYS} hari. Selamat mencoba!`);
+      setBusy("");
+    });
+
+  const trialing = pro && site.trial_used_at && site.pro_until && new Date(site.pro_until) - new Date(site.trial_used_at) <= (TRIAL_DAYS + 1) * 864e5;
+  const daysLeft = site.pro_until ? Math.ceil((new Date(site.pro_until) - new Date()) / 864e5) : null;
+
+  return (
+    <>
+      <Panel title="Paket Anda">
+        <div className="domain-row">
+          <span className={`plan-badge ${pro ? "pro" : ""}`}><i className={`bi ${pro ? "bi-gem" : "bi-person"}`}></i> {pro ? "Pro" : "Gratis"}</span>
+          {pro && site.pro_until && (
+            <span className="text-muted fw-normal">
+              {trialing ? "Masa coba" : "Aktif"} sampai {fmtDate(site.pro_until)}
+              {daysLeft <= 7 && <b className="text-danger"> · tinggal {daysLeft} hari</b>}
+            </span>
+          )}
+          {pro && !site.pro_until && <span className="text-muted fw-normal">tanpa batas waktu</span>}
+          {!pro && site.pro_until && <span className="text-muted fw-normal">Pro berakhir {fmtDate(site.pro_until)}. Isi situs tetap tersimpan.</span>}
+        </div>
+        {!pro && !site.trial_used_at && (
+          <div className="trial-box">
+            <div>
+              <strong>Coba Pro gratis {TRIAL_DAYS} hari</strong>
+              <small>Tanpa kartu atau pembayaran. Setelah selesai, situs kembali ke fitur Gratis; tidak ada yang dihapus.</small>
+            </div>
+            <Button className="btn-save" onClick={trial} disabled={!!busy}>
+              {busy === "trial" ? <Spinner size="sm" /> : "Mulai masa coba"}
+            </Button>
+          </div>
+        )}
+      </Panel>
+
+      {!(pro && !site.pro_until) && ( // open-ended Pro (set by the operator) has nothing to buy
+        <Panel title={pro ? "Perpanjang Pro" : "Upgrade ke Pro"} desc="Bayar dengan QRIS, transfer bank (Virtual Account), atau e-wallet lewat Midtrans. Waktu ditambahkan ke sisa masa aktif Anda.">
+          <div className="price-options">
+            {Object.keys(PRICES).map((period) => (
+              <button key={period} type="button" className="price-option" onClick={() => run(period, () => checkout(period))} disabled={!!busy}>
+                <span>Pro {PERIOD_LABEL[period]}</span>
+                <strong>{rupiah(PRICES[period])}</strong>
+                {period === "year" && <em>Hemat {yearSaving}%</em>}
+                {busy === period && <Spinner size="sm" />}
+              </button>
+            ))}
+          </div>
+          <p className="text-muted small mt-3 mb-0">Prabayar, tidak diperpanjang otomatis. Kami tidak menyimpan data kartu atau rekening Anda.</p>
+        </Panel>
+      )}
+
+      <Panel title="Perbandingan paket">
+        <div className="table-responsive">
+          <table className="table table-sm plan-table">
+            <thead><tr><th></th><th>Gratis</th><th>Pro</th></tr></thead>
+            <tbody>
+              {compare.map(([k, free, p]) => <tr key={k}><td>{k}</td><td>{free}</td><td><b>{p}</b></td></tr>)}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+
+      <Panel title="Riwayat pembayaran">
+        {!payments && <Spinner size="sm" />}
+        {payments?.length === 0 && <p className="text-muted mb-0">Belum ada pembayaran.</p>}
+        {payments?.length > 0 && (
+          <div className="table-responsive">
+            <table className="table table-sm">
+              <thead><tr><th>Tanggal</th><th>Paket</th><th>Jumlah</th><th>Status</th><th>No. pesanan</th></tr></thead>
+              <tbody>
+                {payments.map((p) => (
+                  <tr key={p.order_id}>
+                    <td>{fmtDate(p.paid_at || p.created_at)}</td>
+                    <td>Pro {PERIOD_LABEL[p.period]}</td>
+                    <td>{rupiah(p.amount)}</td>
+                    <td>{statusLabel[p.status] || p.status}</td>
+                    <td><code>{p.order_id}</code></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+    </>
+  );
+}

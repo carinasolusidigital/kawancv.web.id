@@ -1,0 +1,524 @@
+import { supabase } from "./supabase";
+import defaultContent from "../data/defaultContent";
+import { fonts, resolveTemplate } from "../data/templates";
+import { safeUrl } from "../data/socials";
+import { isSaas, ROOT_DOMAIN } from "./edition";
+import { tenantKey } from "./tenant";
+
+const TABLE = "site_content";
+const ROW_ID = 1;
+// SaaS tables (supabase/saas/schema.sql); self-host keeps its original names.
+const T = isSaas
+  ? { messages: "site_messages", visits: "site_visits", revisions: "site_revisions" }
+  : { messages: "messages", visits: "visits", revisions: "revisions" };
+export const BUCKET = "media";
+export const AVATAR = "/avatar-placeholder.svg"; // shown until a profile photo is uploaded
+
+// Lists added after the first release. A stored row that predates them starts with them empty,
+// so demo items never leak onto a live site (demo content is only for installs with no row yet).
+const LATER_LISTS = ["certificates", "awards", "languages", "testimonials"];
+
+// Fill keys missing from a stored row (e.g. fields added after it was saved).
+export function mergeContent(data) {
+  if (!data || typeof data !== "object") return defaultContent;
+  const empty = Object.fromEntries(LATER_LISTS.map((k) => [k, []]));
+  const merged = {
+    ...defaultContent,
+    ...empty,
+    ...data,
+    profile: { ...defaultContent.profile, ...data.profile },
+    contact: { ...defaultContent.contact, socials: [], ...data.contact },
+    theme: { ...defaultContent.theme, ...data.theme },
+    settings: { ...defaultContent.settings, ...data.settings },
+  };
+  // Keep the saved order, append any section ids that didn't exist when it was saved.
+  const saved = Array.isArray(data.sections) ? data.sections.filter((s) => defaultContent.sections.some((d) => d.id === s.id)) : [];
+  merged.sections = [...saved, ...defaultContent.sections.filter((d) => !saved.some((s) => s.id === d.id))];
+  return merged;
+}
+
+// Preview: the dashboard writes its unsaved draft here and opens "/?preview=1" (same browser only).
+export const PREVIEW_KEY = "portfolio-preview";
+export const isPreview = () => new URLSearchParams(window.location.search).has("preview");
+
+export function readPreview() {
+  try {
+    const raw = localStorage.getItem(PREVIEW_KEY);
+    return raw ? mergeContent(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writePreview(content) {
+  try {
+    localStorage.setItem(PREVIEW_KEY, JSON.stringify(content));
+  } catch {
+    // storage full/blocked: preview just shows the last draft that fit
+  }
+}
+
+const CACHE_KEY = "cvcms-cache";
+const TIMEOUT_MS = 8000;
+
+// ---------- SaaS: the signed-in owner's site, and the site a visitor is looking at ----------
+let mySite = null; // { id, slug, custom_domain, plan, status, published_at, updated_at } once loaded
+let publicSiteId = null;
+export const NOT_FOUND = "not-found"; // loadPublicContent: no published site at this address
+
+export function currentSite() {
+  return mySite;
+}
+
+// The owner's site, or null if they haven't created one yet.
+export async function getMySite() {
+  const { data, error } = await supabase
+    .from("sites")
+    .select("id,slug,custom_domain,domain_verified_at,plan,pro_until,trial_used_at,status,published_at,updated_at")
+    .abortSignal(AbortSignal.timeout(TIMEOUT_MS))
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message || "Supabase tidak dapat dihubungi");
+  mySite = data;
+  return data;
+}
+
+export const SLUG_RE = /^[a-z0-9](-?[a-z0-9]){2,29}$/;
+
+export async function createSite(slug) {
+  const s = slug.trim().toLowerCase();
+  if (!SLUG_RE.test(s)) throw new Error("Alamat 3–30 karakter: huruf kecil, angka, dan tanda hubung di tengah.");
+  const { error } = await supabase.from("sites").insert({ slug: s });
+  if (error) {
+    if (error.code === "23505") throw new Error("Alamat itu sudah dipakai. Coba yang lain.");
+    if (error.code === "23514") throw new Error("Alamat itu tidak boleh dipakai. Coba yang lain.");
+    throw error;
+  }
+  return getMySite();
+}
+
+// Copy the saved draft to the public site.
+export async function publishSite() {
+  const { data, error } = await supabase.rpc("publish_site", { p_site: mySite.id });
+  if (error) throw error;
+  mySite = { ...mySite, published_at: data, updated_at: data };
+  return mySite;
+}
+
+// SaaS: a visitor reports the site they are looking at to the operator.
+export const REPORT_REASONS = [
+  ["spam", "Spam atau iklan"],
+  ["phishing", "Penipuan / meminta data pribadi"],
+  ["impersonation", "Mengaku sebagai orang lain"],
+  ["illegal", "Konten ilegal (judi, pornografi, dll.)"],
+  ["other", "Lainnya"],
+];
+export async function submitReport({ reason, details, email }) {
+  if (!publicSiteId) throw new Error("Situs tidak dikenal.");
+  const row = { site_id: publicSiteId, reason, details: details.trim().slice(0, 2000), email: email.trim().slice(0, 200) || null };
+  const { error } = await supabase.from("site_reports").insert(row);
+  if (error) throw new Error(error.hint === "rate_limit" ? "Terlalu banyak laporan. Coba lagi nanti." : "Laporan gagal dikirim. Coba lagi.");
+}
+
+// SaaS serverless functions (api/*), called with the user's session.
+async function callApi(path, method, body) {
+  const { data } = await supabase.auth.getSession();
+  const res = await fetch(path, {
+    method,
+    headers: { Authorization: `Bearer ${data.session?.access_token || ""}`, "content-type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error || "Server tidak dapat dihubungi.");
+  return json;
+}
+
+// SaaS: deletes the account, its site, data and files (api/account.js holds the service key).
+export async function deleteAccount() {
+  await callApi("/api/account", "DELETE");
+  mySite = null;
+  await supabase.auth.signOut().catch(() => {}); // the session is already invalid server-side
+}
+
+// Custom domain: talks to api/domain.js (which holds the Vercel and service keys), then refreshes mySite.
+export async function domainRequest(method, body) {
+  const json = await callApi("/api/domain", method, body);
+  await getMySite();
+  return json;
+}
+
+// ---------- SaaS: Pro plan ----------
+export async function startTrial() {
+  const { error } = await supabase.rpc("start_trial", { p_site: mySite.id });
+  if (error) throw error;
+  return getMySite();
+}
+
+// Midtrans hosted payment page for a month or a year of Pro.
+export async function checkout(period) {
+  const { redirect_url } = await callApi("/api/billing", "POST", { period });
+  window.location.assign(redirect_url);
+}
+
+export async function listPayments() {
+  const { data, error } = await supabase
+    .from("payments")
+    .select("order_id,period,amount,status,created_at,paid_at")
+    .eq("site_id", mySite.id)
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) throw error;
+  return data;
+}
+
+// "never" | "changes" (draft saved after the last publish) | "live"
+export function publishState(site = mySite) {
+  if (!site?.published_at) return "never";
+  return new Date(site.updated_at) > new Date(site.published_at) ? "changes" : "live";
+}
+
+async function loadPublicSaas() {
+  const key = tenantKey(window.location.host, ROOT_DOMAIN, window.location.search);
+  if (!key) return NOT_FOUND;
+  const cacheKey = `${CACHE_KEY}:${key}`;
+  try {
+    const { data, error } = await supabase.rpc("get_public_site", { p_key: key }).abortSignal(AbortSignal.timeout(TIMEOUT_MS));
+    if (error) throw error;
+    if (!data?.length) return NOT_FOUND;
+    publicSiteId = data[0].id;
+    const content = mergeContent(data[0].data);
+    try {
+      localStorage.setItem(cacheKey, JSON.stringify({ id: publicSiteId, content }));
+    } catch {
+      // no offline copy
+    }
+    return content;
+  } catch (e) {
+    console.error("Gagal memuat konten:", e.message);
+    try {
+      const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
+      if (!cached) return null;
+      publicSiteId = cached.id;
+      return mergeContent(cached.content);
+    } catch {
+      return null;
+    }
+  }
+}
+
+// Editor: the stored row (or demo content on a fresh install). Throws if Supabase can't be reached.
+// SaaS: the owner's draft (getMySite() must have run first).
+export async function loadContent() {
+  if (!supabase) return defaultContent;
+  if (isSaas) {
+    const { data, error } = await supabase.from("sites").select("draft").eq("id", mySite.id).abortSignal(AbortSignal.timeout(TIMEOUT_MS)).single();
+    if (error) throw new Error(error.message || "Supabase tidak dapat dihubungi");
+    return mergeContent(data.draft);
+  }
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select("data")
+    .eq("id", ROW_ID)
+    .abortSignal(AbortSignal.timeout(TIMEOUT_MS))
+    .maybeSingle();
+  if (error) throw new Error(error.message || "Supabase tidak dapat dihubungi");
+  return mergeContent(data?.data);
+}
+
+// Public site: like loadContent, but if Supabase is down it falls back to the last copy this
+// browser saw, and returns null (-> maintenance page) rather than showing demo content.
+export async function loadPublicContent() {
+  if (isPreview()) {
+    const draft = readPreview();
+    if (draft) return draft;
+  }
+  if (isSaas && supabase) return loadPublicSaas();
+  try {
+    const content = await loadContent();
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(content));
+    } catch {
+      // storage full/blocked: no offline copy, nothing else to do
+    }
+    return content;
+  } catch (e) {
+    console.error("Gagal memuat konten:", e.message);
+    try {
+      const cached = localStorage.getItem(CACHE_KEY);
+      return cached ? mergeContent(JSON.parse(cached)) : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
+// SaaS: saves the draft only; publishSite() makes it public.
+export async function saveContent(content) {
+  if (isSaas) {
+    const { data, error } = await supabase.from("sites").update({ draft: content }).eq("id", mySite.id).select("updated_at").single();
+    if (error) throw error;
+    mySite = { ...mySite, updated_at: data.updated_at };
+    return;
+  }
+  const { error } = await supabase
+    .from(TABLE)
+    .upsert({ id: ROW_ID, data: content, updated_at: new Date().toISOString() });
+  if (error) throw error;
+}
+
+export async function uploadImage(file, folder) {
+  const ext = file.name.split(".").pop().toLowerCase();
+  const path = `${mediaRoot()}${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await supabase.storage.from(BUCKET).upload(path, file, {
+    cacheControl: "31536000",
+    contentType: file.type,
+  });
+  if (error) throw error;
+  return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+// Push the chosen template + colors onto the page (CSS vars and body data-* hooks).
+export function applyLook(content, lang = "id") {
+  const tpl = resolveTemplate(content, lang);
+  const root = document.documentElement.style;
+  root.setProperty("--accent", content.theme.accent);
+  root.setProperty("--accent-2", content.theme.accent2);
+  root.setProperty("--sidebar", content.theme.sidebar);
+  root.setProperty("--font-heading", fonts[tpl.font]);
+  root.setProperty("--radius", tpl.radius + "px");
+  Object.assign(document.body.dataset, { template: tpl.id, layout: tpl.layout, hero: tpl.hero });
+  return tpl;
+}
+
+// Where "Unduh CV" points: the built-in printable page, or the owner's uploaded PDF (null = nothing to offer).
+export function cvHref(settings = {}, lang = "id") {
+  if (settings.cvSource === "upload") return safeUrl((lang === "en" && settings.cvFileEn) || settings.cvFile) || null;
+  return "/cv" + (lang === "en" ? "?lang=en" : "");
+}
+
+// Portfolio file kind, from the URL's extension (Supabase public URLs keep it).
+export function mediaKind(url = "") {
+  const path = url.split(/[?#]/)[0].toLowerCase();
+  if (path.endsWith(".pdf")) return "pdf";
+  if (/\.(mp4|webm|ogg|ogv|mov|m4v)$/.test(path)) return "video";
+  return "image";
+}
+
+const MEDIA_FOLDERS = ["profile", "portfolio", "testimonials", "cv", "hero"];
+// SaaS files live under "<site id>/" (Storage policies enforce it).
+const mediaRoot = () => (isSaas ? `${mySite.id}/` : "");
+
+export async function getStatus() {
+  const url = import.meta.env.REACT_APP_SUPABASE_URL || "";
+  const t0 = performance.now();
+  const { data, error } = isSaas
+    ? await supabase.from("sites").select("updated_at").eq("id", mySite.id).maybeSingle()
+    : await supabase.from(TABLE).select("updated_at").eq("id", ROW_ID).maybeSingle();
+  return {
+    host: url.replace(/^https?:\/\//, ""),
+    ms: Math.round(performance.now() - t0),
+    updatedAt: data?.updated_at || null,
+    hasRow: !!data,
+    error: error?.message || null,
+  };
+}
+
+export async function listMedia() {
+  const results = await Promise.all(
+    MEDIA_FOLDERS.map((folder) =>
+      supabase.storage.from(BUCKET).list(mediaRoot() + folder, { limit: 1000, sortBy: { column: "created_at", order: "desc" } })
+    )
+  );
+  const failed = results.find((r) => r.error);
+  if (failed) throw failed.error;
+  return results.flatMap(({ data }, i) =>
+    data
+      .filter((f) => f.id) // skip folder placeholders
+      .map((f) => {
+        const path = `${mediaRoot()}${MEDIA_FOLDERS[i]}/${f.name}`;
+        return {
+          path,
+          name: f.name,
+          folder: MEDIA_FOLDERS[i],
+          size: f.metadata?.size || 0,
+          createdAt: f.created_at,
+          url: supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl,
+        };
+      })
+  );
+}
+
+export async function deleteMedia(paths) {
+  const { error } = await supabase.storage.from(BUCKET).remove(paths);
+  if (error) throw error;
+}
+
+// Accepts a backup file's text; throws a readable error if it isn't one of ours.
+export function parseBackup(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error("File bukan JSON yang valid.");
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data) || !data.profile || !Array.isArray(data.portfolio)) {
+    throw new Error("Format backup tidak dikenali.");
+  }
+  return mergeContent(data);
+}
+
+// ---------- First-run setup (used by the /admin wizard) ----------
+export const EMAIL_RE = /^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/;
+
+// Bump together with cvcms_version() in public/setup.sql whenever the SQL changes.
+export const SCHEMA_VERSION = 2;
+// SaaS: bump together with cvcms_saas_version() in supabase/saas/schema.sql.
+export const SAAS_SCHEMA_VERSION = 4;
+
+// "ready" | "setup" (missing or outdated SQL) | "credentials" (bad URL/key) | "error" (network etc.)
+export async function checkSetup() {
+  if (isSaas) {
+    // End users never see a setup wizard: the operator runs supabase/saas/schema.sql.
+    const { data, error } = await supabase.rpc("cvcms_saas_version");
+    if (error) return { state: "error", error: "Database SaaS belum disiapkan: " + (error.message || error) };
+    return data >= SAAS_SCHEMA_VERSION ? { state: "ready" } : { state: "error", error: `Versi database SaaS ${data}, dibutuhkan ${SAAS_SCHEMA_VERSION}.` };
+  }
+  const { data, error } = await supabase.rpc("cvcms_version");
+  if (!error) {
+    return data >= SCHEMA_VERSION ? { state: "ready" } : { state: "setup", upgrade: true, error: `Versi database ${data}, dibutuhkan ${SCHEMA_VERSION}.` };
+  }
+  const msg = error.message || String(error);
+  if (/api key|apikey|jwt|unauthorized/i.test(msg) || error.code === "PGRST301") return { state: "credentials", error: msg };
+  if (["PGRST202", "42883", "42P01", "PGRST205", "42501"].includes(error.code) || /could not find the function|does not exist|schema cache|permission denied/i.test(msg)) {
+    // Function missing: either a fresh project or one set up before versioning (has site_content).
+    const { error: tableError } = await supabase.from(TABLE).select("id").limit(1);
+    return { state: "setup", upgrade: !tableError, error: msg };
+  }
+  return { state: "error", error: msg };
+}
+
+// setup.sql with the admin email filled in. EMAIL_RE already rejects quotes; escaping is a second guard.
+export async function buildSetupSql(email) {
+  if (!EMAIL_RE.test(email)) throw new Error("Email tidak valid.");
+  const res = await fetch("/setup.sql");
+  if (!res.ok) throw new Error("Gagal memuat setup.sql");
+  return (await res.text()).split("{{ADMIN_EMAIL}}").join(email.replace(/'/g, "''"));
+}
+
+// "abcd1234" from https://abcd1234.supabase.co, for links into the Supabase dashboard.
+export function projectRef() {
+  const m = (import.meta.env.REACT_APP_SUPABASE_URL || "").match(/^https?:\/\/([^.]+)\.supabase\.co/);
+  return m ? m[1] : null;
+}
+
+// ---------- Translation ----------
+// Recursively drop each object's `en` field (useOverlay=false) or lay its non-empty values on top (true).
+function overlay(v, useOverlay = true) {
+  if (Array.isArray(v)) return v.map((x) => overlay(x, useOverlay));
+  if (!v || typeof v !== "object") return v;
+  const { en, ...rest } = v;
+  const out = Object.fromEntries(Object.entries(rest).map(([k, x]) => [k, overlay(x, useOverlay)]));
+  if (!useOverlay) return out;
+  Object.entries(en || {}).forEach(([k, x]) => {
+    if (typeof x === "string" ? x.trim() : Array.isArray(x) && x.some((y) => String(y).trim())) out[k] = x;
+  });
+  return out;
+}
+
+export function localize(content, lang) {
+  if (lang !== "en" || !content.settings?.bilingual) return overlay(content, false);
+  const out = overlay(content);
+  if ((content.toolsEn || []).some((t) => t.trim())) out.tools = content.toolsEn;
+  return out;
+}
+
+// ---------- Contact form, visits, revisions ----------
+// SaaS: RLS already limits rows to the owner's sites; filter to the current one too.
+const bySite = (q) => (isSaas ? q.eq("site_id", mySite.id) : q);
+const MSG_KEY = "cvcms-last-message";
+
+export async function submitMessage({ name, email, message }) {
+  const last = Number(localStorage.getItem(MSG_KEY) || 0);
+  if (Date.now() - last < 60_000) throw new Error("wait");
+  const row = { name: name.trim().slice(0, 100), email: email.trim().slice(0, 200), message: message.trim().slice(0, 5000) };
+  if (!row.name || !EMAIL_RE.test(row.email) || !row.message) throw new Error("invalid");
+  if (isSaas) {
+    if (!publicSiteId) throw new Error("invalid");
+    row.site_id = publicSiteId;
+  }
+  const { error } = await supabase.from(T.messages).insert(row); // no .select(): visitors can't read messages
+  if (error) throw error.hint === "rate_limit" ? new Error("wait") : error;
+  localStorage.setItem(MSG_KEY, String(Date.now()));
+}
+
+export async function listMessages() {
+  const { data, error } = await bySite(supabase.from(T.messages).select("*")).order("created_at", { ascending: false }).limit(500);
+  if (error) throw error;
+  return data;
+}
+
+export async function setMessageRead(id, read) {
+  const { error } = await supabase.from(T.messages).update({ read }).eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteMessage(id) {
+  const { error } = await supabase.from(T.messages).delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function countUnread() {
+  const { count, error } = await bySite(supabase.from(T.messages).select("id", { count: "exact", head: true })).eq("read", false);
+  return error ? 0 : count || 0;
+}
+
+// One count per browser session; failures are ignored (stats are best-effort).
+export function trackVisit() {
+  if (!supabase || isPreview()) return;
+  try {
+    if (sessionStorage.getItem("cvcms-visited")) return;
+    sessionStorage.setItem("cvcms-visited", "1");
+  } catch {
+    return;
+  }
+  if (isSaas && !publicSiteId) return;
+  supabase.rpc("track_visit", isSaas ? { p_site: publicSiteId } : undefined).then(() => {}, () => {});
+}
+
+export async function getVisits(days = 30) {
+  const since = new Date(Date.now() - (days - 1) * 864e5).toISOString().slice(0, 10);
+  const { data, error } = await bySite(supabase.from(T.visits).select("day,count")).gte("day", since).order("day");
+  if (error) throw error;
+  const byDay = Object.fromEntries(data.map((r) => [r.day, r.count]));
+  return Array.from({ length: days }, (_, i) => {
+    const day = new Date(Date.now() - (days - 1 - i) * 864e5).toISOString().slice(0, 10);
+    return { day, count: byDay[day] || 0 };
+  });
+}
+
+export async function listRevisions() {
+  const { data, error } = await bySite(supabase.from(T.revisions).select("id,created_at,data")).order("id", { ascending: false }).limit(30);
+  if (error) throw error;
+  return data;
+}
+
+// ---------- Image compression ----------
+// Downscale big photos before upload (max 1920px, WebP/JPEG). Falls back to the original on any failure.
+export async function compressImage(file, maxSide = 1920, quality = 0.85) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 300 * 1024) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bmp.width * scale);
+    canvas.height = Math.round(bmp.height * scale);
+    canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const type = file.type === "image/png" ? "image/webp" : file.type; // PNG photos are huge; WebP keeps transparency
+    const blob = await new Promise((res) => canvas.toBlob(res, type, quality));
+    if (!blob || blob.size >= file.size) return file;
+    const ext = type === "image/webp" ? "webp" : "jpg";
+    return new File([blob], file.name.replace(/\.[^.]+$/, "") + "." + ext, { type });
+  } catch {
+    return file;
+  }
+}
