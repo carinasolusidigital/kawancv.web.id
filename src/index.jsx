@@ -25,7 +25,8 @@ if (isSaas && pathname.startsWith('/admin')) {
 }
 const path = pathname.slice(isSaas ? siteBase(host, ROOT_DOMAIN, pathname).length : 0).replace(/\/+$/, '') || '/';
 const legal = isSaas && (path === '/syarat' || path === '/privasi');
-const noSite = isSaas && !tenantKey(host, ROOT_DOMAIN, search, pathname);
+// ?preview=1 (the dashboard's preview frame) shows the draft from localStorage, even on the app domain.
+const noSite = isSaas && !new URLSearchParams(search).has('preview') && !tenantKey(host, ROOT_DOMAIN, search, pathname);
 const Page = path.startsWith('/admin') || path.startsWith(DASHBOARD) ? Dashboard
   : path.startsWith('/cv') ? CvPage
   : legal ? () => <Legal page={path.slice(1)} />
