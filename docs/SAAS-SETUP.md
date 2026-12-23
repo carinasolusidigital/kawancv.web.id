@@ -8,7 +8,7 @@ Edisi self-host (yang dijual sebagai lisensi) tetap bekerja seperti biasa selama
 2. SQL Editor → tempel isi `supabase/saas/schema.sql` → **Run**. Aman dijalankan ulang.
 3. Authentication → URL Configuration: isi **Site URL** dengan `https://app.kawancv.web.id` dan tambahkan `https://app.kawancv.web.id/admin` di Redirect URLs.
 4. Authentication → Sign In / Providers: biarkan pendaftaran email **aktif** dan konfirmasi email **wajib**. Tautan masuk lewat email (magic link) ikut aktif bersama provider Email.
-5. Masuk dengan Google (opsional): Authentication → Sign In / Providers → Google, isi Client ID dan Secret dari Google Cloud Console (OAuth client "Web application", redirect URI = callback yang ditampilkan Supabase). Selama belum diaktifkan, tombol Google menampilkan "Masuk dengan Google belum diaktifkan".
+5. Login hanya email + password dan magic link. Biarkan provider Google (dan OAuth lain) nonaktif di Authentication → Sign In / Providers.
 6. Email: pengiriman email bawaan Supabase dibatasi beberapa email per jam. Sebelum beta, pasang SMTP sendiri (Authentication → Emails → SMTP), misalnya Resend atau Brevo.
 7. Siapkan kotak surat `halo@kawancv.web.id`. Alamat ini tercantum di halaman Syarat, Privasi, dan footer pemasaran.
 
@@ -83,7 +83,14 @@ Domain sendiri: pengguna membuka menu **Domain** di dashboard, mengetik domainny
 Untuk mencoba tanpa domain: `http://localhost:3000/?site=<slug>` atau `http://<slug>.localhost:3000`.
 
 ## 4. Operator
-Jadikan akun Anda operator (sekali saja, lalu keluar dan masuk lagi agar berlaku):
+Cara cepat: akun admin (operator) dan akun tester sekaligus, dengan password acak yang dicetak sekali:
+```sh
+SUPABASE_URL=https://xxxx.supabase.co SUPABASE_SERVICE_ROLE_KEY=<service role key> \
+  node scripts/create-accounts.mjs admin@domain-anda.com tester@domain-anda.com
+```
+Tester mendapat situs `uji-coba` (slug bisa diganti lewat argumen ketiga) dengan paket Agensi 1 tahun, jadi semua fitur Pro, tambah situs, dan undang klien bisa dicoba tanpa membayar. Menjalankan skrip lagi mengganti password keduanya. Jalankan dari komputer Anda sendiri; jangan simpan service key di file.
+
+Atau manual, jadikan akun Anda operator (sekali saja, lalu keluar dan masuk lagi agar berlaku):
 ```sql
 update auth.users set raw_app_meta_data = raw_app_meta_data || '{"role":"operator"}' where email = 'email-anda@contoh.com';
 ```

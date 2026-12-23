@@ -95,7 +95,7 @@ Catatan yang dibawa ke Fase 1:
 Tujuan: orang asing bisa daftar dan punya situs online dalam 5 menit.
 
 - [x] Halaman pemasaran di domain utama (fitur, cara kerja, harga, FAQ) — `src/components/Landing.jsx`. Belum ada galeri contoh situs (Fase 3)
-- [x] Daftar/masuk: email + password, magic link, Google (Google perlu diaktifkan operator di Supabase)
+- [x] Daftar/masuk: email + password dan magic link (login Google dihapus)
 - [x] Onboarding 3 langkah: pilih alamat → pilih profesi/template → nama, foto, profesi, bio → terbit
 - [ ] Wildcard subdomain `*.kawancv.web.id` di Vercel (tugas operator: nameserver ke Vercel; kode sudah siap)
 - [x] Daftar slug terlarang (layanan, merek, bank, judi/porno/kasar)

@@ -12,7 +12,6 @@ vi.mock("../lib/supabase", () => {
       rpc: (name) => (calls.push({ rpc: name }), rpcError ? Promise.resolve({ data: null, error: rpcError }) : ok([])),
       auth: {
         signInWithOtp: (args) => (calls.push({ otp: args }), ok({})),
-        signInWithOAuth: (args) => (calls.push({ oauth: args }), ok({})),
         signOut: () => ok(null),
       },
     },
@@ -42,11 +41,12 @@ test("legal pages render terms and privacy", () => {
   expect(screen.getAllByText(/UU PDP/).length).toBeGreaterThan(0);
 });
 
-test("login: ?daftar opens sign-up with consent; magic link and Google", async () => {
+test("login: ?daftar opens sign-up with consent; magic link; no Google", async () => {
   window.history.replaceState(null, "", "/admin?daftar=1");
   const { unmount } = render(<Login allowSignup />);
   expect(screen.getByRole("heading", { name: "Buat akun gratis" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Syarat & Ketentuan" })).toBeInTheDocument();
+  expect(screen.queryByText(/Google/)).toBeNull();
   unmount();
 
   window.history.replaceState(null, "", "/admin");

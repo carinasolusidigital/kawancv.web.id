@@ -28,11 +28,6 @@ export function Login({ allowSignup = false }) {
     if (error) setErr(error.message);
     else setSent("link");
   };
-  const google = async () => {
-    setErr("");
-    const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo } });
-    if (error) setErr(/not enabled|provider/i.test(error.message) ? "Masuk dengan Google belum diaktifkan." : error.message);
-  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -106,14 +101,13 @@ export function Login({ allowSignup = false }) {
                 <a href="/privasi" target="_blank">Kebijakan Privasi</a>.
               </p>
             )}
-            <div className="login-or"><span>atau</span></div>
-            <Button variant="light" className="w-100 mb-2" onClick={google} disabled={busy}>
-              <i className="bi bi-google"></i> {signup ? "Daftar" : "Masuk"} dengan Google
-            </Button>
             {!signup && (
-              <Button variant="light" className="w-100" onClick={magicLink} disabled={busy}>
-                <i className="bi bi-magic"></i> Kirim tautan masuk ke email (tanpa password)
-              </Button>
+              <>
+                <div className="login-or"><span>atau</span></div>
+                <Button variant="light" className="w-100" onClick={magicLink} disabled={busy}>
+                  <i className="bi bi-magic"></i> Kirim tautan masuk ke email (tanpa password)
+                </Button>
+              </>
             )}
             <button type="button" className="login-switch" onClick={() => { setSignup(!signup); setErr(""); }}>
               {signup ? "Sudah punya akun? Masuk" : "Belum punya akun? Daftar gratis"}
