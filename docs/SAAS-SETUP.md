@@ -66,6 +66,8 @@ Cara kerja: prabayar. Setiap pesanan yang lunas menambah 1 bulan (Rp29.000) atau
 - Tidak ada pengaturan tambahan: Agensi memakai Midtrans yang sama. Jalankan ulang `supabase/saas/schema.sql` (versi 7).
 - Setelah pembayaran Agensi lunas, masa Agensi akun bertambah (tabel `agencies`) dan semua situs milik akun itu menjadi plan `business` sampai tanggal tersebut. Situs baru yang dibuat selama Agensi aktif langsung Pro. Batas: 10 situs (`cvcms_site_limit`, `AGENCY_SITES`). Kalau Agensi berakhir, situs tetap ada tetapi kembali ke fitur Gratis dan tidak bisa menambah situs.
 - Undangan klien: pemilik membuat tautan `app.kawancv.web.id/admin?undangan=<token>` (sekali pakai, 7 hari). Editor bisa mengubah draf, mengunggah file, membaca pesan dan statistik, menerbitkan, dan memakai Asisten AI. Pembayaran, domain, tim, dan hapus situs hanya untuk pemilik.
+- Institusi (v9): pembayaran `institution-year` menaikkan batas akun menjadi 300 situs (`agencies.max_sites`). Impor CSV memakai `bulk_create_sites` (maks. 300 baris sekali impor) dan membuat tautan undangan yang berlaku 30 hari. "Serahkan situs" (`transfer_site`) memindahkan kepemilikan ke salah satu editor situs itu; domain sendiri harus dilepas dulu.
+- White-label: nama/tautan di `agencies.brand_name`/`brand_url` (pemilik bisa mengubahnya, tautan wajib https). `get_public_site` menyertakannya sebagai `_brand` selama paket aktif.
 - API publik: `GET https://app.kawancv.web.id/api/v1/profile?site=andi` (atau `?site=cv.andi.com`) mengembalikan nama, profesi, ringkasan, keahlian, tools, pengalaman, pendidikan, sertifikat, bahasa, email, media sosial, dan tautan situs/CV. Hanya situs yang terbit dan aktif; nomor telepon tidak disertakan.
 
 ## 3. Alamat

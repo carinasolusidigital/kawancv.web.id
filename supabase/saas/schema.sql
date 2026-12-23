@@ -51,9 +51,20 @@ create table if not exists public.agencies (
   user_id uuid primary key references auth.users (id) on delete cascade,
   until timestamptz not null
 );
+-- v9: Institution plan (same machinery, more sites) and white-label (agency name/link on its sites' footer).
+alter table public.agencies add column if not exists max_sites int not null default 10;
+alter table public.agencies add column if not exists brand_name text;
+alter table public.agencies add column if not exists brand_url text;
+alter table public.agencies drop constraint if exists agencies_brand_check;
+alter table public.agencies add constraint agencies_brand_check
+  check (char_length(brand_name) <= 60 and (brand_url is null or brand_url ~ '^https://[^\s"<>]{3,200}$'));
 alter table public.agencies enable row level security;
 revoke all on public.agencies from anon, authenticated;
 grant select on public.agencies to authenticated;
+grant update (brand_name, brand_url) on public.agencies to authenticated;
+drop policy if exists "user brands own agency" on public.agencies;
+create policy "user brands own agency" on public.agencies for update to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
 drop policy if exists "user reads own agency" on public.agencies;
 create policy "user reads own agency" on public.agencies for select to authenticated using (user_id = auth.uid());
 
@@ -75,7 +86,7 @@ $$;
 -- Sites an account may own: 10 while its Agency plan runs, otherwise 1. Sites beyond that stay, but no new ones.
 create or replace function public.cvcms_site_limit(p_user uuid) returns int
 language sql stable security definer set search_path = public as $$
-  select case when exists (select 1 from public.agencies where user_id = p_user and until > now()) then 10 else 1 end
+  select coalesce((select max_sites from public.agencies where user_id = p_user and until > now()), 1)
 $$;
 create or replace function public.cvcms_site_count(p_user uuid) returns int
 language sql stable security definer set search_path = public as $$
@@ -229,7 +240,11 @@ end $$;
 create or replace function public.get_public_site(p_key text)
 returns table (id uuid, data jsonb)
 language sql stable security definer set search_path = public as $$
-  select s.id, case when public.cvcms_pro(s.plan, s.pro_until) then s.published else public.cvcms_free_content(s.published) end
+  select s.id,
+         case when public.cvcms_pro(s.plan, s.pro_until) then s.published else public.cvcms_free_content(s.published) end
+         || coalesce((select jsonb_build_object('_brand', jsonb_build_object('name', a.brand_name, 'url', a.brand_url))
+                        from public.agencies a
+                       where a.user_id = s.owner_id and a.until > now() and coalesce(a.brand_name, '') <> ''), '{}'::jsonb)
   from public.sites s
   where s.status = 'active' and s.published is not null
     and (s.slug = lower(p_key)
@@ -449,7 +464,7 @@ create table if not exists public.payments (
 );
 -- v7: Agency periods. Named constraint so re-runs can widen it.
 alter table public.payments drop constraint if exists payments_period_check;
-alter table public.payments add constraint payments_period_check check (period in ('month', 'year', 'agency-month', 'agency-year'));
+alter table public.payments add constraint payments_period_check check (period in ('month', 'year', 'agency-month', 'agency-year', 'institution-year'));
 create index if not exists payments_site_idx on public.payments (site_id, created_at desc);
 alter table public.payments enable row level security;
 revoke all on public.payments from anon, authenticated;
@@ -476,11 +491,13 @@ begin
   update public.payments set status = p_status, raw = p_raw, paid_at = case when p_status = 'paid' then now() end
    where order_id = p_order;
   iv := case when p.period like '%year' then interval '1 year' else interval '1 month' end;
-  if p_status = 'paid' and p.period like 'agency-%' then
-    -- Agency: extend the account's agency period, then lift every site it owns to at least that date.
+  if p_status = 'paid' and (p.period like 'agency-%' or p.period like 'institution-%') then
+    -- Agency/Institution: extend the account's period (and site allowance), then lift every site it owns.
     select owner_id into o from public.sites where id = p.site_id;
-    insert into public.agencies (user_id, until) values (o, now() + iv)
-    on conflict (user_id) do update set until = greatest(public.agencies.until, now()) + iv
+    insert into public.agencies (user_id, until, max_sites)
+    values (o, now() + iv, case when p.period like 'institution-%' then 300 else 10 end)
+    on conflict (user_id) do update set until = greatest(public.agencies.until, now()) + iv,
+                                        max_sites = greatest(public.agencies.max_sites, excluded.max_sites)
     returning until into u;
     update public.sites set plan = 'business', pro_until = greatest(coalesce(pro_until, u), u)
      where owner_id = o and not (plan <> 'free' and pro_until is null);
@@ -702,6 +719,7 @@ create table if not exists public.site_invites (
   used_at timestamptz,
   used_by uuid references auth.users (id) on delete set null
 );
+alter table public.site_invites add column if not exists expires_at timestamptz not null default now() + interval '7 days'; -- v9
 alter table public.site_invites enable row level security;
 revoke all on public.site_invites from anon, authenticated;
 
@@ -715,7 +733,7 @@ begin
   if public.cvcms_site_limit(auth.uid()) <= 1 then
     raise exception 'Undang klien khusus paket Agensi.' using errcode = 'P0001', hint = 'agency_required';
   end if;
-  if (select count(*) from public.site_invites where site_id = p_site and used_at is null and created_at > now() - interval '7 days') >= 20 then
+  if (select count(*) from public.site_invites where site_id = p_site and used_at is null and expires_at > now()) >= 20 then
     raise exception 'Terlalu banyak undangan aktif.' using errcode = 'P0001';
   end if;
   insert into public.site_invites (site_id) values (p_site) returning token into t;
@@ -726,7 +744,7 @@ create or replace function public.accept_invite(p_token text) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare i public.site_invites;
 begin
-  select * into i from public.site_invites where token = p_token and used_at is null and created_at > now() - interval '7 days' for update;
+  select * into i from public.site_invites where token = p_token and used_at is null and expires_at > now() for update;
   if not found then
     raise exception 'Undangan tidak berlaku atau sudah dipakai.' using errcode = 'P0001';
   end if;
@@ -753,6 +771,78 @@ language sql security definer set search_path = public as $$
 $$;
 revoke all on function public.create_invite(uuid), public.accept_invite(text), public.list_editors(uuid), public.remove_editor(uuid, uuid) from public;
 grant execute on function public.create_invite(uuid), public.accept_invite(text), public.list_editors(uuid), public.remove_editor(uuid, uuid) to authenticated;
+
+-- ---------- v9: Institution tools (bulk sites from CSV, overview, hand over to the student) ----------
+
+-- Creates one site per row ({slug, draft}) for the caller, each with a 30-day invite link, within the
+-- plan's site allowance. Rows that fail (taken/invalid address, limit reached) come back with an error.
+create or replace function public.bulk_create_sites(p_rows jsonb)
+returns table (slug text, site_id uuid, token text, error text)
+language plpgsql security definer set search_path = public as $$
+declare r jsonb; sid uuid; t text;
+begin
+  if auth.uid() is null then raise exception 'Masuk dulu.' using errcode = '42501'; end if;
+  if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 300 then
+    raise exception 'Maksimal 300 baris sekali impor.' using errcode = 'P0001';
+  end if;
+  for r in select * from jsonb_array_elements(p_rows) loop
+    slug := lower(r ->> 'slug'); site_id := null; token := null; error := null;
+    if public.cvcms_site_count(auth.uid()) >= public.cvcms_site_limit(auth.uid()) then
+      error := 'batas situs paket tercapai';
+    else
+      begin
+        insert into public.sites (owner_id, slug, draft) values (auth.uid(), slug, coalesce(r -> 'draft', '{}'::jsonb))
+        returning id into sid;
+        insert into public.site_invites (site_id, expires_at) values (sid, now() + interval '30 days') returning site_invites.token into t;
+        site_id := sid; token := t;
+      exception
+        when unique_violation then error := 'alamat sudah dipakai';
+        when check_violation then error := 'alamat tidak valid';
+      end;
+    end if;
+    return next;
+  end loop;
+end $$;
+
+-- Owner's sites with what an institution tracks: published?, editors joined, open invites.
+create or replace function public.my_sites_overview()
+returns table (site_id uuid, slug text, name text, published_at timestamptz, editors bigint, open_invites bigint)
+language sql stable security definer set search_path = public as $$
+  select s.id, s.slug, s.draft #>> '{profile,name}', s.published_at,
+         (select count(*) from public.site_editors e where e.site_id = s.id),
+         (select count(*) from public.site_invites i where i.site_id = s.id and i.used_at is null and i.expires_at > now())
+    from public.sites s where s.owner_id = auth.uid()
+   order by s.created_at
+$$;
+
+-- Hands a site to one of its editors (e.g. a graduating student): they become the owner; Pro stays until
+-- its current end, after which they can renew it themselves.
+create or replace function public.transfer_site(p_site uuid, p_user uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.sites where id = p_site and owner_id = auth.uid()) then
+    raise exception 'Situs tidak ditemukan.' using errcode = '42501';
+  end if;
+  if not exists (select 1 from public.site_editors where site_id = p_site and user_id = p_user) then
+    raise exception 'Situs hanya bisa diserahkan ke editornya.' using errcode = 'P0001';
+  end if;
+  -- The domain is set up on the owner's side (Vercel); it must be disconnected first (menu Domain).
+  if exists (select 1 from public.sites where id = p_site and custom_domain is not null) then
+    raise exception 'Lepas domain sendiri situs ini dulu (menu Domain).' using errcode = 'P0001';
+  end if;
+  delete from public.site_editors where site_id = p_site;
+  delete from public.site_invites where site_id = p_site and used_at is null;
+  update public.sites set owner_id = p_user where id = p_site;
+end $$;
+
+-- Name of the agency that manages a site, for its editors' dashboard ("Dikelola oleh ...").
+create or replace function public.site_brand(p_site uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select nullif(a.brand_name, '') from public.sites s join public.agencies a on a.user_id = s.owner_id
+   where s.id = p_site and public.cvcms_owns_site(p_site) and a.until > now()
+$$;
+revoke all on function public.bulk_create_sites(jsonb), public.my_sites_overview(), public.transfer_site(uuid, uuid), public.site_brand(uuid) from public;
+grant execute on function public.bulk_create_sites(jsonb), public.my_sites_overview(), public.transfer_site(uuid, uuid), public.site_brand(uuid) to authenticated;
 
 -- ---------- Storage (public bucket, writes limited to the owner's "<site id>/" folder) ----------
 
@@ -784,5 +874,5 @@ grant usage on schema public to service_role;
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 8 $$;
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 9 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

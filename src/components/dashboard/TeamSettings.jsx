@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Button, Spinner } from "react-bootstrap";
-import { createInvite, listEditors, removeEditor } from "../../lib/content";
+import { createInvite, listEditors, removeEditor, transferSite } from "../../lib/content";
 import { AGENCY_SITES } from "../../lib/plans";
 import { CopyButton, Panel, fmtDate } from "./ui";
 
@@ -59,7 +59,13 @@ export default function TeamSettings({ agency, notify, go }) {
           <div key={e.user_id} className="domain-row">
             <span>{e.email}</span>
             <small className="text-muted">sejak {fmtDate(e.created_at)}</small>
-            <Button size="sm" variant="outline-danger" className="ms-auto" disabled={!!busy}
+            <Button size="sm" variant="light" className="ms-auto" disabled={!!busy}
+              onClick={() =>
+                window.confirm(`Serahkan situs ini ke ${e.email}? Ia menjadi pemilik, dan situs hilang dari akun Anda. Pro tetap aktif sampai masa paket Anda saat ini berakhir.`) &&
+                run(e.user_id, async () => { await transferSite(e.user_id); window.location.reload(); })}>
+              Serahkan situs
+            </Button>
+            <Button size="sm" variant="outline-danger" disabled={!!busy}
               onClick={() => window.confirm(`Cabut akses ${e.email}?`) && run(e.user_id, async () => { await removeEditor(e.user_id); await load(); })}>
               Cabut akses
             </Button>

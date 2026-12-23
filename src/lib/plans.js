@@ -5,9 +5,12 @@ export const FREE_TEMPLATES = ["developer", "marketing", "designer", "education"
 export const FREE_CV_TEMPLATES = ["ats", "modern", "sidebar"];
 export const FREE_PORTFOLIO = 6;
 export const FREE_STATS_DAYS = 7;
-export const PRICES = { month: 29000, year: 249000, "agency-month": 149000, "agency-year": 1490000 };
-export const PERIOD_LABEL = { month: "1 bulan", year: "1 tahun", "agency-month": "1 bulan", "agency-year": "1 tahun" };
-export const AGENCY_SITES = 10; // same as cvcms_site_limit() in the SQL
+export const PRICES = { month: 29000, year: 249000, "agency-month": 149000, "agency-year": 1490000, "institution-year": 2500000 };
+export const PERIOD_LABEL = { month: "1 bulan", year: "1 tahun", "agency-month": "1 bulan", "agency-year": "1 tahun", "institution-year": "1 tahun" };
+// Sites per account on these plans; the SQL (cvcms_apply_payment) sets the same numbers.
+export const AGENCY_SITES = 10;
+export const INSTITUTION_SITES = 300;
+export const planName = (period = "") => (period.startsWith("institution") ? "Institusi" : period.startsWith("agency") ? "Agensi" : "Pro");
 export const TRIAL_DAYS = 14;
 // shortcut: flat daily AI allowance per site; move to per-plan credits if AI cost per user gets too high.
 export const AI_DAILY = { free: 3, pro: 30 };

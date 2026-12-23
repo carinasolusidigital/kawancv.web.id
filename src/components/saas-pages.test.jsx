@@ -75,3 +75,13 @@ test("operator panel tells non-operators no", async () => {
   expect(await screen.findByText(/bukan operator/)).toBeInTheDocument();
   await waitFor(() => expect(calls.some((c) => c.rpc === "admin_sites")).toBe(true));
 });
+
+test("white-label footer shows the agency instead of KawanCV, and links only to https", () => {
+  const { unmount } = render(<SiteBadge brand={{ name: "Career Center", url: "https://karier.kampus.ac.id" }} />);
+  expect(screen.getByRole("link", { name: /Dikelola oleh Career Center/ })).toHaveAttribute("href", "https://karier.kampus.ac.id");
+  expect(screen.queryByText(/KawanCV/)).toBeNull();
+  unmount();
+  render(<SiteBadge brand={{ name: "Agensi X", url: "javascript:alert(1)" }} />);
+  expect(screen.getByText(/Dikelola oleh/)).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /Agensi X/ })).toBeNull();
+});

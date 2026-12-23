@@ -603,6 +603,61 @@ select set_config('request.jwt.claims', '{"sub":"dddddddd-0000-0000-0000-0000000
 select t_ok((select count(*) from public.sites) = 0, 'removed editor loses access');
 reset role;
 
+-- Institution: bulk sites, white-label, overview, hand-over
+reset role;
+insert into public.payments (order_id, site_id, period, amount) select 'kcv-inst', id, 'institution-year', 2500000 from public.sites where slug = 'eka';
+select t_ok(public.cvcms_apply_payment('kcv-inst', 'paid', 2500000, '{}') = 'paid', 'institution payment applied');
+select t_ok((select max_sites = 300 and until > now() + interval '1 year' from public.agencies where user_id = 'eeeeeeee-0000-0000-0000-000000000005'),
+  'institution raises the site allowance and extends the period');
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"eeeeeeee-0000-0000-0000-000000000005"}', false);
+create temp table bulk as select * from public.bulk_create_sites(
+  '[{"slug":"siswa-satu","draft":{"profile":{"name":"Satu"}}},{"slug":"siswa-dua"},{"slug":"eka"},{"slug":"Admin"}]');
+select t_ok((select count(*) from bulk where error is null and token is not null) = 2, 'bulk import creates sites with invite links');
+select t_ok((select error from bulk where slug = 'eka') = 'alamat sudah dipakai' and (select error from bulk where slug = 'admin') = 'alamat tidak valid',
+  'bad rows are reported, not fatal');
+select t_ok((select draft #>> '{profile,name}' from public.sites where slug = 'siswa-satu') = 'Satu' and
+  (select plan from public.sites where slug = 'siswa-dua') = 'business', 'imported sites keep their draft and are Pro');
+select t_ok((select count(*) from public.my_sites_overview()) = 4 and (select open_invites from public.my_sites_overview() where slug = 'siswa-satu') = 1,
+  'overview lists the institution''s sites and open invites');
+update public.agencies set brand_name = 'Career Center Kampus', brand_url = 'https://karier.kampus.ac.id';
+do $$ begin
+  update public.agencies set brand_url = 'javascript:alert(1)';
+  raise exception 'FAIL: unsafe brand link';
+exception when check_violation then raise notice 'ok - brand link must be https';
+end $$;
+do $$ begin
+  update public.agencies set until = now() + interval '9 years';
+  raise exception 'FAIL: owner extended own agency';
+exception when insufficient_privilege then raise notice 'ok - owners cannot extend their own period';
+end $$;
+select public.publish_site((select id from public.sites where slug = 'siswa-satu'));
+set role anon;
+select t_ok((select data #>> '{_brand,name}' from public.get_public_site('siswa-satu')) = 'Career Center Kampus', 'public site carries the white-label brand');
+select t_ok((select data -> '_brand' from public.get_public_site('andi')) is null, 'other sites have no brand');
+
+-- Student joins, then gets the site handed over
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"dddddddd-0000-0000-0000-000000000004"}', false);
+select public.accept_invite((select token from bulk where slug = 'siswa-satu'));
+select t_ok(public.site_brand((select site_id from bulk where slug = 'siswa-satu')) = 'Career Center Kampus', 'student sees who manages the site');
+do $$ begin
+  perform public.transfer_site((select site_id from bulk where slug = 'siswa-satu'), 'dddddddd-0000-0000-0000-000000000004');
+  raise exception 'FAIL: editor transferred';
+exception when insufficient_privilege then raise notice 'ok - only the owner hands a site over';
+end $$;
+select set_config('request.jwt.claims', '{"sub":"eeeeeeee-0000-0000-0000-000000000005"}', false);
+do $$ begin
+  perform public.transfer_site((select site_id from bulk where slug = 'siswa-dua'), 'dddddddd-0000-0000-0000-000000000004');
+  raise exception 'FAIL: handed to a non-editor';
+exception when raise_exception then raise notice 'ok - a site goes only to one of its editors';
+end $$;
+select public.transfer_site((select site_id from bulk where slug = 'siswa-satu'), 'dddddddd-0000-0000-0000-000000000004');
+select t_ok((select count(*) from public.sites where slug = 'siswa-satu') = 0, 'institution no longer sees the handed-over site');
+select set_config('request.jwt.claims', '{"sub":"dddddddd-0000-0000-0000-000000000004"}', false);
+select t_ok((select owner_id from public.sites where slug = 'siswa-satu') = auth.uid(), 'the student now owns it');
+reset role;
+
 -- ---------- Deleting a site removes its data ----------
 select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
 delete from public.sites where slug = 'budi';

@@ -32,6 +32,7 @@ const terms = [
     "Pembayaran yang sudah berhasil tidak dapat dikembalikan, kecuali terjadi kesalahan tagihan atau layanan tidak dapat kami sediakan. Hubungi kami untuk pengajuan.",
     "Perubahan harga diumumkan lebih dulu dan tidak berlaku untuk masa yang sudah dibayar. Layanan diberikan apa adanya, tanpa jaminan ketersediaan 100%.",
     "Paket Agensi: satu akun dapat mengelola hingga 10 situs dan mengundang klien sebagai editor. Pemilik akun bertanggung jawab atas isi semua situsnya dan atas izin dari orang yang datanya ditampilkan. Editor dapat mengubah dan menerbitkan situs yang diundangkan, dan aksesnya dapat dicabut pemilik kapan saja.",
+    "Paket Institusi: institusi memiliki situs siswa yang dibuatnya dan bertanggung jawab memperoleh persetujuan siswa (atau orang tua/wali bagi yang belum dewasa) atas data yang diimpor. Situs dapat diserahkan ke siswa yang sudah menjadi editornya; setelah diserahkan, situs menjadi milik siswa sepenuhnya.",
     "Program ajak teman: Anda mendapat 1 bulan Pro untuk setiap situs baru yang mendaftar lewat tautan Anda lalu membayar Pro pertama kali. Hadiah tidak dapat ditukar uang, dan kami dapat membatalkannya bila ada penyalahgunaan (misalnya akun buatan sendiri).",
   ]],
   ["Batas tanggung jawab", [

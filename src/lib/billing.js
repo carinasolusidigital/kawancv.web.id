@@ -2,7 +2,7 @@
 // (payment notification). Prepaid: each paid order adds a month or a year of Pro.
 // env: { supabaseUrl, anonKey, serviceKey, midtransServerKey, midtransProduction }
 import { createHash, timingSafeEqual } from "node:crypto";
-import { PERIOD_LABEL, PRICES } from "./plans.js";
+import { PERIOD_LABEL, PRICES, planName } from "./plans.js";
 import { reply, supabaseAdmin } from "./server.js";
 
 const snapUrl = (env) => `https://app${env.midtransProduction ? "" : ".sandbox"}.midtrans.com/snap/v1/transactions`;
@@ -33,7 +33,7 @@ export async function handleCheckout({ token, body = {}, origin, site: siteId },
     headers: { Authorization: "Basic " + btoa(env.midtransServerKey + ":"), Accept: "application/json", "content-type": "application/json" },
     body: JSON.stringify({
       transaction_details: { order_id: orderId, gross_amount: amount },
-      item_details: [{ id: `pro-${period}`, price: amount, quantity: 1, name: `KawanCV ${period.startsWith("agency") ? "Agensi" : "Pro"} ${PERIOD_LABEL[period]}` }],
+      item_details: [{ id: `pro-${period}`, price: amount, quantity: 1, name: `KawanCV ${planName(period)} ${PERIOD_LABEL[period]}` }],
       customer_details: { email: user.email },
       callbacks: { finish: `${origin}/admin?bayar=selesai` },
     }),

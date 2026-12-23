@@ -74,7 +74,8 @@ export const sections = [
   // SaaS only: plan and payment, free address and own domain, team (Agency), the account (delete).
   ...(isSaas ? [{ id: "plan", group: "system", label: "Paket", icon: "bi-gem", color: "#7c3aed", desc: "Gratis atau Pro, masa coba, pembayaran." },
         { id: "domain", group: "system", label: "Domain", icon: "bi-globe2", color: "#0284c7", desc: "Alamat gratis situs Anda dan domain sendiri." },
-        { id: "team", group: "system", label: "Tim & Klien", icon: "bi-people", color: "#0d9488", desc: "Undang klien sebagai editor situs (paket Agensi)." },
+        { id: "team", group: "system", label: "Editor Situs", icon: "bi-people", color: "#0d9488", desc: "Undang klien atau siswa sebagai editor situs ini." },
+        { id: "clients", group: "system", label: "Klien & Siswa", icon: "bi-buildings", color: "#4f46e5", desc: "Semua situs, impor CSV siswa, dan merek sendiri (Agensi/Institusi)." },
         { id: "account", group: "system", label: "Akun", icon: "bi-person-gear", color: "#64748b", desc: "Email masuk, keluar, dan hapus akun." }] : []),
   { id: "database", group: "system", label: "Database", icon: "bi-database", color: "#14b8a6", desc: "Status koneksi, backup & restore, riwayat revisi, dan file." },
 ];

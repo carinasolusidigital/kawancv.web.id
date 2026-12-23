@@ -136,10 +136,10 @@ Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Claude API/Supabase sunggu
 - [ ] Template baru setiap bulan
 
 ### Fase 4 — B2B & skala
-Batch 1 ✅ selesai di kode (belum diuji dengan Supabase/Midtrans sungguhan). Keputusan: Agensi Rp149.000/bln atau Rp1.490.000/thn, 10 situs, klien diundang lewat tautan.
+Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Supabase/Midtrans sungguhan). Keputusan: Institusi Rp2.500.000/thn untuk 300 situs, situs siswa dimiliki institusi (siswa jadi editor). Agensi Rp149.000/bln atau Rp1.490.000/thn, 10 situs, klien diundang lewat tautan.
 - [x] Paket Agensi: hingga 10 situs per akun (semuanya Pro), pemilih situs di dashboard, undang klien sebagai editor lewat tautan sekali pakai (menu Tim & Klien). Editor hanya mengubah dan menerbitkan; pembayaran, domain, dan hapus situs tetap di pemilik
-- [ ] Paket institusi: career center kampus/SMK membuat situs untuk ratusan siswa sekaligus (impor CSV), dengan dashboard institusi
-- [ ] White-label untuk agensi
+- [x] Paket Institusi (Batch 2): Rp2.500.000/thn, 300 situs. Menu Klien & Siswa: ringkasan semua situs, impor CSV siswa (satu tautan undangan 30 hari per siswa, hasil bisa diunduh sebagai CSV), dan serahkan situs ke siswa (misalnya saat lulus)
+- [x] White-label (Batch 2): nama dan tautan agensi/institusi menggantikan "Dibuat dengan KawanCV" di situs, dan tampil di dashboard klien. Belum ada domain dashboard sendiri
 - [x] API publik (baca profil): `GET /api/v1/profile?site=<slug|domain>`, JSON, CORS terbuka, cache 5 menit. Belum ada API key dan versi Inggris
 
 ## 5. Metrik yang dipantau

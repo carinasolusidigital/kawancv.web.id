@@ -3,7 +3,7 @@ import { Button, Spinner } from "react-bootstrap";
 import { checkout, currentSite, getAgency, listPayments, myReferrals, startTrial } from "../../lib/content";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { adminUrl } from "../../lib/tenant";
-import { AGENCY_SITES, AI_DAILY, FREE_PORTFOLIO, FREE_STATS_DAYS, PERIOD_LABEL, PRICES, TRIAL_DAYS, isPro, rupiah } from "../../lib/plans";
+import { AGENCY_SITES, INSTITUTION_SITES, planName, AI_DAILY, FREE_PORTFOLIO, FREE_STATS_DAYS, PERIOD_LABEL, PRICES, TRIAL_DAYS, isPro, rupiah } from "../../lib/plans";
 import { CopyButton, Panel, fmtDate } from "./ui";
 
 // SaaS: the site's plan, the one-time trial, paying for Pro (Midtrans) and the payment history.
@@ -99,8 +99,11 @@ export default function BillingSettings({ notify, onChange }) {
       )}
 
       <Panel title="Paket Agensi" desc={`Untuk agensi, freelancer, dan career center: kelola hingga ${AGENCY_SITES} situs dari satu akun, semuanya Pro, dan undang klien sebagai editor.`}>
-        {agency && new Date(agency) > new Date() && (
-          <p className="mb-3"><span className="plan-badge pro"><i className="bi bi-people"></i> Agensi</span> <span className="text-muted">aktif sampai {fmtDate(agency)}</span></p>
+        {agency && (
+          <p className="mb-3">
+            <span className="plan-badge pro"><i className="bi bi-people"></i> {agency.max_sites > AGENCY_SITES ? "Institusi" : "Agensi"}</span>{" "}
+            <span className="text-muted">{agency.max_sites} situs, aktif sampai {fmtDate(agency.until)}</span>
+          </p>
         )}
         <div className="price-options">
           {["agency-month", "agency-year"].map((period) => (
@@ -113,6 +116,18 @@ export default function BillingSettings({ notify, onChange }) {
           ))}
         </div>
         <p className="text-muted small mt-3 mb-0">Setelah lunas, menu situs di kiri atas menampilkan "Tambah situs". Situs yang sudah ada otomatis ikut Pro.</p>
+      </Panel>
+
+      <Panel title="Paket Institusi" desc={`Untuk career center kampus dan SMK: ${INSTITUTION_SITES} situs siswa, semuanya Pro, impor daftar siswa dari CSV, dan merek institusi di setiap situs.`}>
+        <div className="price-options">
+          <button type="button" className="price-option" onClick={() => run("institution-year", () => checkout("institution-year"))} disabled={!!busy}>
+            <span>Institusi {PERIOD_LABEL["institution-year"]}</span>
+            <strong>{rupiah(PRICES["institution-year"])}</strong>
+            <em>{rupiah(Math.round(PRICES["institution-year"] / INSTITUTION_SITES))}/siswa</em>
+            {busy === "institution-year" && <Spinner size="sm" />}
+          </button>
+        </div>
+        <p className="text-muted small mt-3 mb-0">Butuh faktur atau pembayaran lewat bendahara? Hubungi kami dari halaman utama.</p>
       </Panel>
 
       <Panel title="Perbandingan paket">
@@ -149,7 +164,7 @@ export default function BillingSettings({ notify, onChange }) {
                 {payments.map((p) => (
                   <tr key={p.order_id}>
                     <td>{fmtDate(p.paid_at || p.created_at)}</td>
-                    <td>{p.period.startsWith("agency") ? "Agensi" : "Pro"} {PERIOD_LABEL[p.period]}</td>
+                    <td>{planName(p.period)} {PERIOD_LABEL[p.period]}</td>
                     <td>{rupiah(p.amount)}</td>
                     <td>{statusLabel[p.status] || p.status}</td>
                     <td><code>{p.order_id}</code></td>

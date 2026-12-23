@@ -127,12 +127,29 @@ export async function createSite(slug) {
 }
 
 // ---------- SaaS: Agency plan and client editors ----------
-// The user's Agency period end (ISO string) or null.
+// The user's running Agency/Institution plan { until, max_sites, brand_name, brand_url }, or null.
 export async function getAgency() {
-  const { data, error } = await supabase.from("agencies").select("until").maybeSingle();
+  const { data, error } = await supabase.from("agencies").select("until,max_sites,brand_name,brand_url").maybeSingle();
   if (error) throw error;
-  return data?.until || null;
+  return data && new Date(data.until) > new Date() ? data : null;
 }
+
+// White-label: the name (and https link) shown instead of "Dibuat dengan KawanCV" on the account's sites.
+export async function saveBrand(name, url) {
+  const { data: s } = await supabase.auth.getSession();
+  const { error } = await supabase
+    .from("agencies")
+    .update({ brand_name: name.trim() || null, brand_url: url.trim() || null })
+    .eq("user_id", s.session.user.id);
+  if (error) throw new Error(error.code === "23514" ? "Nama maksimal 60 karakter, tautan harus diawali https://." : error.message);
+}
+
+// Institution tools.
+export const sitesOverview = () => rpcOrThrow("my_sites_overview");
+export const bulkCreateSites = (rows) => rpcOrThrow("bulk_create_sites", { p_rows: rows });
+export const inviteUrl = (token) => `${window.location.origin}/admin?undangan=${token}`;
+export const transferSite = (userId) => rpcOrThrow("transfer_site", { p_site: mySite.id, p_user: userId });
+export const siteBrand = () => rpcOrThrow("site_brand", { p_site: mySite.id });
 
 const rpcOrThrow = async (name, args) => {
   const { data, error } = await supabase.rpc(name, args);
@@ -140,7 +157,7 @@ const rpcOrThrow = async (name, args) => {
   return data;
 };
 // One-time link (7 days) that lets a client edit the current site.
-export const createInvite = async () => `${window.location.origin}/admin?undangan=${await rpcOrThrow("create_invite", { p_site: mySite.id })}`;
+export const createInvite = async () => inviteUrl(await rpcOrThrow("create_invite", { p_site: mySite.id }));
 export const listEditors = () => rpcOrThrow("list_editors", { p_site: mySite.id });
 export const removeEditor = (userId) => rpcOrThrow("remove_editor", { p_site: mySite.id, p_user: userId });
 // Called once after sign-in when the URL carries ?undangan=<token>; opens the invited site.
@@ -456,7 +473,7 @@ export const EMAIL_RE = /^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/;
 // Bump together with cvcms_version() in public/setup.sql whenever the SQL changes.
 export const SCHEMA_VERSION = 2;
 // SaaS: bump together with cvcms_saas_version() in supabase/saas/schema.sql.
-export const SAAS_SCHEMA_VERSION = 8;
+export const SAAS_SCHEMA_VERSION = 9;
 
 // "ready" | "setup" (missing or outdated SQL) | "credentials" (bad URL/key) | "error" (network etc.)
 export async function checkSetup() {

@@ -3,7 +3,7 @@ import { ROOT_DOMAIN } from "../lib/edition";
 import { listShowcase } from "../lib/content";
 import { adminUrl, siteUrl } from "../lib/tenant";
 import { getTemplate } from "../data/templates";
-import { AGENCY_SITES, FREE_PORTFOLIO, PRICES, TRIAL_DAYS, rupiah } from "../lib/plans";
+import { AGENCY_SITES, INSTITUTION_SITES, FREE_PORTFOLIO, PRICES, TRIAL_DAYS, rupiah } from "../lib/plans";
 
 // SaaS: marketing page on the root domain (no site lives there).
 const root = ROOT_DOMAIN || "kawancv.web.id";
@@ -179,6 +179,9 @@ export default function Landing() {
                 <a href={`${appHref()}?daftar=1`} className="lp-btn ghost w-100">Mulai sebagai agensi</a>
               </div>
             </div>
+            <p className="lp-muted text-center mt-4 mb-0">
+              Kampus atau SMK? Paket <b>Institusi</b> {rupiah(PRICES["institution-year"])}/tahun untuk {INSTITUTION_SITES} situs siswa, impor daftar siswa dari CSV, dan merek institusi di setiap situs.
+            </p>
           </div>
         </section>
 

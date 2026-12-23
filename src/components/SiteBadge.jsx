@@ -5,7 +5,7 @@ import { ROOT_DOMAIN } from "../lib/edition";
 
 // SaaS footer on every user site: "Made with KawanCV" (Pro may hide it; the server drops
 // hideBranding once Pro ends) and an abuse report form, which always stays.
-export default function SiteBadge({ hideBranding = false }) {
+export default function SiteBadge({ hideBranding = false, brand = null }) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ reason: "", details: "", email: "" });
   const [state, setState] = useState(""); // "" | "sending" | "sent" | error text
@@ -24,7 +24,17 @@ export default function SiteBadge({ hideBranding = false }) {
 
   return (
     <div className="site-badge">
-      {!hideBranding && (
+      {!hideBranding && brand?.name && ( // white-label: the agency/institution that manages this site
+        <>
+          {/^https:\/\//.test(brand.url || "") ? (
+            <a href={brand.url} target="_blank" rel="noopener">Dikelola oleh <b>{brand.name}</b></a>
+          ) : (
+            <span>Dikelola oleh <b>{brand.name}</b></span>
+          )}
+          <span aria-hidden="true">·</span>
+        </>
+      )}
+      {!hideBranding && !brand?.name && (
         <>
           <a href={ROOT_DOMAIN ? `https://${ROOT_DOMAIN}` : "/"} target="_blank" rel="noopener">
             Dibuat dengan <b>KawanCV</b>

@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Form, Spinner } from "react-bootstrap";
 import { supabase } from "../../lib/supabase";
-import { AVATAR as Foto, countUnread, currentSite, getMySite, loadContent, publishSite, publishState, saveContent, setShowcase, writePreview, getAgency, mySiteList, switchSite } from "../../lib/content";
-import { AGENCY_SITES, FREE_TEMPLATES, isPro, proViolations } from "../../lib/plans";
+import { AVATAR as Foto, countUnread, currentSite, getMySite, loadContent, publishSite, publishState, saveContent, setShowcase, writePreview, getAgency, mySiteList, siteBrand, switchSite } from "../../lib/content";
+import { FREE_TEMPLATES, isPro, proViolations } from "../../lib/plans";
 import { isSaas, ROOT_DOMAIN } from "../../lib/edition";
 import { siteUrl } from "../../lib/tenant";
 import defaultContent from "../../data/defaultContent";
@@ -22,6 +22,7 @@ import AccountSettings from "./AccountSettings";
 import BillingSettings from "./BillingSettings";
 import AiAssistant from "./AiAssistant";
 import TeamSettings from "./TeamSettings";
+import ClientsSettings from "./ClientsSettings";
 
 export default function Editor({ session, onAddSite }) {
   const [content, setContent] = useState(null);
@@ -38,7 +39,8 @@ export default function Editor({ session, onAddSite }) {
   const [editLang, setEditLang] = useState("id");
   const [unread, setUnread] = useState(0);
   const [site, setSite] = useState(currentSite); // SaaS only
-  const [agency, setAgency] = useState(null); // SaaS: Agency period end, or null
+  const [agency, setAgency] = useState(null); // SaaS: running Agency/Institution plan, or null
+  const [managedBy, setManagedBy] = useState(""); // SaaS editors: the managing agency's white-label name
   const [publishing, setPublishing] = useState(false);
 
   useEffect(() => {
@@ -56,7 +58,9 @@ export default function Editor({ session, onAddSite }) {
   }, []);
 
   useEffect(() => {
-    if (isSaas) getAgency().then(setAgency, () => {});
+    if (!isSaas) return;
+    getAgency().then(setAgency, () => {});
+    if (site.owner_id !== session.user.id) siteBrand().then((b) => setManagedBy(b || ""), () => {});
   }, []);
 
   // Draft shown by /?preview=1: current edits, or the edits with a candidate template applied.
@@ -171,10 +175,10 @@ export default function Editor({ session, onAddSite }) {
   };
   // SaaS: invited editors work on content only; plan, domain and team stay with the owner.
   const owner = !isSaas || site.owner_id === session.user.id;
-  const navSections = owner ? sections : sections.filter((s) => !["plan", "domain", "team"].includes(s.id));
+  const navSections = owner ? sections : sections.filter((s) => !["plan", "domain", "team", "clients"].includes(s.id));
   const sites = isSaas ? mySiteList() : [];
   const ownedCount = sites.filter((x) => x.owner_id === session.user.id).length;
-  const canAdd = isSaas && agency && new Date(agency) > new Date() && ownedCount < AGENCY_SITES;
+  const canAdd = isSaas && agency && ownedCount < agency.max_sites;
   const pickSite = (id) => {
     if (id === "new") return onAddSite();
     switchSite(id);
@@ -197,7 +201,7 @@ export default function Editor({ session, onAddSite }) {
           <span className="dash-logo"><i className="bi bi-stars"></i></span>
           <div>
             <strong>KawanCV</strong>
-            <small>{content.profile.name}</small>
+            <small>{managedBy ? `Dikelola oleh ${managedBy}` : content.profile.name}</small>
           </div>
         </div>
         {(sites.length > 1 || canAdd) && (
@@ -205,7 +209,7 @@ export default function Editor({ session, onAddSite }) {
             {sites.map((x) => (
               <option key={x.id} value={x.id}>{x.slug}{x.owner_id === session.user.id ? "" : " (klien)"}</option>
             ))}
-            {canAdd && <option value="new">+ Tambah situs ({ownedCount}/{AGENCY_SITES})</option>}
+            {canAdd && <option value="new">+ Tambah situs ({ownedCount}/{agency.max_sites})</option>}
           </Form.Select>
         )}
         <nav className="dash-nav" aria-label="Menu dashboard">
@@ -781,7 +785,9 @@ export default function Editor({ session, onAddSite }) {
 
           {active === "account" && <AccountSettings email={session.user.email} />}
 
-          {active === "team" && owner && <TeamSettings agency={agency && new Date(agency) > new Date()} notify={(variant, text) => setToast({ variant, text })} go={go} />}
+          {active === "team" && owner && <TeamSettings agency={!!agency} notify={(variant, text) => setToast({ variant, text })} go={go} />}
+
+          {active === "clients" && owner && <ClientsSettings agency={agency} notify={(variant, text) => setToast({ variant, text })} go={go} onOpen={pickSite} />}
 
           {active === "ai" && <AiAssistant content={content} setContent={setContent} notify={(variant, text) => setToast({ variant, text })} go={go} />}
 

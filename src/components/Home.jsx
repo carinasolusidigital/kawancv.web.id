@@ -487,7 +487,7 @@ export default function Home({ content, template, ui, lang }) {
 
         <footer className="site-footer">
           © {new Date().getFullYear()} {profile.name}
-          {isSaas && <SiteBadge hideBranding={!!settings.hideBranding} />}
+          {isSaas && <SiteBadge hideBranding={!!settings.hideBranding} brand={content._brand} />}
         </footer>
       </main>
 
