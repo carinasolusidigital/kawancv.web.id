@@ -13,6 +13,6 @@ table{width:100%;border-collapse:collapse;margin:24px 0}th,td{text-align:left;pa
 <h1>Kuitansi Pembayaran</h1><small>KawanCV · kawancv.web.id</small>
 <table>${row("No. pesanan", p.order_id)}${row("Tanggal bayar", day(p.paid_at || p.created_at))}${row("Akun", email)}${row("Situs", site)}
 ${row("Paket", paymentLabel(p, plans))}<tr class="total"><th>Jumlah</th><td>${esc(rupiah(p.amount))}</td></tr>${row("Status", "Lunas")}</table>
-<small>Dibayar melalui Midtrans. Dokumen ini bukti pembayaran, bukan faktur pajak.</small>
+<small>Dibayar melalui ${p.method === "manual" ? "transfer manual, dikonfirmasi admin" : "Midtrans"}. Dokumen ini bukti pembayaran, bukan faktur pajak.</small>
 <p><button onclick="print()">Cetak / simpan PDF</button></p></body></html>`;
 }

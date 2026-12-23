@@ -257,6 +257,12 @@ export async function checkout(plan) {
 
 // ---------- SaaS: manual payment (QRIS / bank transfer set by the operator, schema v14) ----------
 export const PROOF_BUCKET = "payment-proofs";
+// v20: Midtrans can be switched off in the operator panel (manual methods have their own active flag).
+export async function midtransEnabled() {
+  const { data, error } = await supabase.from("payment_settings").select("midtrans_enabled").maybeSingle();
+  if (error) throw error;
+  return data?.midtrans_enabled !== false;
+}
 export async function paymentMethods() {
   const { data, error } = await supabase.from("payment_methods").select("*").order("sort").order("name");
   if (error) throw error;
@@ -429,6 +435,10 @@ export async function saveContent(content) {
   if (error) throw error;
 }
 
+// What the SaaS media bucket accepts (schema.sql, allowed_mime_types). No SVG: it can carry scripts.
+export const IMAGE_TYPES = "image/jpeg,image/png,image/webp,image/gif,image/avif";
+export const MEDIA_TYPES = `${IMAGE_TYPES},video/mp4,video/webm,video/quicktime,video/ogg,video/x-m4v,application/pdf`;
+
 export async function uploadImage(file, folder) {
   if (isSaas && file.type.startsWith("video/") && !siteFeatures().video) throw new Error("video tidak termasuk paket Anda. Gunakan gambar atau PDF, atau pilih paket yang lebih lengkap.");
   const ext = file.name.split(".").pop().toLowerCase();
@@ -438,6 +448,7 @@ export async function uploadImage(file, folder) {
     contentType: file.type,
   });
   // SaaS: the upload policy refuses files once the plan's storage quota is full (schema v10).
+  if (error && /mime|content.?type/i.test(error.message)) throw new Error("tipe file ini tidak didukung. Gunakan JPG, PNG, WebP, GIF, video MP4/WebM/MOV, atau PDF.");
   if (error && isSaas && /row-level security/i.test(error.message))
     throw new Error("ditolak paket Anda: kuota penyimpanan penuh atau video tidak termasuk paket. Hapus file yang tidak dipakai di menu Database, atau tingkatkan paket.");
   if (error) throw error;
@@ -550,7 +561,7 @@ export const EMAIL_RE = /^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/;
 // Bump together with cvcms_version() in public/setup.sql whenever the SQL changes.
 export const SCHEMA_VERSION = 2;
 // SaaS: bump together with cvcms_saas_version() in supabase/saas/schema.sql.
-export const SAAS_SCHEMA_VERSION = 19;
+export const SAAS_SCHEMA_VERSION = 20;
 
 // "ready" | "setup" (missing or outdated SQL) | "credentials" (bad URL/key) | "error" (network etc.)
 export async function checkSetup() {

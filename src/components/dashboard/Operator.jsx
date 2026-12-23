@@ -34,6 +34,7 @@ export default function Operator() {
   const [revenue, setRevenue] = useState(null);
   const [plans, setPlans] = useState(null);
   const [methods, setMethods] = useState(null);
+  const [midtrans, setMidtrans] = useState(true);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
 
@@ -50,6 +51,10 @@ export default function Operator() {
     if (error) throw new Error(error.code === "23514" ? "Lengkapi data metode (bank, nomor rekening, pemilik, atau gambar QRIS)." : error.message);
     setMethods(await loadMethods());
   };
+  const switchMidtrans = async (on) => {
+    await rpc("admin_set_payment_settings", { p_midtrans: on });
+    setMidtrans(on);
+  };
   const removeMethod = async (id) => {
     const { error } = await supabase.from("payment_methods").delete().eq("id", id);
     if (error) throw error;
@@ -58,13 +63,15 @@ export default function Operator() {
   const load = useCallback(async (search = "") => {
     setErr("");
     try {
-      const [s, r, g, m, u, p, rv, c, pm] = await Promise.all([
+      const [s, r, g, m, u, p, rv, c, pm, ps] = await Promise.all([
         rpc("admin_sites", { p_search: search }), rpc("admin_reports"), rpc("admin_showcase"), rpc("admin_metrics"),
         rpc("admin_users", { p_search: "" }), rpc("admin_payments", { p_status: "" }), rpc("admin_revenue"),
         supabase.from("plan_catalog").select("*").then(({ data, error }) => { if (error) throw error; return data; }),
         loadMethods(),
+        supabase.from("payment_settings").select("midtrans_enabled").maybeSingle().then(({ data }) => data),
       ]);
       setMethods(pm);
+      setMidtrans(ps?.midtrans_enabled !== false);
       setMetrics(m[0]);
       setUsers(u);
       setPayments(p);
@@ -279,7 +286,7 @@ export default function Operator() {
       {payments && tab === "payments" && (
         <PaymentsTab rows={payments} plans={catalogFrom(plans)} rpc={rpc} onChanged={() => rpc("admin_payments", { p_status: "" }).then(setPayments)} />
       )}
-      {methods && tab === "methods" && <MethodsTab rows={methods} save={saveMethod} remove={removeMethod} />}
+      {methods && tab === "methods" && <MethodsTab rows={methods} save={saveMethod} remove={removeMethod} midtrans={midtrans} setMidtrans={switchMidtrans} />}
       {plans && tab === "prices" && (
         <PricesTab rows={plans} rpc={rpc} onSaved={() => supabase.from("plan_catalog").select("*").then(({ data }) => data && setPlans(data))} />
       )}

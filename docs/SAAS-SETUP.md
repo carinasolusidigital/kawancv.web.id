@@ -61,6 +61,8 @@ Metode bisa disembunyikan sementara atau dihapus. Pesanan yang sudah ada tetap m
 
 Begitu ada satu metode aktif, tombol harga di menu **Paket** membuka pilihan cara bayar: otomatis lewat Midtrans, atau salah satu metode manual. Pengguna lalu melihat nomor rekening atau QRIS dan jumlah yang harus ditransfer, lalu mengunggah bukti (JPG/PNG/WebP/PDF, maksimal 5 MB). Bukti disimpan di bucket privat `payment-proofs`: hanya pemilik situs dan operator yang bisa membukanya. Di tab **Pembayaran**, filter **Perlu dicek** menampilkan pesanan yang sudah ada buktinya. Klik **Bukti** untuk melihatnya, lalu **Setujui** (paket langsung aktif, sama seperti lewat Midtrans) atau **Tolak** dengan alasan yang dilihat pengguna. Setiap situs paling banyak punya 3 pesanan manual yang menunggu.
 
+Metode yang aktif (skema v20): di panel admin, tab **Metode bayar**, setiap metode punya saklar **Aktif**, termasuk Midtrans. Metode yang dimatikan tidak tampil di menu Paket dan pesanan baru lewat metode itu ditolak server; pesanan yang sudah dibuat tetap diproses. Bila semua metode mati, panel memberi peringatan dan pengguna tidak bisa membeli paket. Checkout Midtrans dibatasi 5 pesanan belum dibayar per situs per jam.
+
 ## 2c. Notifikasi email pesan masuk (Pro, Resend)
 1. Resend → Domains: tambahkan dan verifikasi `kawancv.web.id`, dengan catatan DNS dari Resend. Buat API key.
 2. Isi `RESEND_API_KEY`, `NOTIFY_FROM`, `NOTIFY_WEBHOOK_SECRET` di Vercel, lalu redeploy.

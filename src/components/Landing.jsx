@@ -44,7 +44,7 @@ export function LpFooter() {
 }
 
 const features = [
-  ["bi-window-stack", "22 template situs", "Untuk developer, guru, perawat, desainer, akuntan, dan banyak lagi. Ganti kapan saja."],
+  ["bi-window-stack", `${templates.length} template situs`, "Untuk developer, guru, perawat, desainer, akuntan, teknisi, MUA, dan banyak lagi. Ganti kapan saja."],
   ["bi-file-earmark-pdf", "CV PDF siap kirim", "12 template CV, termasuk format ramah ATS. Pengunjung bisa mengunduh langsung dari situs Anda."],
   ["bi-globe2", "Alamat sendiri", `Alamat ${root}/nama, atau hubungkan domain milik Anda (Pro).`],
   ["bi-envelope-paper", "Formulir kontak", "Perekrut bisa menghubungi Anda; pesan masuk ke dashboard."],

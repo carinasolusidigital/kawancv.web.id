@@ -1,21 +1,29 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Button, Form, Modal, Spinner } from "react-bootstrap";
 import { createManualOrder, submitPaymentProof } from "../../lib/content";
 import { rupiah } from "../../lib/plans";
 import { CopyButton } from "./ui";
 
 // SaaS: pay a package by Midtrans or by one of the operator's QRIS/bank methods (schema v14).
-// pay = { plan, price, label } to choose a method, or { order } to continue a manual order.
+// pay = { plan, price, label } to choose a method, or { order, upload? } to continue a manual order.
 export function MethodLogo({ m }) {
   if (m?.logo_url) return <img src={m.logo_url} alt="" className="pay-logo" />;
   return <span className="pay-logo pay-logo-icon"><i className={`bi ${m?.kind === "qris" ? "bi-qr-code" : "bi-bank"}`}></i></span>;
 }
 
-export default function PayModal({ pay, methods, onMidtrans, onClose, onDone }) {
+const STEPS = ["Pilih metode", "Bayar", "Unggah bukti"];
+const MAX_PROOF = 5 * 1048576;
+
+// Three steps: choose a method -> where/how much to pay -> upload the proof (its own step, reachable
+// directly from the payment history with pay.upload).
+export default function PayModal({ pay, methods, midtrans = true, onMidtrans, onClose, onDone }) {
   const [order, setOrder] = useState(pay.order || null);
+  const [step, setStep] = useState(pay.order ? (pay.upload ? 2 : 1) : 0);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [file, setFile] = useState(null);
+  const [thumb, setThumb] = useState("");
+  useEffect(() => () => thumb && URL.revokeObjectURL(thumb), [thumb]);
   const method = order && methods.find((m) => m.id === order.method_id);
 
   const pick = async (m) => {
@@ -24,10 +32,16 @@ export default function PayModal({ pay, methods, onMidtrans, onClose, onDone }) 
     try {
       const o = await createManualOrder(pay.plan, m.id);
       setOrder({ ...o, method_id: m.id, method_name: m.name, fee: m.fee });
+      setStep(1);
     } catch (e) {
       setErr(e.message);
     }
     setBusy("");
+  };
+  const choose = (f) => {
+    setErr(f && f.size > MAX_PROOF ? "File bukti maksimal 5 MB." : "");
+    setFile(f && f.size <= MAX_PROOF ? f : null);
+    setThumb(f && f.size <= MAX_PROOF && f.type.startsWith("image/") ? URL.createObjectURL(f) : "");
   };
   const send = async (e) => {
     e.preventDefault();
@@ -45,25 +59,35 @@ export default function PayModal({ pay, methods, onMidtrans, onClose, onDone }) 
   return (
     <Modal show onHide={onClose} centered className="pay-modal">
       <Modal.Header closeButton>
-        <Modal.Title className="modal-title-modern">{order ? "Selesaikan pembayaran" : `Bayar ${pay.label}`}</Modal.Title>
+        <Modal.Title className="modal-title-modern">{order ? `Pesanan ${pay.label || order.method_name || ""}`.trim() : `Bayar ${pay.label}`}</Modal.Title>
       </Modal.Header>
       <Modal.Body>
-        {!order && (
+        <ol className="pay-steps" aria-label="Langkah pembayaran">
+          {STEPS.map((label, i) => (
+            <li key={label} className={i === step ? "is-active" : i < step ? "is-done" : ""} aria-current={i === step ? "step" : undefined}>
+              <span>{i < step ? <i className="bi bi-check-lg"></i> : i + 1}</span>{label}
+            </li>
+          ))}
+        </ol>
+
+        {step === 0 && (
           <div className="pay-methods" role="list">
-            <button type="button" className="pay-method" onClick={onMidtrans} disabled={!!busy}>
-              <span className="pay-logo pay-logo-icon"><i className="bi bi-lightning-charge"></i></span>
-              <span className="flex-grow-1">
-                <strong>Bayar otomatis</strong>
-                <small>QRIS, Virtual Account, e-wallet lewat Midtrans. Paket langsung aktif selamanya.</small>
-              </span>
-              <b>{rupiah(pay.price)}</b>
-            </button>
+            {midtrans && (
+              <button type="button" className="pay-method" onClick={onMidtrans} disabled={!!busy}>
+                <span className="pay-logo pay-logo-icon"><i className="bi bi-lightning-charge"></i></span>
+                <span className="flex-grow-1">
+                  <strong>Bayar otomatis</strong>
+                  <small>QRIS, Virtual Account, e-wallet lewat Midtrans. Paket langsung aktif, tanpa unggah bukti.</small>
+                </span>
+                <b>{rupiah(pay.price)}</b>
+              </button>
+            )}
             {methods.map((m) => (
               <button key={m.id} type="button" className="pay-method" onClick={() => pick(m)} disabled={!!busy}>
                 <MethodLogo m={m} />
                 <span className="flex-grow-1">
                   <strong>{m.name}</strong>
-                  <small>{m.kind === "qris" ? "Pindai QRIS, lalu unggah bukti." : `Transfer ke ${m.bank_name}, lalu unggah bukti.`} Dikonfirmasi admin.</small>
+                  <small>{m.kind === "qris" ? "Pindai QRIS" : `Transfer ke ${m.bank_name}`}, lalu unggah bukti. Dikonfirmasi admin.</small>
                 </span>
                 {busy === m.id ? <Spinner size="sm" /> : <b>{rupiah(pay.price + m.fee)}</b>}
               </button>
@@ -71,8 +95,8 @@ export default function PayModal({ pay, methods, onMidtrans, onClose, onDone }) 
           </div>
         )}
 
-        {order && (
-          <form onSubmit={send}>
+        {step === 1 && order && (
+          <>
             <div className="pay-box">
               <div className="d-flex align-items-center gap-2 mb-3">
                 <MethodLogo m={method} />
@@ -94,16 +118,30 @@ export default function PayModal({ pay, methods, onMidtrans, onClose, onDone }) 
               {order.fee > 0 && <p className="small text-muted mb-0">Termasuk biaya admin {rupiah(order.fee)}. Transfer tepat sejumlah ini agar mudah dicocokkan.</p>}
               <p className="small text-muted mb-0">No. pesanan <code>{order.order_id}</code></p>
             </div>
-            <Form.Group controlId="pay-proof" className="mt-3">
-              <Form.Label>Bukti pembayaran</Form.Label>
-              <Form.Control type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required onChange={(e) => setFile(e.target.files[0] || null)} />
-              <Form.Text muted>Foto atau tangkapan layar bukti transfer, JPG/PNG/WebP/PDF, maksimal 5 MB.</Form.Text>
-            </Form.Group>
-            <div className="d-flex gap-2 mt-3">
-              <Button type="submit" className="btn-save" disabled={!file || !!busy}>{busy === "proof" ? <Spinner size="sm" /> : <><i className="bi bi-upload"></i> Kirim bukti</>}</Button>
-              <Button variant="light" onClick={onClose} disabled={!!busy}>Nanti saja</Button>
+            <div className="d-flex flex-wrap gap-2 mt-3">
+              <Button className="btn-save" onClick={() => setStep(2)}><i className="bi bi-check2-circle"></i> Sudah bayar, unggah bukti</Button>
+              <Button variant="light" onClick={onClose}>Nanti saja</Button>
             </div>
-            <p className="small text-muted mt-2 mb-0">Belum sempat bayar? Pesanan ini tersimpan di Riwayat pembayaran.</p>
+            <p className="small text-muted mt-2 mb-0">Pesanan tersimpan di Riwayat pembayaran. Unggah buktinya kapan saja dari sana.</p>
+          </>
+        )}
+
+        {step === 2 && order && (
+          <form onSubmit={send}>
+            <div className="pay-summary">
+              <span>No. pesanan <code>{order.order_id}</code></span>
+              <b>{rupiah(order.amount)}</b>
+            </div>
+            <input id="pay-proof" type="file" className="visually-hidden" aria-label="Bukti pembayaran" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => choose(e.target.files[0] || null)} />
+            <label htmlFor="pay-proof" className={`pay-drop ${file ? "has-file" : ""}`}>
+              {thumb ? <img src={thumb} alt="Pratinjau bukti" /> : <i className={`bi ${file ? "bi-file-earmark-pdf" : "bi-cloud-arrow-up"}`}></i>}
+              <strong>{file ? file.name : "Pilih foto atau file bukti transfer"}</strong>
+              <small>{file ? "Klik untuk mengganti file" : "JPG, PNG, WebP, atau PDF, maksimal 5 MB"}</small>
+            </label>
+            <div className="d-flex flex-wrap gap-2 mt-3">
+              <Button type="submit" className="btn-save" disabled={!file || !!busy}>{busy === "proof" ? <Spinner size="sm" /> : <><i className="bi bi-upload"></i> Kirim bukti</>}</Button>
+              <Button variant="light" onClick={() => setStep(1)} disabled={!!busy}><i className="bi bi-arrow-left"></i> Lihat cara bayar</Button>
+            </div>
           </form>
         )}
         {err && <div className="text-danger small mt-3" role="alert">{err}</div>}

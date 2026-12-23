@@ -69,22 +69,27 @@ function ProjectCard({ project, onOpen, ui }) {
   );
 }
 
+// The file comes from the site's content (JSON its owner controls): http(s) or a path on this site only,
+// so a "javascript:…pdf" can't run in the iframe or the link.
+const safeFile = (f = "") => (/^\/[^/\\]/.test(f) ? f : safeUrl(f));
 function Preview({ project, ui }) {
-  const kind = mediaKind(project.file);
+  const file = safeFile(project.file);
+  if (!file) return null;
+  const kind = mediaKind(file);
   if (kind === "video") {
-    return <video src={project.file} controls autoPlay playsInline className="w-100 rounded" />;
+    return <video src={file} controls autoPlay playsInline className="w-100 rounded" />;
   }
   if (kind === "pdf") {
     return (
       <>
-        <iframe src={project.file} title={project.title} className="pdf-frame" />
-        <a href={project.file} target="_blank" rel="noopener noreferrer" className="btn-primary-modern mt-3">
+        <iframe src={file} title={project.title} className="pdf-frame" />
+        <a href={file} target="_blank" rel="noopener noreferrer" className="btn-primary-modern mt-3">
           {ui.openPdf} <i className="bi bi-box-arrow-up-right"></i>
         </a>
       </>
     );
   }
-  return <img src={project.file} alt={project.title} className="w-100 rounded" />;
+  return <img src={file} alt={project.title} className="w-100 rounded" />;
 }
 
 function Timeline({ items }) {

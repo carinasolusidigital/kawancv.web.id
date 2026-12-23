@@ -411,7 +411,7 @@ function ImagePick({ label, value, onChange, id }) {
       <Form.Label>{label}</Form.Label>
       <div className="d-flex align-items-center gap-2">
         {value ? <img src={value} alt="" className="pay-thumb" /> : <span className="pay-thumb pay-logo-icon"><i className="bi bi-image"></i></span>}
-        <Form.Control type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={pick} disabled={busy} />
+        <Form.Control type="file" accept="image/png,image/jpeg,image/webp" onChange={pick} disabled={busy} />
         {busy && <Spinner size="sm" />}
         {value && !busy && <Button size="sm" variant="light" onClick={() => onChange(null)} aria-label={`Hapus ${label.toLowerCase()}`}><i className="bi bi-x-lg"></i></Button>}
       </div>
@@ -494,7 +494,7 @@ function MethodForm({ row, onSave, onCancel }) {
 }
 
 // save(row) inserts (no id) or updates; remove(id) deletes. Orders keep the method's name (payments.method_name).
-export function MethodsTab({ rows, save, remove }) {
+export function MethodsTab({ rows, save, remove, midtrans = true, setMidtrans }) {
   const [editing, setEditing] = useState(null); // id, "new" or null
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState("");
@@ -503,6 +503,19 @@ export function MethodsTab({ rows, save, remove }) {
     setEditing(null);
     setMsg({ ok: true, text: row.id ? "Tersimpan." : `Metode ${row.name} ditambahkan.` });
   };
+  // v20: switch a method on/off without opening its form. Off = hidden from users, new orders refused.
+  const toggle = async (key, label, on, fn) => {
+    setBusy(key);
+    setMsg(null);
+    try {
+      await fn();
+      setMsg({ ok: true, text: `${label} ${on ? "diaktifkan" : "dinonaktifkan"}.` });
+    } catch (e) {
+      setMsg({ ok: false, text: e.message });
+    }
+    setBusy("");
+  };
+  const anyOn = midtrans || rows.some((m) => m.active);
   const del = async (m) => {
     if (!window.confirm(`Hapus metode ${m.name}? Pesanan yang sudah dibuat tetap menyimpan nama metodenya.`)) return;
     setBusy(m.id);
@@ -525,6 +538,18 @@ export function MethodsTab({ rows, save, remove }) {
         </Button>
       </div>
       {msg && <div className={`small mb-3 ${msg.ok ? "text-success" : "text-danger"}`} role="status">{msg.text}</div>}
+      {!anyOn && <div className="alert alert-warning small" role="alert"><i className="bi bi-exclamation-triangle"></i> Semua metode nonaktif: pengguna tidak bisa membeli paket.</div>}
+      <div className={`operator-report op-plan ${midtrans ? "" : "is-hidden"}`}>
+        <div className="d-flex flex-wrap gap-3 align-items-center">
+          <span className="pay-logo pay-logo-icon"><i className="bi bi-lightning-charge"></i></span>
+          <div className="flex-grow-1">
+            <strong>Midtrans (bayar otomatis)</strong>
+            <div className="small text-muted">QRIS, Virtual Account, e-wallet. Paket aktif otomatis. Pesanan yang sudah dibuat tetap diproses walau dinonaktifkan.</div>
+          </div>
+          <Form.Check type="switch" id="pm-midtrans" label="Aktif" checked={midtrans} disabled={busy === "midtrans"}
+            onChange={(e) => toggle("midtrans", "Midtrans", e.target.checked, () => setMidtrans(e.target.checked))} />
+        </div>
+      </div>
       {editing === "new" && (
         <div className="operator-report"><strong className="d-block mb-3">Metode baru</strong>
           <MethodForm row={null} onSave={done} onCancel={() => setEditing(null)} />
@@ -543,6 +568,8 @@ export function MethodsTab({ rows, save, remove }) {
               </div>
             </div>
             {m.kind === "qris" && m.qris_url && <img src={m.qris_url} alt="QRIS" className="pay-thumb" />}
+            <Form.Check type="switch" id={`pm-${m.id}`} label="Aktif" checked={m.active} disabled={busy === m.id}
+              onChange={(e) => toggle(m.id, m.name, e.target.checked, () => save({ ...m, active: e.target.checked }))} />
           </div>
           {editing === m.id ? (
             <div className="mt-3"><MethodForm row={m} onSave={done} onCancel={() => setEditing(null)} /></div>

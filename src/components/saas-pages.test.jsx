@@ -8,7 +8,7 @@ vi.mock("../lib/supabase", () => {
   const ok = (data) => Promise.resolve({ data, error: null });
   return {
     supabase: {
-      from: (t) => ({ insert: (row) => (calls.push({ t, row }), ok(null)), select: () => { const q = Object.assign(ok([]), { order: () => q }); return q; } }),
+      from: (t) => ({ insert: (row) => (calls.push({ t, row }), ok(null)), select: () => { const q = Object.assign(ok([]), { order: () => q, maybeSingle: () => ok(null) }); return q; } }),
       rpc: (name) => (calls.push({ rpc: name }), rpcError ? Promise.resolve({ data: null, error: rpcError }) : ok([])),
       auth: {
         signInWithOtp: (args) => (calls.push({ otp: args }), ok({})),

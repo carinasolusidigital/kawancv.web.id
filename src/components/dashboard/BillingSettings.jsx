@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Button, Spinner } from "react-bootstrap";
-import { checkout, currentSite, getAgency, listPayments, paymentMethods, planCatalog } from "../../lib/content";
+import { checkout, currentSite, getAgency, listPayments, midtransEnabled, paymentMethods, planCatalog } from "../../lib/content";
 import PayModal from "./ManualPay";
 import templates from "../../data/templates";
 import { cvTemplates } from "../CvPage";
@@ -38,6 +38,7 @@ export default function BillingSettings({ notify, onChange }) {
   const offered = plans.filter((x) => x.active && x.kind !== "trial" && x.id !== site.package && (!credit || x.price > credit));
   const toPay = (x) => Math.max(x.price - credit, 1000);
   const [methods, setMethods] = useState([]);
+  const [midtrans, setMidtrans] = useState(true);
   const [pay, setPay] = useState(null); // open payment dialog
 
   const [agency, setAgency] = useState(null);
@@ -46,6 +47,7 @@ export default function BillingSettings({ notify, onChange }) {
     planCatalog().then(setCatalog);
     listPayments().then(setPayments, () => setPayments([]));
     paymentMethods().then(setMethods, () => {});
+    midtransEnabled().then(setMidtrans, () => {});
   }, []);
 
   const openReceipt = async (p) => {
@@ -56,8 +58,9 @@ export default function BillingSettings({ notify, onChange }) {
     else window.location.assign(url);
   };
 
-  // No manual methods set up: straight to Midtrans as before.
+  // Only Midtrans on: straight to it. Manual methods on: choose in the dialog. Nothing on: say so.
   const buy = (plan) => {
+    if (!methods.length && !midtrans) return notify("danger", "Pembayaran sedang tidak tersedia. Silakan coba lagi nanti atau hubungi kami.");
     if (!methods.length) return run(plan.id, () => checkout(plan.id));
     setPay({ plan: plan.id, price: toPay(plan), label: plan.name, key: plan.id });
   };
@@ -181,15 +184,22 @@ export default function BillingSettings({ notify, onChange }) {
                     <td>{paymentLabel(p, plans)}</td>
                     <td>{rupiah(p.amount)}</td>
                     <td>
-                      {p.method === "manual" && p.status === "pending" ? (p.proof_at ? "Menunggu konfirmasi admin" : "Menunggu bukti bayar") : statusLabel[p.status] || p.status}
-                      {p.method === "manual" && p.status === "failed" && p.note && <div className="small text-danger">{p.note}</div>}
+                      <span className={`domain-badge ${p.status === "paid" ? "ok" : p.status === "pending" ? "wait" : "bad"}`}>
+                        {p.method === "manual" && p.status === "pending" ? (p.proof_at ? "Menunggu konfirmasi admin" : "Menunggu bukti bayar") : statusLabel[p.status] || p.status}
+                      </span>
+                      {p.method === "manual" && p.status === "failed" && p.note && <div className="small text-danger mt-1">{p.note}</div>}
                     </td>
                     <td><code>{p.order_id}</code></td>
                     <td>
-                      {p.status === "paid" && <Button size="sm" variant="light" onClick={() => openReceipt(p)}><i className="bi bi-receipt"></i> Kuitansi</Button>}
-                      {p.method === "manual" && p.status === "pending" && !p.proof_at && (
-                        <Button size="sm" className="btn-save" onClick={() => setPay({ order: p })}><i className="bi bi-upload"></i> Bayar & kirim bukti</Button>
-                      )}
+                      <div className="d-flex flex-wrap gap-1 justify-content-end">
+                        {p.status === "paid" && <Button size="sm" variant="light" onClick={() => openReceipt(p)}><i className="bi bi-receipt"></i> Kuitansi</Button>}
+                        {p.method === "manual" && p.status === "pending" && !p.proof_at && (
+                          <>
+                            <Button size="sm" variant="light" onClick={() => setPay({ order: p })}><i className="bi bi-info-circle"></i> Cara bayar</Button>
+                            <Button size="sm" className="btn-save" onClick={() => setPay({ order: p, upload: true })}><i className="bi bi-upload"></i> Unggah bukti</Button>
+                          </>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -202,6 +212,7 @@ export default function BillingSettings({ notify, onChange }) {
         <PayModal
           pay={pay}
           methods={methods}
+          midtrans={midtrans}
           onClose={() => { setPay(null); listPayments().then(setPayments, () => {}); }}
           onDone={paid}
           onMidtrans={() => { const p = pay; setPay(null); run(p.key, () => checkout(p.plan)); }}

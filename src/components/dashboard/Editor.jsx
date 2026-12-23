@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Form, Spinner } from "react-bootstrap";
 import { supabase } from "../../lib/supabase";
-import { AVATAR as Foto, countUnread, currentSite, getMySite, loadContent, publishSite, publishState, saveContent, updateSite, writePreview, getAgency, mySiteList, siteBrand, switchSite, siteFeatures } from "../../lib/content";
+import { AVATAR as Foto, countUnread, currentSite, getMySite, loadContent, publishSite, publishState, saveContent, updateSite, writePreview, getAgency, mySiteList, siteBrand, switchSite, siteFeatures, MEDIA_TYPES } from "../../lib/content";
 import { allowed, violations } from "../../lib/plans";
 import { DASHBOARD, isSaas, ROOT_DOMAIN } from "../../lib/edition";
 import { siteUrl } from "../../lib/tenant";
@@ -531,7 +531,7 @@ export default function Editor({ session, onAddSite }) {
                     label: "File (gambar, video, atau PDF)",
                     type: "image",
                     folder: "portfolio",
-                    accept: "image/*,video/mp4,video/webm,video/quicktime,application/pdf",
+                    accept: MEDIA_TYPES,
                     hint: `Gambar maks. 15 MB (otomatis dikompres), video/PDF maks. 50 MB.${isSaas ? " Video khusus paket Pro." : ""}`,
                     half: true,
                   },

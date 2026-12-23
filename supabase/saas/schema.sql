@@ -1386,6 +1386,33 @@ create policy "owner saves up to 20 cvs" on public.site_cvs for insert to authen
 drop policy if exists "owner deletes own cvs" on public.site_cvs;
 create policy "owner deletes own cvs" on public.site_cvs for delete to authenticated using (public.cvcms_owns_site(site_id));
 
+-- ---------- v20: which payment methods are on. Manual methods: payment_methods.active; Midtrans: here ----------
+create table if not exists public.payment_settings (
+  id boolean primary key default true check (id),
+  midtrans_enabled boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+insert into public.payment_settings (id) values (true) on conflict (id) do nothing;
+alter table public.payment_settings enable row level security;
+revoke all on public.payment_settings from anon, authenticated;
+grant select on public.payment_settings to authenticated;
+drop policy if exists "signed-in users read payment settings" on public.payment_settings;
+create policy "signed-in users read payment settings" on public.payment_settings for select to authenticated using (true);
+create or replace function public.admin_set_payment_settings(p_midtrans boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.cvcms_require_operator();
+  update public.payment_settings set midtrans_enabled = coalesce(p_midtrans, true), updated_at = now();
+end $$;
+revoke all on function public.admin_set_payment_settings(boolean) from public, anon;
+grant execute on function public.admin_set_payment_settings(boolean) to authenticated;
+
+-- Security audit (v20): the public media bucket takes only what the app uploads. No SVG/HTML, which could
+-- run scripts or host phishing pages from the storage domain. Same list as MEDIA_TYPES in src/lib/content.js.
+update storage.buckets set allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif',
+  'video/mp4', 'video/webm', 'video/quicktime', 'video/ogg', 'video/x-m4v', 'application/pdf']
+ where id = 'media';
+
 -- ---------- Server access (api/*, scripts/create-accounts.mjs) ----------
 -- The serverless functions use the secret (service_role) key. Newer Supabase projects no longer grant
 -- service_role access to new tables by default, so grant it here; RLS doesn't apply to it (BYPASSRLS).
@@ -1393,5 +1420,5 @@ grant usage on schema public to service_role;
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 19 $$;
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 20 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

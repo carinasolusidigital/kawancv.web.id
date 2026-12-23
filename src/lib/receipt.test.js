@@ -12,3 +12,8 @@ test("receipt shows the order and escapes user-controlled text", () => {
   expect(html).toContain("&lt;script&gt;x&lt;/script&gt;");
   expect(html).not.toContain("<script>x");
 });
+
+test("receipt names how it was paid", () => {
+  expect(receiptHtml({ order_id: "kcv-2", period: "once", amount: 1000, method: "manual" })).toContain("transfer manual, dikonfirmasi admin");
+  expect(receiptHtml({ order_id: "kcv-3", period: "once", amount: 1000 })).toContain("melalui Midtrans");
+});

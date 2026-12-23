@@ -4,7 +4,7 @@ import { handleCheckout, handleMidtrans } from "./billing";
 
 const env = { supabaseUrl: "https://sb.test", anonKey: "anon", serviceKey: "service", midtransServerKey: "SB-Mid-server-xyz" };
 
-function world({ site = { id: "1234567890ab", slug: "andi", status: "active" }, snapOk = true, catalog = [] } = {}) {
+function world({ site = { id: "1234567890ab", slug: "andi", status: "active" }, snapOk = true, catalog = [], midtrans = true, pending = 0 } = {}) {
   const state = { payments: [], snap: null, rpc: null, log: [] };
   const res = (status, json) => ({ ok: status < 300, status, json: async () => json });
   const f = async (url, init = {}) => {
@@ -20,6 +20,8 @@ function world({ site = { id: "1234567890ab", slug: "andi", status: "active" }, 
       return c ? res(200, [{ price: c.price, kind: c.kind, sites: c.max_sites, name: c.name, credit: 0 }]) : res(400, { code: "P0001", message: "Paket ini tidak tersedia. Muat ulang halaman lalu pilih lagi." });
     }
     if (u.pathname === "/rest/v1/payments" && method === "POST") return state.payments.push(body), res(201, null);
+    if (u.pathname === "/rest/v1/payments") return res(200, Array.from({ length: pending }, (_, i) => ({ order_id: `p${i}` })));
+    if (u.pathname === "/rest/v1/payment_settings") return res(200, [{ midtrans_enabled: midtrans }]);
     if (u.host === "app.sandbox.midtrans.com") {
       state.snap = { body, auth: init.headers.Authorization };
       return snapOk ? res(201, { token: "t", redirect_url: "https://app.sandbox.midtrans.com/snap/v4/redirection/t" }) : res(500, {});
@@ -110,4 +112,17 @@ test.each([
   const { state, f } = world();
   await handleMidtrans(signed({ order_id: "kcv-1", status_code: "200", gross_amount: "29000.00", transaction_status, fraud_status }), env, f);
   expect(state.rpc?.p_status ?? null).toBe(want);
+});
+
+test("checkout is refused when the operator switched Midtrans off, and after 5 unpaid orders in an hour", async () => {
+  const off = world({ midtrans: false });
+  const r = await handleCheckout({ token: "good", body: { plan: "pro" }, origin: "https://app.kawancv.web.id" }, env, off.f);
+  expect(r.status).toBe(403);
+  expect(r.json.error).toContain("dinonaktifkan");
+  expect(off.state.payments).toEqual([]);
+  const busy = world({ pending: 5 });
+  const r2 = await handleCheckout({ token: "good", body: { plan: "pro" }, origin: "https://app.kawancv.web.id" }, env, busy.f);
+  expect(r2.status).toBe(429);
+  expect(busy.state.snap).toBeNull(); // Midtrans not called
+  expect((await handleCheckout({ token: "good", body: { plan: "pro" }, origin: "https://app.kawancv.web.id" }, env, world({ pending: 4 }).f)).status).toBe(200);
 });

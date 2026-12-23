@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import templates from "../data/templates";
 
 vi.mock("../lib/edition", () => ({ isSaas: true, ROOT_DOMAIN: "kawancv.web.id", DASHBOARD: "/users" }));
 
@@ -39,7 +40,7 @@ vi.mock("../lib/supabase", () => {
       from: (t) => (t === "sites" ? sitesQuery() : anyQuery()),
       rpc: (name, args) => {
         rpcs.push(name);
-        if (name === "cvcms_saas_version") return ok(19);
+        if (name === "cvcms_saas_version") return ok(20);
         if (name === "publish_site") return ok("2026-01-02T00:00:00Z");
         return ok(null);
       },
@@ -94,7 +95,7 @@ test("new SaaS user: address, template, profile, published, then the editor", as
 
   // Trial: templates outside the package are marked, the domain needs a paid package.
   fireEvent.click(screen.getAllByRole("button", { name: /^Template/ })[0]);
-  expect((await screen.findAllByText("Paket lain")).length).toBe(16); // 22 templates, 6 in the trial
+  expect((await screen.findAllByText("Paket lain")).length).toBe(templates.length - 6); // 6 in the trial
   fireEvent.click(screen.getAllByRole("button", { name: /^Domain/ })[0]); // sidebar (Overview also has a shortcut)
   expect(await screen.findByRole("heading", { name: "Alamat gratis" })).toBeInTheDocument();
   expect(screen.getAllByRole("link", { name: "kawancv.web.id/andipratama" }).length).toBeGreaterThan(0);

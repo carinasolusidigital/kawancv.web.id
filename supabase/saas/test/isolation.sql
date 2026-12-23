@@ -864,6 +864,47 @@ select set_config('t.pm_off', (select id::text from public.payment_methods where
 
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
 select t_ok((select count(*) from public.payment_methods) = 1, 'users see only the active methods');
+-- v20: Midtrans on/off. Users read it, only operators change it; payments are never written by users directly.
+select t_ok((select midtrans_enabled from public.payment_settings), 'users read whether Midtrans is on');
+do $$ begin
+  perform public.admin_set_payment_settings(false);
+  raise exception 'FAIL: a user switched Midtrans off';
+exception when insufficient_privilege then raise notice 'ok - only operators switch Midtrans';
+end $$;
+do $$ begin
+  update public.payment_settings set midtrans_enabled = false;
+  raise exception 'FAIL: a user updated payment settings';
+exception when insufficient_privilege then raise notice 'ok - payment settings are not writable by users';
+end $$;
+do $$ begin
+  insert into public.payments (order_id, site_id, period, amount) values ('kcv-self', current_setting('t.site_a')::uuid, 'once', 1000);
+  raise exception 'FAIL: a user created a payment row';
+exception when insufficient_privilege then raise notice 'ok - users cannot create payment rows';
+end $$;
+do $$ begin
+  update public.payments set status = 'paid' where site_id = current_setting('t.site_a')::uuid;
+  raise exception 'FAIL: a user marked a payment paid';
+exception when insufficient_privilege then raise notice 'ok - users cannot change payment rows';
+end $$;
+do $$ begin
+  update public.payment_methods set account_number = '999' where true;
+  if exists (select 1 from public.payment_methods where account_number = '999') then raise exception 'FAIL: a user changed a payment method'; end if;
+  raise notice 'ok - users cannot change payment methods';
+end $$;
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+select public.admin_set_payment_settings(false);
+select t_ok(not (select midtrans_enabled from public.payment_settings), 'operator switches Midtrans off');
+select public.admin_set_payment_settings(true);
+select t_ok((select not ('image/svg+xml' = any(allowed_mime_types)) and 'image/webp' = any(allowed_mime_types) and 'application/pdf' = any(allowed_mime_types)
+  from storage.buckets where id = 'media'), 'media bucket takes images, video and PDF but no SVG');
+set role anon;
+do $$ begin
+  perform 1 from public.payment_settings;
+  raise exception 'FAIL: anon read payment settings';
+exception when insufficient_privilege then raise notice 'ok - payment settings need a sign-in';
+end $$;
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
 do $$ begin
   perform public.create_manual_order(current_setting('t.site_a')::uuid, 'pro', 'once', current_setting('t.pm_off')::uuid);
   raise exception 'FAIL: ordered with a hidden method';

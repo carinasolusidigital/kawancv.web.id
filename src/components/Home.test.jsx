@@ -103,3 +103,20 @@ test("heroBgCss rejects unsafe URLs", () => {
   expect(heroBgCss("javascript:alert(1)", "55", "#000")).toBeNull();
   expect(heroBgCss("", "55", "#000")).toBeNull();
 });
+
+test("portfolio preview never loads a javascript: file in its iframe or link", async () => {
+  const { fireEvent } = await import("@testing-library/react");
+  const content = {
+    ...defaultContent,
+    portfolio: [
+      { title: "Jahat", category: "Web", file: "javascript:alert(document.domain)//x.pdf" },
+      { title: "Aman", category: "Web", file: "/sample/cv.pdf" },
+    ],
+  };
+  render(<Home content={content} template={getTemplate("developer")} ui={strings.id} lang="id" />);
+  fireEvent.click(screen.getByRole("button", { name: /Jahat/ }));
+  expect(document.querySelector("iframe")).toBeNull();
+  expect([...document.querySelectorAll("a")].some((a) => /^javascript:/i.test(a.getAttribute("href") || ""))).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: /Aman/ }));
+  expect(document.querySelector("iframe")).toHaveAttribute("src", "/sample/cv.pdf");
+});

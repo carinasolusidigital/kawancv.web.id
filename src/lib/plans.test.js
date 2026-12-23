@@ -85,7 +85,7 @@ test("featureLines describes a package", () => {
   ]);
   const a = featureLines(DEFAULT_PLANS.agency.features, { sites: 10, templates: 22, cvTemplates: 9 });
   expect(a).toContain("Hingga 10 situs, undang klien sebagai editor");
-  expect(a).toContain("22 template situs, 9 template CV");
+  expect(a).toContain("22 template situs, 9 template CV"); // counts as passed in
   expect(a).toContain("Penyimpanan 5 GB");
   expect(a).toContain("Impor daftar siswa dari CSV");
 });

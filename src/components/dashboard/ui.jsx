@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useId, useRef, useState } from "react";
 import { Button, Form, Spinner } from "react-bootstrap";
-import { compressImage, mediaKind, uploadImage } from "../../lib/content";
+import { IMAGE_TYPES, compressImage, mediaKind, uploadImage } from "../../lib/content";
 
 export const MB = 1024 * 1024;
 export function accepts(accept, type) {
@@ -25,7 +25,7 @@ export function MediaPreview({ value, fallback }) {
   if (value || fallback) return <img src={value || fallback} alt="" />;
   return <span className="media-empty"><i className="bi bi-image"></i></span>;
 }
-export function ImageInput({ value, onChange, folder, fallback, accept = "image/*" }) {
+export function ImageInput({ value, onChange, folder, fallback, accept = IMAGE_TYPES }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [drag, setDrag] = useState(false);

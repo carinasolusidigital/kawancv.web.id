@@ -134,3 +134,19 @@ test("manual orders with a proof can be approved from the payments tab", async (
   expect(calls[0]).toEqual({ n: "admin_review_payment", a: { p_order: "m", p_ok: true, p_note: "" } });
 });
 
+
+test("methods tab: switch Midtrans and a manual method on/off, warn when nothing is on", async () => {
+  const saved = [];
+  const setMidtrans = vi.fn(async () => {});
+  const bank = { id: "m1", kind: "bank", name: "Transfer BCA", bank_name: "BCA", account_name: "PT", account_number: "1", fee: 0, active: true, sort: 0 };
+  const { rerender } = render(<MethodsTab rows={[bank]} save={async (r) => saved.push(r)} remove={() => {}} midtrans setMidtrans={setMidtrans} />);
+  fireEvent.click(screen.getByLabelText("Aktif", { selector: "#pm-midtrans" }));
+  expect(await screen.findByText("Midtrans dinonaktifkan.")).toBeInTheDocument();
+  expect(setMidtrans).toHaveBeenCalledWith(false);
+  fireEvent.click(screen.getByLabelText("Aktif", { selector: "#pm-m1" }));
+  expect(await screen.findByText("Transfer BCA dinonaktifkan.")).toBeInTheDocument();
+  expect(saved[0]).toMatchObject({ id: "m1", active: false });
+  expect(screen.queryByRole("alert")).toBeNull();
+  rerender(<MethodsTab rows={[{ ...bank, active: false }]} save={async () => {}} remove={() => {}} midtrans={false} setMidtrans={setMidtrans} />);
+  expect(screen.getByRole("alert")).toHaveTextContent("pengguna tidak bisa membeli paket");
+});

@@ -133,7 +133,7 @@ Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Claude API/Supabase sunggu
 - [x] Statistik lanjutan: klik Unduh CV dan klik email/WhatsApp (semua paket), sumber kunjungan (Pro)
 - [x] Galeri "Contoh situs" (Batch 2): opt-in pemilik + persetujuan operator, tampil di halaman pemasaran
 - [x] ~~Program referral~~ (Batch 2, saldo potongan di v17): dihapus di skema v18
-- [ ] Template baru setiap bulan
+- [ ] Template baru setiap bulan (Desember 2026: Kecantikan/MUA, Konsultan/Freelancer, Teknisi/Otomotif, Perbankan/Customer Service; total 26)
 
 ### Fase 4 — B2B & skala
 Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Supabase/Midtrans sungguhan). Keputusan: Institusi Rp2.500.000/thn untuk 300 situs, situs siswa dimiliki institusi (siswa jadi editor). Agensi Rp149.000/bln atau Rp1.490.000/thn, 10 situs, klien diundang lewat tautan.
@@ -160,6 +160,7 @@ Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Supabase/Midtrans sungguha
 - [x] Pembayaran manual QRIS dan transfer bank (skema v14) di samping Midtrans: metode diatur admin (nama, bank, nomor rekening, pemilik, logo, gambar QRIS, biaya admin), pengguna mengunggah bukti, admin menyetujui atau menolak
 - [x] Harga sekali bayar, paket aktif selamanya (skema v15); pembeli bulanan/tahunan lama tetap sampai masa aktifnya habis. Panel admin selebar layar
 - [x] Paket dibedakan oleh fitur dan template, diatur admin per paket (skema v16); masa coba menjadi paket "Masa coba" yang bisa diatur; naik paket membayar selisih harga
+- [x] Saklar aktif per metode pembayaran termasuk Midtrans (skema v20), dan audit keamanan pembayaran: batas checkout Midtrans, bucket media tanpa SVG/HTML, pratinjau portofolio hanya http(s), kuitansi menyebut cara bayar
 - [x] Skrip pemeriksaan produksi `npm run smoke` (hanya membaca) untuk bagian otomatis daftar periksa
 - [ ] Centang daftar periksa itu (tugas pemilik produk), lalu undang pengguna beta pertama
 

@@ -16,9 +16,16 @@ export async function handleCheckout({ token, body = {}, origin, site: siteId },
   // v15: every package is paid once and never ends.
   const planId = typeof body.plan === "string" ? body.plan : "";
   if (!planId) return reply(400, { error: "Pilih paket." });
+  // v20: the operator can switch Midtrans off (orders already made still settle through handleMidtrans).
+  const set = await sb("/rest/v1/payment_settings?select=midtrans_enabled");
+  if (set.ok && (await set.json())[0]?.midtrans_enabled === false) return reply(403, { error: "Pembayaran otomatis sedang dinonaktifkan. Pilih metode transfer manual." });
   const site = await findSite(user, siteId, "id,slug,status");
   if (!site) return reply(404, { error: "Buat situs terlebih dahulu." });
   if (site.status === "suspended") return reply(403, { error: "Situs sedang dinonaktifkan." });
+  // Each checkout calls Midtrans and leaves a pending row: at most 5 unpaid ones per site in an hour.
+  const since = new Date(Date.now() - 3600e3).toISOString();
+  const open = await sb(`/rest/v1/payments?site_id=eq.${site.id}&method=eq.midtrans&status=eq.pending&created_at=gte.${since}&select=order_id`);
+  if (!open.ok || (await open.json()).length >= 5) return reply(429, { error: "Terlalu banyak pesanan yang belum dibayar. Selesaikan salah satunya atau coba lagi nanti." });
 
   // v16: the price after the upgrade credit, from the SQL (cvcms_quote): a lower or equal package is refused.
   const q = await sb("/rest/v1/rpc/cvcms_quote", { method: "POST", body: JSON.stringify({ p_site: site.id, p_plan: planId }) });
