@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Form, Spinner } from "react-bootstrap";
 import { supabase } from "../../lib/supabase";
-import { AVATAR as Foto, countUnread, currentSite, getMySite, loadContent, publishSite, publishState, saveContent, writePreview } from "../../lib/content";
+import { AVATAR as Foto, countUnread, currentSite, getMySite, loadContent, publishSite, publishState, saveContent, setShowcase, writePreview } from "../../lib/content";
 import { FREE_TEMPLATES, isPro, proViolations } from "../../lib/plans";
 import { isSaas, ROOT_DOMAIN } from "../../lib/edition";
 import { siteUrl } from "../../lib/tenant";
@@ -112,6 +112,8 @@ export default function Editor({ session }) {
   if (!content) return <div className="page-loader"><span></span></div>;
 
   const set = (key, value) => setContent({ ...content, [key]: value });
+  const toggleShowcase = (on) =>
+    setShowcase(on).then(setSite, (e) => setToast({ variant: "danger", text: e.message || "Gagal menyimpan." }));
 
   // Returns true when there is nothing left unsaved.
   const save = async ({ quiet = false } = {}) => {
@@ -675,6 +677,12 @@ export default function Editor({ session }) {
                 </div>
                 <p className="text-muted small mt-2 mb-0"><i className="bi bi-info-circle"></i> Halaman CV memakai pengaturan yang sudah disimpan. Untuk CV bawaan, pilih "Simpan sebagai PDF" di dialog cetak.</p>
               </Panel>
+              {isSaas && (
+                <Panel title="Galeri contoh situs" desc="Tampilkan situs Anda di halaman utama KawanCV sebagai contoh bagi pengunjung. Tim kami meninjaunya dulu sebelum tampil.">
+                  <Form.Check type="switch" id="set-showcase" className="feature-item" checked={!!site.showcase} onChange={(e) => toggleShowcase(e.target.checked)}
+                    label={<><strong>Ikut galeri</strong><small>{!site.showcase ? "Yang tampil: nama, profesi, foto, dan alamat situs yang sudah terbit." : site.showcase_ok ? "Tampil di galeri." : "Menunggu tinjauan."}</small></>} />
+                </Panel>
+              )}
             </>
           )}
 

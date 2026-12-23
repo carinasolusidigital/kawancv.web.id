@@ -74,7 +74,7 @@ export function currentSite() {
 export async function getMySite() {
   const { data, error } = await supabase
     .from("sites")
-    .select("id,slug,custom_domain,domain_verified_at,plan,pro_until,trial_used_at,status,published_at,updated_at")
+    .select("id,slug,custom_domain,domain_verified_at,plan,pro_until,trial_used_at,status,published_at,updated_at,showcase,showcase_ok,referred_by")
     .abortSignal(AbortSignal.timeout(TIMEOUT_MS))
     .limit(1)
     .maybeSingle();
@@ -94,7 +94,40 @@ export async function createSite(slug) {
     if (error.code === "23514") throw new Error("Alamat itu tidak boleh dipakai. Coba yang lain.");
     throw error;
   }
+  const site = await getMySite();
+  const ref = localStorage.getItem(REF_KEY);
+  if (ref) {
+    await supabase.rpc("set_referrer", { p_site: site.id, p_code: ref }); // best-effort: an invalid code is just ignored
+    localStorage.removeItem(REF_KEY);
+  }
   return getMySite();
+}
+
+// ---------- SaaS: referrals and the showcase gallery ----------
+const REF_KEY = "kawancv-ref";
+// Called on the sign-in page: ?ref=<slug> from a referral link, kept until the site is created (survives magic links).
+export function rememberReferral(search = window.location.search) {
+  const ref = new URLSearchParams(search).get("ref");
+  if (ref && SLUG_RE.test(ref.toLowerCase())) localStorage.setItem(REF_KEY, ref.toLowerCase());
+}
+
+export async function myReferrals() {
+  const { data, error } = await supabase.rpc("my_referrals", { p_site: mySite.id });
+  if (error) throw error;
+  return data[0] || { joined: 0, rewarded: 0 };
+}
+
+export async function setShowcase(on) {
+  const { error } = await supabase.from("sites").update({ showcase: on }).eq("id", mySite.id);
+  if (error) throw error;
+  return getMySite();
+}
+
+// Approved sites for the landing page gallery (empty when Supabase is unreachable).
+export async function listShowcase() {
+  if (!supabase) return [];
+  const { data, error } = await supabase.rpc("list_showcase");
+  return error ? [] : data;
 }
 
 // Copy the saved draft to the public site.
@@ -376,7 +409,7 @@ export const EMAIL_RE = /^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/;
 // Bump together with cvcms_version() in public/setup.sql whenever the SQL changes.
 export const SCHEMA_VERSION = 2;
 // SaaS: bump together with cvcms_saas_version() in supabase/saas/schema.sql.
-export const SAAS_SCHEMA_VERSION = 5;
+export const SAAS_SCHEMA_VERSION = 6;
 
 // "ready" | "setup" (missing or outdated SQL) | "credentials" (bad URL/key) | "error" (network etc.)
 export async function checkSetup() {

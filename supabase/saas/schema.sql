@@ -435,6 +435,7 @@ begin
                        + case p.period when 'year' then interval '1 year' else interval '1 month' end
      where id = p.site_id
        and not (plan <> 'free' and pro_until is null); -- an open-ended plan from the operator stays open-ended
+    perform public.cvcms_reward_referrer(p.site_id);
   end if;
   return p_status;
 end $$;
@@ -535,6 +536,93 @@ end $$;
 revoke all on function public.cvcms_ai_take(uuid, int) from public, anon, authenticated;
 grant execute on function public.cvcms_ai_take(uuid, int) to service_role;
 
+-- ---------- v6: showcase gallery (owner opts in, operator approves) ----------
+
+alter table public.sites add column if not exists showcase boolean not null default false;
+alter table public.sites add column if not exists showcase_ok boolean not null default false;
+grant update (showcase) on public.sites to authenticated;
+
+-- Landing page gallery: published, active, opted in and approved. Only public facts (what the site shows anyway).
+create or replace function public.list_showcase()
+returns table (slug text, domain text, name text, role text, photo text, template text)
+language sql stable security definer set search_path = public as $$
+  select s.slug,
+         case when s.domain_verified_at is not null and public.cvcms_pro(s.plan, s.pro_until) then s.custom_domain end,
+         s.published #>> '{profile,name}', s.published #>> '{profile,role}', s.published #>> '{profile,photo}', s.published ->> 'template'
+    from public.sites s
+   where s.showcase and s.showcase_ok and s.status = 'active' and s.published is not null
+   order by s.published_at desc
+   limit 24
+$$;
+revoke all on function public.list_showcase() from public;
+grant execute on function public.list_showcase() to anon, authenticated;
+
+create or replace function public.admin_showcase()
+returns table (site_id uuid, slug text, name text, approved boolean)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform public.cvcms_require_operator();
+  return query
+    select s.id, s.slug, s.published #>> '{profile,name}', s.showcase_ok
+      from public.sites s where s.showcase and s.published is not null
+     order by s.showcase_ok, s.published_at desc limit 200;
+end $$;
+
+create or replace function public.admin_set_showcase(p_site uuid, p_ok boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.cvcms_require_operator();
+  update public.sites set showcase_ok = p_ok where id = p_site;
+end $$;
+revoke all on function public.admin_showcase(), public.admin_set_showcase(uuid, boolean) from public;
+grant execute on function public.admin_showcase(), public.admin_set_showcase(uuid, boolean) to authenticated;
+
+-- ---------- v6: referrals (code = the referrer's slug; 1 month Pro when the referred site first pays) ----------
+
+alter table public.sites add column if not exists referred_by uuid references public.sites (id) on delete set null;
+alter table public.sites add column if not exists referral_rewarded_at timestamptz;
+
+-- Owner records who referred them: once, within 30 days of creating the site, before any payment, not themselves.
+create or replace function public.set_referrer(p_site uuid, p_code text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare r uuid;
+begin
+  select id into r from public.sites
+   where slug = lower(p_code) and status = 'active' and owner_id <> auth.uid();
+  if r is null then return false; end if;
+  update public.sites set referred_by = r
+   where id = p_site and owner_id = auth.uid() and referred_by is null and created_at > now() - interval '30 days'
+     and not exists (select 1 from public.payments where site_id = p_site and status = 'paid');
+  return found;
+end $$;
+revoke all on function public.set_referrer(uuid, text) from public;
+grant execute on function public.set_referrer(uuid, text) to authenticated;
+
+-- Owner's referral count: referred sites, and how many earned a reward.
+create or replace function public.my_referrals(p_site uuid) returns table (joined bigint, rewarded bigint)
+language sql stable security definer set search_path = public as $$
+  select count(*), count(referral_rewarded_at) from public.sites
+   where referred_by = p_site and public.cvcms_owns_site(p_site)
+$$;
+revoke all on function public.my_referrals(uuid) from public;
+grant execute on function public.my_referrals(uuid) to authenticated;
+
+-- Called by cvcms_apply_payment after a paid order: rewards the referrer once per referred site.
+create or replace function public.cvcms_reward_referrer(p_site uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare r uuid;
+begin
+  update public.sites set referral_rewarded_at = now()
+   where id = p_site and referred_by is not null and referral_rewarded_at is null
+  returning referred_by into r;
+  if r is null then return; end if;
+  update public.sites
+     set plan = case when plan = 'free' then 'pro' else plan end,
+         pro_until = greatest(coalesce(pro_until, now()), now()) + interval '1 month'
+   where id = r and not (plan <> 'free' and pro_until is null);
+end $$;
+revoke all on function public.cvcms_reward_referrer(uuid) from public, anon, authenticated;
+
 -- ---------- Storage (public bucket, writes limited to the owner's "<site id>/" folder) ----------
 
 insert into storage.buckets (id, name, public) values ('media', 'media', true) on conflict (id) do nothing;
@@ -558,5 +646,5 @@ create policy "saas owner deletes" on storage.objects
 
 -- ---------- Version (the app checks this; bump with SAAS_SCHEMA_VERSION in src/lib/content.js) ----------
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 5 $$;
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 6 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

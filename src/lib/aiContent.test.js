@@ -1,4 +1,4 @@
-import { applyImport, applyTranslation, cvText, toWhatsapp, translatable } from "./aiContent";
+import { applyImport, applyTailor, applyTranslation, cvText, tailorInput, toWhatsapp, translatable } from "./aiContent";
 import { localize } from "./content";
 
 const content = {
@@ -48,4 +48,25 @@ test("phone numbers become wa.me numbers; CV text has the main facts", () => {
   expect(t).toContain("Andi — Pengembang");
   expect(t).toContain("- Merawat server");
   expect(t).toContain("Tools: React");
+});
+
+test("tailored CV reorders and rewords but never drops or invents items", () => {
+  const c = {
+    ...content,
+    profile: { ...content.profile, en: { about: "old" } },
+    skills: [{ title: "A" }, { title: "B" }, { title: "C" }],
+    experience: [
+      { title: "Satu", tasks: ["x"], en: { tasks: ["old"] } },
+      { title: "Dua", tasks: ["y", "z"] },
+    ],
+    settings: { cvSource: "upload" },
+  };
+  expect(tailorInput(c).experience.map((x) => x.index)).toEqual([0, 1]);
+  const out = applyTailor(c, { role: "Data Analyst", about: "Ringkas.", skills: [2, 9, 2, 0], experience: [{ index: 1, tasks: ["z", "y", " "] }, { index: 7, tasks: ["palsu"] }] });
+  expect(out.profile).toMatchObject({ role: "Data Analyst", about: "Ringkas.", name: "Andi" });
+  expect(out.profile.en).toBeUndefined();
+  expect(out.skills.map((s) => s.title)).toEqual(["C", "A", "B"]);
+  expect(out.experience).toEqual([{ title: "Dua", tasks: ["z", "y"] }, { title: "Satu", tasks: ["x"] }]);
+  expect(out.settings.cvSource).toBe("builtin");
+  expect(c.experience[0].en).toBeDefined(); // input untouched
 });

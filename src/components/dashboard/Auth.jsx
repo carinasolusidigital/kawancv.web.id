@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Button, Form, Spinner } from "react-bootstrap";
 import { supabase } from "../../lib/supabase";
-import { EMAIL_RE, SLUG_RE, buildSetupSql, checkSetup, createSite, projectRef } from "../../lib/content";
+import { EMAIL_RE, SLUG_RE, buildSetupSql, checkSetup, createSite, projectRef, rememberReferral } from "../../lib/content";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { CopyButton } from "./ui";
 
@@ -13,6 +13,9 @@ export function Login({ allowSignup = false }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [signup, setSignup] = useState(() => allowSignup && new URLSearchParams(window.location.search).has("daftar"));
+  useEffect(() => {
+    if (allowSignup) rememberReferral();
+  }, []);
   const [sent, setSent] = useState(""); // "confirm" (sign-up) | "link" (magic link)
   const redirectTo = window.location.origin + "/admin";
 

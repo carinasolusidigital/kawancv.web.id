@@ -65,3 +65,10 @@ test("import sends the PDF as a document block before the instructions", async (
   expect(doc).toEqual({ type: "document", source: { type: "base64", media_type: "application/pdf", data: "JVBERi0xLjQK" } });
   expect(text.type).toBe("text");
 });
+
+test("tailor needs a job posting and the CV as data", async () => {
+  const w = world({ out: { role: "X", about: "", skills: [], experience: [] } });
+  expect((await w.run({ task: "tailor", job: "pendek", cv: {} })).status).toBe(400);
+  expect((await w.run({ task: "tailor", job: "Dicari analis data dengan SQL dan Python ".repeat(2), cv: { role: "Analis" } })).status).toBe(200);
+  expect(w.state.calls[0].req.messages[0].content[0].text).toContain('{"role":"Analis"}');
+});

@@ -85,3 +85,36 @@ export function cvText(c) {
     .join("\n\n")
     .slice(0, 20000);
 }
+
+// What the AI sees for a tailored CV: numbered skills and experience, so its answer can only point at real items.
+export const tailorInput = (c) => ({
+  role: c.profile?.role || "",
+  about: c.profile?.about || "",
+  skills: (c.skills || []).map((s, index) => ({ index, title: s.title, desc: s.desc })),
+  tools: c.tools || [],
+  experience: (c.experience || []).map((x, index) => ({ index, title: x.title, place: x.place, period: x.period, tasks: x.tasks || [] })),
+  education: (c.education || []).map((x) => x.title),
+});
+
+// Indices first in the order given (unknown and repeated ones dropped), then every item that was left out.
+const reorder = (list, order) => {
+  const seen = new Set(order.filter((i) => Number.isInteger(i) && i >= 0 && i < list.length));
+  return [...seen, ...list.keys()].filter((i, k, all) => all.indexOf(i) === k).map((i) => list[i]);
+};
+
+// A copy of the content shaped for one job posting, for the built-in CV (/cv?preview). Nothing is dropped,
+// only reordered and reworded; English overlays of changed items are removed so they cannot show stale text.
+export function applyTailor(content, t) {
+  const out = structuredClone(content);
+  const { en, ...profile } = out.profile || {};
+  out.profile = { ...profile, role: t.role?.trim() || profile.role, about: t.about?.trim() || profile.about };
+  out.skills = reorder(out.skills || [], t.skills || []);
+  const tasks = new Map((t.experience || []).map((x) => [x.index, (x.tasks || []).map((s) => s.trim()).filter(Boolean)]));
+  out.experience = reorder(content.experience || [], (t.experience || []).map((x) => x.index)).map((x) => {
+    const i = content.experience.indexOf(x);
+    const { en: _en, ...rest } = structuredClone(x);
+    return tasks.get(i)?.length ? { ...rest, tasks: tasks.get(i) } : rest;
+  });
+  out.settings = { ...out.settings, cvSource: "builtin" };
+  return out;
+}

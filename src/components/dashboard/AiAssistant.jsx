@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Badge, Button, Form, Spinner } from "react-bootstrap";
-import { aiAssist, currentSite } from "../../lib/content";
-import { applyImport, applyTranslation, cvText, translatable } from "../../lib/aiContent";
+import { aiAssist, currentSite, writePreview } from "../../lib/content";
+import { applyImport, applyTailor, applyTranslation, cvText, tailorInput, translatable } from "../../lib/aiContent";
 import { AI_DAILY, isPro } from "../../lib/plans";
 import { MB, Panel } from "./ui";
 
@@ -24,6 +24,7 @@ export default function AiAssistant({ content, setContent, notify, go }) {
   const [exp, setExp] = useState(0);
   const [job, setJob] = useState("");
   const [ats, setAts] = useState(null);
+  const [tailored, setTailored] = useState(null);
 
   const run = async (key, fn) => {
     setBusy(key);
@@ -73,6 +74,12 @@ export default function AiAssistant({ content, setContent, notify, go }) {
     });
 
   const checkAts = () => run("ats", async () => setAts(await aiAssist("ats", { job, cv: cvText(content) })));
+  const tailor = () => run("tailor", async () => setTailored(applyTailor(content, await aiAssist("tailor", { job, cv: tailorInput(content) }))));
+  // The built-in CV page shows the dashboard's preview draft; nothing is saved to the site.
+  const openTailored = () => {
+    writePreview(tailored);
+    window.open("/cv?preview=1", "_blank", "noopener");
+  };
 
   return (
     <>
@@ -149,14 +156,28 @@ export default function AiAssistant({ content, setContent, notify, go }) {
         </Button>
       </Panel>
 
-      <Panel title="Cek kata kunci ATS" desc="Tempel teks lowongan kerja. AI membandingkannya dengan CV Anda dan memberi saran.">
+      <Panel title="Cocokkan dengan lowongan" desc="Tempel teks lowongan kerja. AI mengecek kata kunci ATS, atau menyusun CV khusus untuk lowongan itu (urutan dan kalimat disesuaikan, tanpa fakta baru).">
         <Form.Group controlId="ai-job">
           <Form.Label>Teks lowongan</Form.Label>
           <Form.Control as="textarea" rows={6} value={job} maxLength={10000} onChange={(e) => setJob(e.target.value)} />
         </Form.Group>
-        <Button className="mt-2" variant="outline-primary" disabled={!!busy || job.trim().length < 30} onClick={checkAts}>
-          {spin("ats")}Cek CV saya
-        </Button>
+        <div className="d-flex flex-wrap gap-2 mt-2">
+          <Button variant="outline-primary" disabled={!!busy || job.trim().length < 30} onClick={checkAts}>
+            {spin("ats")}Cek CV saya
+          </Button>
+          <Button variant="outline-primary" disabled={!!busy || job.trim().length < 30} onClick={tailor}>
+            {spin("tailor")}Buat CV khusus lowongan ini
+          </Button>
+        </div>
+        {tailored && (
+          <div className="mt-3 p-3 border rounded">
+            <p className="mb-1"><b>{tailored.profile.role}</b></p>
+            <p className="small text-muted">{tailored.profile.about}</p>
+            <p className="small mb-2">Urutan keahlian dan pengalaman disesuaikan dengan lowongan. Isi situs Anda tidak berubah; CV ini hanya untuk diunduh.</p>
+            <Button className="btn-save me-2" onClick={openTailored}><i className="bi bi-file-earmark-pdf"></i> Buka dan unduh PDF</Button>
+            <Button variant="light" onClick={() => setTailored(null)}>Tutup</Button>
+          </div>
+        )}
         {ats && (
           <div className="mt-3">
             <p className="mb-1 fw-semibold">Sudah ada di CV</p>

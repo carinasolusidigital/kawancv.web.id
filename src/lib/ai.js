@@ -79,6 +79,28 @@ const TASKS = {
       },
     ],
   },
+  tailor: {
+    effort: "medium",
+    check: (b) =>
+      typeof b.job === "string" && b.job.trim().length >= 30 && b.job.length <= 10000 && b.cv && typeof b.cv === "object" && JSON.stringify(b.cv).length <= 30000,
+    schema: obj({
+      role: str,
+      about: str,
+      skills: { type: "array", items: { type: "integer" } },
+      experience: { type: "array", items: obj({ index: { type: "integer" }, tasks: strs }) },
+    }),
+    content: (b) => [
+      {
+        type: "text",
+        text:
+          "Sesuaikan CV ini untuk lowongan di bawah. role: judul profesi yang paling cocok dengan lowongan, tetap jujur terhadap CV. " +
+          "about: ringkasan 2–4 kalimat yang menonjolkan pengalaman yang relevan. skills: indeks keahlian dari yang paling relevan. " +
+          "experience: setiap pengalaman (pakai index aslinya) diurutkan dari yang paling relevan, dengan tasks yang diurutkan ulang dan dirapikan agar memakai istilah lowongan. " +
+          "Jangan menambah fakta, angka, alat, atau pengalaman yang tidak ada di CV. Tulis dalam bahasa CV.\n\n" +
+          `<lowongan>\n${b.job}\n</lowongan>\n\n<cv>\n${JSON.stringify(b.cv)}\n</cv>`,
+      },
+    ],
+  },
   import: {
     effort: "medium",
     check: (b) => typeof b.pdf === "string" && b.pdf.length <= MAX_PDF_B64 && b.pdf.startsWith("JVBER"), // base64 of "%PDF"

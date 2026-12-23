@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { Button, Spinner } from "react-bootstrap";
-import { checkout, currentSite, listPayments, startTrial } from "../../lib/content";
+import { checkout, currentSite, listPayments, myReferrals, startTrial } from "../../lib/content";
+import { ROOT_DOMAIN } from "../../lib/edition";
+import { adminUrl } from "../../lib/tenant";
 import { AI_DAILY, FREE_PORTFOLIO, FREE_STATS_DAYS, PERIOD_LABEL, PRICES, TRIAL_DAYS, isPro, rupiah } from "../../lib/plans";
-import { Panel, fmtDate } from "./ui";
+import { CopyButton, Panel, fmtDate } from "./ui";
 
 // SaaS: the site's plan, the one-time trial, paying for Pro (Midtrans) and the payment history.
 const compare = [
@@ -25,9 +27,12 @@ export default function BillingSettings({ notify, onChange }) {
   const [payments, setPayments] = useState(null);
   const [busy, setBusy] = useState("");
 
+  const [refs, setRefs] = useState(null);
   useEffect(() => {
     listPayments().then(setPayments, () => setPayments([]));
+    myReferrals().then(setRefs, () => {});
   }, []);
+  const refLink = new URL(`${adminUrl(window.location.host, ROOT_DOMAIN)}?daftar&ref=${site.slug}`, window.location.origin).href;
 
   const run = async (key, fn) => {
     setBusy(key);
@@ -100,6 +105,18 @@ export default function BillingSettings({ notify, onChange }) {
             </tbody>
           </table>
         </div>
+      </Panel>
+
+      <Panel title="Ajak teman, dapat Pro gratis" desc="Bagikan tautan ini. Setiap teman yang mendaftar lewat tautan Anda lalu membayar Pro pertama kali memberi Anda 1 bulan Pro gratis.">
+        <div className="domain-row">
+          <code className="text-break">{refLink}</code>
+          <CopyButton text={refLink} label="Salin tautan" />
+        </div>
+        {refs && (
+          <p className="text-muted small mt-2 mb-0">
+            {refs.joined} teman mendaftar · {refs.rewarded} bulan Pro sudah Anda dapat
+          </p>
+        )}
       </Panel>
 
       <Panel title="Riwayat pembayaran">

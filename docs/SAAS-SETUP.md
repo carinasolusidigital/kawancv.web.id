@@ -58,7 +58,7 @@ Cara kerja: prabayar. Setiap pesanan yang lunas menambah 1 bulan (Rp29.000) atau
 
 ## 2d. Asisten AI (Claude)
 1. Buat API key di Claude Console (console.anthropic.com → API Keys), isi `ANTHROPIC_API_KEY` di Vercel, lalu redeploy.
-2. Jalankan ulang `supabase/saas/schema.sql` (versi 5: tabel `ai_usage` untuk kuota dan `site_events` untuk statistik klik).
+2. Jalankan ulang `supabase/saas/schema.sql` (versi 6; v5 menambah `ai_usage` dan `site_events`, v6 menambah galeri dan referral).
 3. Kuota per situs per hari ada di `AI_DAILY` (`src/lib/plans.js`): Gratis 3, Pro 30. Model di `AI_MODEL` (`src/lib/ai.js`), sekarang `claude-opus-5-5`, dengan fallback sisi server bila permintaan ditolak filter keamanan.
 4. Pasang batas pengeluaran bulanan di Claude Console (Limits) sebagai pengaman biaya.
 
@@ -82,6 +82,10 @@ Jadikan akun Anda operator (sekali saja, lalu keluar dan masuk lagi agar berlaku
 update auth.users set raw_app_meta_data = raw_app_meta_data || '{"role":"operator"}' where email = 'email-anda@contoh.com';
 ```
 Panel operator di `/admin/operator` berisi daftar akun dan situs (cari email, alamat, atau domain), tombol Nonaktifkan/Aktifkan situs, dan laporan penyalahgunaan dari tombol "Laporkan situs ini" di footer setiap situs. Situs yang dinonaktifkan langsung hilang dari publik, dan pemiliknya tidak bisa menerbitkan.
+
+Tab **Galeri**: situs yang pemiliknya memilih "Ikut galeri" (menu Fitur Situs) menunggu persetujuan di sini, dan baru tampil di bagian "Contoh situs pengguna" di halaman pemasaran setelah Anda klik Setujui. Bagian itu tersembunyi selama galeri kosong.
+
+Referral: tautan ajak teman ada di menu **Paket** (`app.kawancv.web.id/admin?daftar&ref=<slug>`). Perujuk mendapat 1 bulan Pro saat situs yang dirujuk membayar pertama kali, sekali per situs. Perujuk dicatat saat situs dibuat, paling lambat 30 hari setelahnya, dan tidak bisa merujuk diri sendiri.
 
 Tindakan lain masih lewat SQL Editor:
 ```sql

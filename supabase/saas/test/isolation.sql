@@ -392,6 +392,25 @@ update public.sites set pro_until = now() + interval '1 day' where slug = 'budi'
 set role authenticated;
 select t_ok((select count(*) from public.site_visits where day = current_date - 30) = 1, 'Pro sees older stats');
 
+-- Referrals: B names A as referrer (once, not themselves); A earns a month when B first pays.
+reset role;
+update public.sites set plan = 'free', pro_until = null where slug = 'andi';
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+select t_ok(not public.set_referrer(current_setting('t.site_b')::uuid, 'budi'), 'cannot refer yourself');
+select t_ok(public.set_referrer(current_setting('t.site_b')::uuid, 'ANDI'), 'owner records a referrer');
+select t_ok(not public.set_referrer(current_setting('t.site_b')::uuid, 'andi'), 'referrer is set only once');
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select t_ok(not public.set_referrer(current_setting('t.site_b')::uuid, 'andi'), 'cannot set the referrer of someone else''s site');
+select t_ok((select joined = 1 and rewarded = 0 from public.my_referrals(current_setting('t.site_a')::uuid)), 'referrer sees the sign-up');
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+select t_ok((select count(*) from public.my_referrals(current_setting('t.site_a')::uuid) where joined > 0) = 0, 'others cannot read A''s referrals');
+do $$ begin
+  perform public.cvcms_reward_referrer(current_setting('t.site_b')::uuid);
+  raise exception 'FAIL: user rewarded a referrer';
+exception when insufficient_privilege then raise notice 'ok - users cannot trigger referral rewards';
+end $$;
+
 -- Payments
 reset role;
 update public.sites set plan = 'free', pro_until = null where slug = 'budi';
@@ -416,10 +435,13 @@ select t_ok(public.cvcms_apply_payment('kcv-1', 'paid', 1000, '{}') = 'amount_mi
 select t_ok(public.cvcms_apply_payment('kcv-1', 'paid', 29000, '{}') = 'paid', 'payment applied');
 select t_ok((select plan = 'pro' and pro_until between now() + interval '27 days' and now() + interval '32 days' from public.sites where slug = 'budi'),
   'paid month gives a month of Pro');
+select t_ok((select plan = 'pro' and pro_until between now() + interval '27 days' and now() + interval '32 days' from public.sites where slug = 'andi'),
+  'first payment gives the referrer a month of Pro');
 select t_ok(public.cvcms_apply_payment('kcv-1', 'paid', 29000, '{}') = 'already_paid', 'a repeated notification is not applied twice');
 insert into public.payments (order_id, site_id, period, amount) values ('kcv-2', current_setting('t.site_b')::uuid, 'year', 249000);
 select public.cvcms_apply_payment('kcv-2', 'paid', 249000, '{}');
 select t_ok((select pro_until > now() + interval '1 year 27 days' from public.sites where slug = 'budi'), 'renewal extends from the current end');
+select t_ok((select pro_until < now() + interval '32 days' from public.sites where slug = 'andi'), 'a referral is rewarded only once');
 select t_ok(public.cvcms_apply_payment('kcv-2', 'expired', 249000, '{}') = 'already_paid', 'a late expiry cannot undo a payment');
 
 -- ---------- Events and AI quota ----------
@@ -455,12 +477,39 @@ select t_ok(public.cvcms_ai_take(current_setting('t.site_b')::uuid, 2) and publi
   and not public.cvcms_ai_take(current_setting('t.site_b')::uuid, 2), 'AI quota stops at the daily limit');
 select t_ok((select count from public.ai_usage) = 2, 'refused requests do not grow the counter');
 
+-- ---------- Showcase gallery ----------
+reset role;
+update public.sites set showcase = false, showcase_ok = false;
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+update public.sites set showcase = true where slug = 'andi';
+do $$ begin
+  update public.sites set showcase_ok = true where slug = 'andi';
+  raise exception 'FAIL: owner approved own showcase';
+exception when insufficient_privilege then raise notice 'ok - owners cannot approve their own showcase';
+end $$;
+set role anon;
+select t_ok((select count(*) from public.list_showcase()) = 0, 'opt-in alone does not show the site');
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+select t_ok((select count(*) from public.admin_showcase() where slug = 'andi' and not approved) = 1, 'operator sees the request');
+select public.admin_set_showcase(current_setting('t.site_a')::uuid, true);
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+do $$ begin
+  perform public.admin_set_showcase(current_setting('t.site_b')::uuid, true);
+  raise exception 'FAIL: user approved a showcase';
+exception when insufficient_privilege then raise notice 'ok - only operators approve showcase';
+end $$;
+set role anon;
+select t_ok((select count(*) from public.list_showcase() where slug = 'andi') = 1, 'approved site is in the gallery');
+
 -- ---------- Suspension (operator action) ----------
 
 reset role;
 update public.sites set status = 'suspended' where slug = 'andi';
 set role anon;
 select t_ok((select count(*) from public.get_public_site('andi')) = 0, 'suspended site is hidden');
+select t_ok((select count(*) from public.list_showcase()) = 0, 'suspended site leaves the gallery');
 do $$ begin
   insert into public.site_messages (site_id, name, email, message) values (current_setting('t.site_a')::uuid, 'X', 'x@x.co', 'x');
   raise exception 'FAIL: message to suspended site';

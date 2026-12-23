@@ -1,6 +1,8 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { ROOT_DOMAIN } from "../lib/edition";
-import { adminUrl } from "../lib/tenant";
+import { listShowcase } from "../lib/content";
+import { adminUrl, siteUrl } from "../lib/tenant";
+import { getTemplate } from "../data/templates";
 import { FREE_PORTFOLIO, PRICES, TRIAL_DAYS, rupiah } from "../lib/plans";
 
 // SaaS: marketing page on the root domain (no site lives there).
@@ -46,7 +48,8 @@ const features = [
   ["bi-globe2", "Alamat sendiri", `Gratis nama.${root}, atau hubungkan domain milik Anda (Pro).`],
   ["bi-envelope-paper", "Formulir kontak", "Perekrut bisa menghubungi Anda; pesan masuk ke dashboard."],
   ["bi-translate", "Dua bahasa", "Tampilkan isi dalam Bahasa Indonesia dan Inggris."],
-  ["bi-graph-up", "Statistik kunjungan", "Lihat berapa orang yang membuka situs Anda."],
+  ["bi-graph-up", "Statistik kunjungan", "Lihat berapa orang yang membuka situs dan mengunduh CV Anda."],
+  ["bi-stars", "Asisten AI", "Impor CV dari PDF atau LinkedIn, rapikan tulisan, terjemahkan ke Inggris, dan cek kata kunci ATS."],
 ];
 
 const faqs = [
@@ -57,6 +60,32 @@ const faqs = [
   ["Bagaimana dengan data saya?", "Isi situs adalah milik Anda. Anda bisa mengubah atau menghapus akun beserta semua datanya kapan saja dari dashboard. Lihat Kebijakan Privasi."],
   ["Apakah CV-nya lolos ATS?", "Template \"Klasik ATS\" dibuat satu kolom dengan teks asli (bukan gambar), sehingga mudah dibaca sistem ATS."],
 ];
+
+// Owners who opted in and were approved by the operator; the section hides itself while empty.
+function Showcase() {
+  const [sites, setSites] = useState([]);
+  useEffect(() => {
+    listShowcase().then(setSites);
+  }, []);
+  if (!sites.length) return null;
+  return (
+    <section id="contoh" className="lp-section alt">
+      <div className="lp-wrap">
+        <h2>Contoh situs pengguna</h2>
+        <div className="lp-showcase">
+          {sites.map((x) => (
+            <a key={x.slug} className="lp-card lp-site" href={siteUrl(x.slug, root, x.domain)} target="_blank" rel="noopener noreferrer">
+              {/^https:\/\//.test(x.photo || "") ? <img src={x.photo} alt="" loading="lazy" /> : <span className="lp-site-initial">{(x.name || x.slug)[0].toUpperCase()}</span>}
+              <b>{x.name || x.slug}</b>
+              <span>{x.role}</span>
+              <small>{getTemplate(x.template).name} · {x.domain || `${x.slug}.${root}`}</small>
+            </a>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
 
 export default function Landing() {
   useEffect(() => {
@@ -106,6 +135,8 @@ export default function Landing() {
             </ol>
           </div>
         </section>
+
+        <Showcase />
 
         <section id="harga" className="lp-section">
           <div className="lp-wrap">

@@ -14,6 +14,7 @@ export default function Operator() {
   const [q, setQ] = useState("");
   const [rows, setRows] = useState(null);
   const [reports, setReports] = useState(null);
+  const [gallery, setGallery] = useState(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
 
@@ -25,9 +26,10 @@ export default function Operator() {
   const load = useCallback(async (search = "") => {
     setErr("");
     try {
-      const [s, r] = await Promise.all([rpc("admin_sites", { p_search: search }), rpc("admin_reports")]);
+      const [s, r, g] = await Promise.all([rpc("admin_sites", { p_search: search }), rpc("admin_reports"), rpc("admin_showcase")]);
       setRows(s);
       setReports(r);
+      setGallery(g);
     } catch (e) {
       setErr(e.message);
     }
@@ -61,6 +63,9 @@ export default function Operator() {
           </button>
           <button type="button" className={tab === "reports" ? "active" : ""} aria-pressed={tab === "reports"} onClick={() => setTab("reports")}>
             Laporan {reports?.length > 0 && <span className="badge bg-danger">{reports.length}</span>}
+          </button>
+          <button type="button" className={tab === "gallery" ? "active" : ""} aria-pressed={tab === "gallery"} onClick={() => setTab("gallery")}>
+            Galeri {gallery?.some((g) => !g.approved) && <span className="badge bg-warning text-dark">{gallery.filter((g) => !g.approved).length}</span>}
           </button>
         </div>
         <a href="/admin" className="ms-auto">Dashboard</a>
@@ -141,6 +146,23 @@ export default function Operator() {
                   <i className="bi bi-check2"></i> Tandai selesai
                 </Button>
               </div>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {gallery && tab === "gallery" && (
+        <section className="operator-body">
+          {gallery.length === 0 && <p className="text-muted">Belum ada situs yang ikut galeri.</p>}
+          {gallery.map((g) => (
+            <div key={g.site_id} className="operator-report d-flex flex-wrap gap-2 align-items-center">
+              <a href={siteUrl(g.slug, ROOT_DOMAIN)} target="_blank" rel="noopener noreferrer"><b>{g.slug}</b></a>
+              <span className="text-muted">{g.name}</span>
+              <span className={`domain-badge ${g.approved ? "ok" : "wait"}`}>{g.approved ? "Tampil" : "Menunggu"}</span>
+              <Button size="sm" className="ms-auto" variant={g.approved ? "light" : "outline-success"} disabled={!!busy}
+                onClick={() => act(`g${g.site_id}`, () => rpc("admin_set_showcase", { p_site: g.site_id, p_ok: !g.approved }))}>
+                {g.approved ? "Turunkan" : "Setujui"}
+              </Button>
             </div>
           ))}
         </section>
