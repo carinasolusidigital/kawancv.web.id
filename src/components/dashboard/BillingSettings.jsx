@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { Button, Spinner } from "react-bootstrap";
-import { checkout, currentSite, getAgency, listPayments, myReferrals, planCatalog } from "../../lib/content";
+import { checkout, currentSite, getAgency, listPayments, myReferrals, paymentMethods, planCatalog } from "../../lib/content";
+import PayModal from "./ManualPay";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { receiptHtml } from "../../lib/receipt";
 import { supabase } from "../../lib/supabase";
 import { dashboardUrl } from "../../lib/tenant";
-import { AGENCY_SITES, INSTITUTION_SITES, planName, AI_PER, AI_QUOTA, REVISIONS, STORAGE_MB, FREE_PORTFOLIO, FREE_STATS_DAYS, PERIOD_LABEL, TRIAL_DAYS, catalogFrom, isLive, isPro, rupiah } from "../../lib/plans";
+import { AGENCY_SITES, paymentLabel, AI_PER, AI_QUOTA, REVISIONS, STORAGE_MB, FREE_PORTFOLIO, FREE_STATS_DAYS, TRIAL_DAYS, catalogFrom, isLive, isPro, rupiah } from "../../lib/plans";
 import { CopyButton, Panel, fmtDate } from "./ui";
 
 // SaaS: the site's plan, the 30-day trial, paying for Pro (Midtrans) and the payment history.
@@ -32,14 +33,18 @@ export default function BillingSettings({ notify, onChange }) {
   const [payments, setPayments] = useState(null);
   const [busy, setBusy] = useState("");
 
-  const [{ plans, prices: PRICES }, setCatalog] = useState(catalogFrom);
-  const yearSaving = Math.round((1 - PRICES.year / (PRICES.month * 12)) * 100);
+  const [plans, setCatalog] = useState(catalogFrom);
+  const offered = plans.filter((x) => x.active);
   const [refs, setRefs] = useState(null);
+  const [methods, setMethods] = useState([]);
+  const [pay, setPay] = useState(null); // open payment dialog
+
   const [agency, setAgency] = useState(null);
   useEffect(() => {
     getAgency().then(setAgency, () => {});
     planCatalog().then(setCatalog);
     listPayments().then(setPayments, () => setPayments([]));
+    paymentMethods().then(setMethods, () => {});
     myReferrals().then(setRefs, () => {});
   }, []);
   const refLink = new URL(`${dashboardUrl(window.location.host, ROOT_DOMAIN)}?daftar&ref=${site.slug}`, window.location.origin).href;
@@ -52,6 +57,16 @@ export default function BillingSettings({ notify, onChange }) {
     else window.location.assign(url);
   };
 
+  // No manual methods set up: straight to Midtrans as before.
+  const buy = (plan, dur, price, key) => {
+    if (!methods.length) return run(key, () => checkout(plan.id, dur));
+    setPay({ plan: plan.id, dur, price, label: `${plan.name} ${dur === "year" ? "1 tahun" : "1 bulan"}`, key });
+  };
+  const paid = (text) => {
+    setPay(null);
+    notify("success", text);
+    listPayments().then(setPayments, () => {});
+  };
   const run = async (key, fn) => {
     setBusy(key);
     try {
@@ -94,53 +109,47 @@ export default function BillingSettings({ notify, onChange }) {
         )}
       </Panel>
 
-      {!(pro && !site.pro_until) && ( // open-ended Pro (set by the operator) has nothing to buy
-        <Panel title={`${pro ? "Perpanjang" : "Upgrade ke"} ${plans.pro.name}`} desc={`${plans.pro.description} Bayar dengan QRIS, transfer bank (Virtual Account), atau e-wallet lewat Midtrans. Waktu ditambahkan ke sisa masa aktif Anda.`}>
-          <div className="price-options">
-            {["month", "year"].map((period) => (
-              <button key={period} type="button" className="price-option" onClick={() => run(period, () => checkout(period))} disabled={!!busy}>
-                <span>{plans.pro.name} {PERIOD_LABEL[period]}</span>
-                <strong>{rupiah(PRICES[period])}</strong>
-                {period === "year" && <em>Hemat {yearSaving}%</em>}
-                {busy === period && <Spinner size="sm" />}
-              </button>
-            ))}
-          </div>
-          <p className="text-muted small mt-3 mb-0">Prabayar, tidak diperpanjang otomatis. Kami tidak menyimpan data kartu atau rekening Anda.</p>
+      {agency && (
+        <Panel title="Paket akun Anda">
+          <p className="mb-0">
+            <span className="plan-badge pro"><i className="bi bi-people"></i> {(agency.kind || (agency.max_sites > AGENCY_SITES ? "institution" : "agency")) === "institution" ? "Institusi" : "Agensi"}</span>{" "}
+            <span className="text-muted">{agency.max_sites} situs, aktif sampai {fmtDate(agency.until)}</span>
+          </p>
         </Panel>
       )}
 
-      <Panel title={`Paket ${plans.agency.name}`} desc={plans.agency.description}>
-        {agency && (
-          <p className="mb-3">
-            <span className="plan-badge pro"><i className="bi bi-people"></i> {agency.max_sites > AGENCY_SITES ? "Institusi" : "Agensi"}</span>{" "}
-            <span className="text-muted">{agency.max_sites} situs, aktif sampai {fmtDate(agency.until)}</span>
-          </p>
-        )}
-        <div className="price-options">
-          {["agency-month", "agency-year"].map((period) => (
-            <button key={period} type="button" className="price-option" onClick={() => run(period, () => checkout(period))} disabled={!!busy}>
-              <span>{plans.agency.name} {PERIOD_LABEL[period]}</span>
-              <strong>{rupiah(PRICES[period])}</strong>
-              {period === "agency-year" && <em>2 bulan gratis</em>}
-              {busy === period && <Spinner size="sm" />}
-            </button>
-          ))}
-        </div>
-        <p className="text-muted small mt-3 mb-0">Setelah lunas, menu situs di kiri atas menampilkan "Tambah situs". Situs yang sudah ada otomatis ikut Pro.</p>
-      </Panel>
-
-      <Panel title={`Paket ${plans.institution.name}`} desc={plans.institution.description}>
-        <div className="price-options">
-          <button type="button" className="price-option" onClick={() => run("institution-year", () => checkout("institution-year"))} disabled={!!busy}>
-            <span>{plans.institution.name} {PERIOD_LABEL["institution-year"]}</span>
-            <strong>{rupiah(PRICES["institution-year"])}</strong>
-            <em>{rupiah(Math.round(PRICES["institution-year"] / INSTITUTION_SITES))}/siswa</em>
-            {busy === "institution-year" && <Spinner size="sm" />}
-          </button>
-        </div>
-        <p className="text-muted small mt-3 mb-0">Butuh faktur atau pembayaran lewat bendahara? Hubungi kami dari halaman utama.</p>
-      </Panel>
+      {offered.map((plan) => {
+        if (plan.kind === "pro" && pro && !site.pro_until) return null; // open-ended Pro (set by the operator) has nothing to buy
+        const options = [["month", plan.price_month], ["year", plan.price_year]].filter(([, price]) => price > 0);
+        const saving = plan.price_month ? Math.round((1 - plan.price_year / (plan.price_month * 12)) * 100) : 0;
+        const title = plan.kind === "pro" ? `${pro ? "Perpanjang" : "Upgrade ke"} ${plan.name}` : `Paket ${plan.name}`;
+        const desc = plan.kind === "pro"
+          ? `${plan.description} Bayar dengan QRIS, transfer bank (Virtual Account), atau e-wallet lewat Midtrans. Waktu ditambahkan ke sisa masa aktif Anda.`
+          : `${plan.description} ${plan.max_sites} situs, semuanya Pro.`;
+        return (
+          <Panel key={plan.id} title={title} desc={desc}>
+            <div className="price-options">
+              {options.map(([dur, price]) => {
+                const key = `${plan.id}-${dur}`;
+                return (
+                  <button key={dur} type="button" className="price-option" onClick={() => buy(plan, dur, price, key)} disabled={!!busy}>
+                    <span>{plan.name} {dur === "year" ? "1 tahun" : "1 bulan"}</span>
+                    <strong>{rupiah(price)}</strong>
+                    {dur === "year" && saving > 0 && <em>Hemat {saving}%</em>}
+                    {dur === "year" && plan.kind === "institution" && <em>{rupiah(Math.round(price / plan.max_sites))}/siswa</em>}
+                    {busy === key && <Spinner size="sm" />}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-muted small mt-3 mb-0">
+              {plan.kind === "pro" && "Prabayar, tidak diperpanjang otomatis. Kami tidak menyimpan data kartu atau rekening Anda."}
+              {plan.kind === "agency" && 'Setelah lunas, menu situs di kiri atas menampilkan "Tambah situs". Situs yang sudah ada otomatis ikut Pro.'}
+              {plan.kind === "institution" && "Butuh faktur atau pembayaran lewat bendahara? Hubungi kami dari halaman utama."}
+            </p>
+          </Panel>
+        );
+      })}
 
       <Panel title="Perbandingan paket">
         <div className="table-responsive">
@@ -176,11 +185,19 @@ export default function BillingSettings({ notify, onChange }) {
                 {payments.map((p) => (
                   <tr key={p.order_id}>
                     <td>{fmtDate(p.paid_at || p.created_at)}</td>
-                    <td>{planName(p.period, plans)} {PERIOD_LABEL[p.period]}</td>
+                    <td>{paymentLabel(p, plans)}</td>
                     <td>{rupiah(p.amount)}</td>
-                    <td>{statusLabel[p.status] || p.status}</td>
+                    <td>
+                      {p.method === "manual" && p.status === "pending" ? (p.proof_at ? "Menunggu konfirmasi admin" : "Menunggu bukti bayar") : statusLabel[p.status] || p.status}
+                      {p.method === "manual" && p.status === "failed" && p.note && <div className="small text-danger">{p.note}</div>}
+                    </td>
                     <td><code>{p.order_id}</code></td>
-                    <td>{p.status === "paid" && <Button size="sm" variant="light" onClick={() => openReceipt(p)}><i className="bi bi-receipt"></i> Kuitansi</Button>}</td>
+                    <td>
+                      {p.status === "paid" && <Button size="sm" variant="light" onClick={() => openReceipt(p)}><i className="bi bi-receipt"></i> Kuitansi</Button>}
+                      {p.method === "manual" && p.status === "pending" && !p.proof_at && (
+                        <Button size="sm" className="btn-save" onClick={() => setPay({ order: p })}><i className="bi bi-upload"></i> Bayar & kirim bukti</Button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -188,6 +205,15 @@ export default function BillingSettings({ notify, onChange }) {
           </div>
         )}
       </Panel>
+      {pay && (
+        <PayModal
+          pay={pay}
+          methods={methods}
+          onClose={() => { setPay(null); listPayments().then(setPayments, () => {}); }}
+          onDone={paid}
+          onMidtrans={() => { const p = pay; setPay(null); run(p.key, () => checkout(p.plan, p.dur)); }}
+        />
+      )}
     </>
   );
 }

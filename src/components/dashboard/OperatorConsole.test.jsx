@@ -1,29 +1,53 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { PaymentsTab, PricesTab } from "./OperatorConsole";
+import { MethodsTab, PaymentsTab, PricesTab } from "./OperatorConsole";
 
 vi.mock("../../lib/supabase", () => ({ supabase: null }));
 
-test("price form sends name, description and prices; Institution has no monthly price", async () => {
+const plans = [
+  { id: "pro", kind: "pro", name: "Pro", description: "x", price_month: 29000, price_year: 249000, active: true, sort: 1, updated_at: "2026-12-01T00:00:00Z" },
+  { id: "institution", kind: "institution", name: "Institusi", description: "", price_month: null, price_year: 2500000, max_sites: 300, active: true, sort: 3, updated_at: "2026-12-01T00:00:00Z" },
+];
+
+test("prices tab edits a package, keeping its id, kind and visibility", async () => {
   const calls = [];
   const rpc = async (name, args) => calls.push({ name, args });
   const onSaved = vi.fn();
-  render(
-    <PricesTab
-      rpc={rpc}
-      onSaved={onSaved}
-      rows={[
-        { id: "pro", name: "Pro", description: "x", price_month: 29000, price_year: 249000, updated_at: "2026-12-01T00:00:00Z" },
-        { id: "institution", name: "Institusi", description: "", price_month: null, price_year: 2500000, updated_at: "2026-12-01T00:00:00Z" },
-      ]}
-    />,
-  );
-  expect(screen.getAllByLabelText("Harga per bulan (Rp)")).toHaveLength(1);
-  fireEvent.change(screen.getAllByLabelText("Nama paket")[0], { target: { value: "Premium" } });
-  fireEvent.change(screen.getAllByLabelText("Harga per bulan (Rp)")[0], { target: { value: "39000" } });
-  fireEvent.click(screen.getAllByRole("button", { name: "Simpan" })[0]);
+  render(<PricesTab rpc={rpc} onSaved={onSaved} rows={plans} />);
+  fireEvent.click(screen.getAllByRole("button", { name: /Ubah/ })[0]);
+  expect(screen.getByLabelText("Jenis")).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Nama paket"), { target: { value: "Premium" } });
+  fireEvent.change(screen.getByLabelText("Harga per bulan (Rp)"), { target: { value: "39000" } });
+  fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
   expect(await screen.findByText(/Tersimpan/)).toBeInTheDocument();
-  expect(calls[0]).toEqual({ name: "admin_set_plan", args: { p_id: "pro", p_name: "Premium", p_description: "x", p_month: 39000, p_year: 249000 } });
+  expect(calls[0]).toEqual({ name: "admin_save_plan", args: { p_id: "pro", p_kind: "pro", p_name: "Premium", p_description: "x", p_month: 39000, p_year: 249000, p_sites: null, p_active: true, p_sort: 1 } });
   expect(onSaved).toHaveBeenCalled();
+});
+
+test("prices tab adds a package with an id from its name, and hides one after confirming", async () => {
+  const calls = [];
+  const rpc = async (name, args) => calls.push({ name, args });
+  render(<PricesTab rpc={rpc} onSaved={() => {}} rows={plans} />);
+  fireEvent.click(screen.getByRole("button", { name: /Tambah paket/ }));
+  fireEvent.change(screen.getByLabelText("Nama paket"), { target: { value: "Agensi Besar" } });
+  fireEvent.change(screen.getByLabelText("Jenis"), { target: { value: "agency" } });
+  fireEvent.change(screen.getByLabelText("Harga per tahun (Rp)"), { target: { value: "2900000" } });
+  fireEvent.change(screen.getByLabelText("Jumlah situs"), { target: { value: "25" } });
+  fireEvent.click(screen.getAllByRole("button", { name: "Tambah paket" }).at(-1));
+  expect(await screen.findByText("Paket Agensi Besar ditambahkan.")).toBeInTheDocument();
+  expect(calls[0].args).toMatchObject({ p_id: "agensi-besar", p_kind: "agency", p_month: null, p_year: 2900000, p_sites: 25, p_active: true });
+
+  window.confirm = () => true;
+  fireEvent.click(screen.getAllByRole("button", { name: /Sembunyikan/ })[1]);
+  expect(await screen.findByText("Paket Institusi disembunyikan.")).toBeInTheDocument();
+  expect(calls[1].args).toMatchObject({ p_id: "institution", p_kind: "institution", p_sites: 300, p_active: false });
+});
+
+test("a new package can't reuse the name of an existing one", () => {
+  render(<PricesTab rpc={async () => {}} onSaved={() => {}} rows={plans} />);
+  fireEvent.click(screen.getByRole("button", { name: /Tambah paket/ }));
+  fireEvent.change(screen.getByLabelText("Nama paket"), { target: { value: "Pro" } });
+  expect(screen.getByText("Sudah ada paket dengan nama ini.")).toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: "Tambah paket" }).at(-1)).toBeDisabled();
 });
 
 test("payments tab filters by status and totals what is paid", () => {
@@ -39,4 +63,54 @@ test("payments tab filters by status and totals what is paid", () => {
   expect(screen.getAllByRole("row")).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: "Gagal/kedaluwarsa" }));
   expect(screen.getByText("akun dihapus")).toBeInTheDocument();
+});
+
+test("payment methods: add a bank account, then delete it after confirming", async () => {
+  const saved = [];
+  const removed = [];
+  const { rerender } = render(<MethodsTab rows={[]} save={async (r) => saved.push(r)} remove={async (id) => removed.push(id)} />);
+  expect(screen.getByText(/Belum ada metode manual/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Tambah metode/ }));
+  fireEvent.change(screen.getByLabelText("Nama metode"), { target: { value: "Transfer BCA" } });
+  fireEvent.change(screen.getByLabelText("Nama bank"), { target: { value: "BCA" } });
+  fireEvent.change(screen.getByLabelText("Nomor rekening"), { target: { value: "1234567890" } });
+  fireEvent.change(screen.getByLabelText("Nama pemilik rekening"), { target: { value: "PT Carina" } });
+  fireEvent.change(screen.getByLabelText("Biaya admin (Rp)"), { target: { value: "2500" } });
+  fireEvent.click(screen.getAllByRole("button", { name: "Tambah metode" }).at(-1));
+  expect(await screen.findByText("Metode Transfer BCA ditambahkan.")).toBeInTheDocument();
+  expect(saved[0]).toMatchObject({ kind: "bank", name: "Transfer BCA", bank_name: "BCA", account_number: "1234567890", account_name: "PT Carina", fee: 2500, active: true });
+
+  rerender(<MethodsTab rows={[{ id: "m1", ...saved[0] }]} save={async () => {}} remove={async (id) => removed.push(id)} />);
+  expect(screen.getByText(/BCA · 1234567890 · a.n. PT Carina · biaya Rp2.500/)).toBeInTheDocument();
+  window.confirm = () => true;
+  fireEvent.click(screen.getByRole("button", { name: /Hapus/ }));
+  expect(await screen.findByText("Metode Transfer BCA dihapus.")).toBeInTheDocument();
+  expect(removed).toEqual(["m1"]);
+});
+
+test("a QRIS method needs its image", async () => {
+  const save = vi.fn();
+  render(<MethodsTab rows={[]} save={save} remove={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: /Tambah metode/ }));
+  fireEvent.change(screen.getByLabelText("Jenis"), { target: { value: "qris" } });
+  fireEvent.change(screen.getByLabelText("Nama metode"), { target: { value: "QRIS" } });
+  fireEvent.click(screen.getAllByRole("button", { name: "Tambah metode" }).at(-1));
+  expect(await screen.findByText("Unggah gambar QRIS dulu.")).toBeInTheDocument();
+  expect(save).not.toHaveBeenCalled();
+});
+
+test("manual orders with a proof can be approved from the payments tab", async () => {
+  const calls = [];
+  const onChanged = vi.fn();
+  const rows = [
+    { order_id: "m", created_at: "2026-12-01", period: "year", plan: "pro", amount: 251500, status: "pending", method: "manual", method_name: "Transfer BCA", proof_path: "s/m.jpg", proof_at: "2026-12-01", email: "a@x.id", slug: "a" },
+    { order_id: "o", created_at: "2026-12-01", period: "month", amount: 29000, status: "pending", method: "midtrans", email: "b@x.id", slug: "b" },
+  ];
+  render(<PaymentsTab rows={rows} rpc={async (n, a) => calls.push({ n, a })} onChanged={onChanged} />);
+  fireEvent.click(screen.getByRole("button", { name: /Perlu dicek \(1\)/ }));
+  expect(screen.getAllByRole("row")).toHaveLength(2);
+  window.confirm = () => true;
+  fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
+  await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
+  expect(calls[0]).toEqual({ n: "admin_review_payment", a: { p_order: "m", p_ok: true, p_note: "" } });
 });

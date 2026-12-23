@@ -46,7 +46,18 @@ Domains: tambahkan `kawancv.web.id` dan `app.kawancv.web.id`. Situs pengguna ada
 3. Isi `MIDTRANS_SERVER_KEY` (dan `MIDTRANS_PRODUCTION=true` saat siap), lalu redeploy.
 4. Coba di sandbox: menu **Paket** → bayar → pakai simulator pembayaran Midtrans. Status di Riwayat pembayaran berubah menjadi Lunas, dan masa Pro bertambah.
 
-Cara kerja: prabayar. Setiap pesanan yang lunas menambah 1 bulan (Rp29.000) atau 1 tahun (Rp249.000), dihitung dari akhir masa Pro yang sedang berjalan. Notifikasi Midtrans hanya dipercaya kalau tanda tangannya cocok dengan server key, dan setiap pesanan hanya diterapkan sekali. Harga ada di `src/lib/plans.js`.
+Cara kerja: prabayar. Setiap pesanan yang lunas menambah 1 bulan (Rp29.000) atau 1 tahun (Rp249.000), dihitung dari akhir masa Pro yang sedang berjalan. Notifikasi Midtrans hanya dipercaya kalau tanda tangannya cocok dengan server key, dan setiap pesanan hanya diterapkan sekali. Harga diatur dari panel admin, tab Harga (tabel `plan_catalog`).
+
+## 2b-2. Pembayaran manual: QRIS dan transfer bank (skema v14)
+Tidak perlu kunci apa pun. Di panel admin, tab **Metode bayar**, tambahkan metode:
+- jenis (Transfer bank atau QRIS) dan nama metode;
+- untuk bank: nama bank, nomor rekening, dan nama pemilik rekening;
+- untuk QRIS: gambar QRIS;
+- logo bank (opsional), biaya admin dalam rupiah (ditambahkan ke harga paket), dan urutan tampil.
+
+Metode bisa disembunyikan sementara atau dihapus. Pesanan yang sudah ada tetap menyimpan nama dan nomor rekening metodenya.
+
+Begitu ada satu metode aktif, tombol harga di menu **Paket** membuka pilihan cara bayar: otomatis lewat Midtrans, atau salah satu metode manual. Pengguna lalu melihat nomor rekening atau QRIS dan jumlah yang harus ditransfer, lalu mengunggah bukti (JPG/PNG/WebP/PDF, maksimal 5 MB). Bukti disimpan di bucket privat `payment-proofs`: hanya pemilik situs dan operator yang bisa membukanya. Di tab **Pembayaran**, filter **Perlu dicek** menampilkan pesanan yang sudah ada buktinya. Klik **Bukti** untuk melihatnya, lalu **Setujui** (paket langsung aktif, sama seperti lewat Midtrans) atau **Tolak** dengan alasan yang dilihat pengguna. Setiap situs paling banyak punya 3 pesanan manual yang menunggu.
 
 ## 2c. Notifikasi email pesan masuk (Pro, Resend)
 1. Resend → Domains: tambahkan dan verifikasi `kawancv.web.id`, dengan catatan DNS dari Resend. Buat API key.
@@ -108,7 +119,7 @@ Tab lain di panel operator:
 - **Ringkasan**: angka utama (akun, situs, Pro, pendapatan 30 hari, kunjungan, AI) dan tabel penghasilan per bulan 12 bulan terakhir.
 - **Pengguna**: semua akun dengan tanggal daftar, terakhir masuk, jumlah situs, situs Pro, total bayar, dan masa Agensi/Institusi.
 - **Pembayaran**: semua pesanan (menunggu, lunas, gagal, kedaluwarsa) dengan akun dan situsnya, total lunas, dan tombol Unduh CSV untuk pembukuan.
-- **Harga**: nama paket, deskripsi, dan harga bulanan/tahunan Pro, Agensi, dan Institusi (tabel `plan_catalog`). Perubahan langsung tampil di halaman depan dan menu Paket dan dipakai untuk pesanan baru; pesanan lama tetap dengan harganya. `PRICES` dan `DEFAULT_PLANS` di `src/lib/plans.js` hanya cadangan bila tabel tidak terbaca.
+- **Harga** (skema v13): tambah, ubah, sembunyikan, dan tampilkan lagi paket (tabel `plan_catalog`). Paket baru memilih jenis Pro, Agensi, atau Institusi. Fiturnya mengikuti jenis itu; yang diatur adalah nama, deskripsi, harga bulanan (kosong = tahunan saja), harga tahunan, jumlah situs (Agensi/Institusi), dan urutan tampil. Jenis paket yang sudah ada tidak bisa diubah. Paket tidak bisa dihapus permanen: yang disembunyikan tidak tampil dan tidak bisa dibeli, tetapi pembeli lama tetap aktif dan riwayat pembayaran tetap menyebut namanya. Setiap pesanan menyimpan paket dan jumlah situsnya saat checkout, jadi perubahan harga tidak mengubah pesanan yang sudah dibuat. `DEFAULT_PLANS` di `src/lib/plans.js` hanya cadangan bila tabel tidak terbaca.
 
 Tab **Galeri**: situs yang pemiliknya memilih "Ikut galeri" (menu Fitur Situs) menunggu persetujuan di sini, dan baru tampil di bagian "Contoh situs pengguna" di halaman pemasaran setelah Anda klik Setujui. Bagian itu tersembunyi selama galeri kosong.
 

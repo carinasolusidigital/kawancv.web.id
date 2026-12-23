@@ -8,34 +8,41 @@ export const FREE_STATS_DAYS = 7;
 // Video file extensions (portfolio videos are Pro only); the SQL cvcms_is_video() uses the same list.
 export const VIDEO_EXT = "mp4|webm|ogg|ogv|mov|m4v";
 export const isVideo = (url = "") => new RegExp(`\\.(${VIDEO_EXT})$`).test(String(url).split(/[?#]/)[0].toLowerCase());
-export const PRICES = { month: 29000, year: 249000, "agency-month": 149000, "agency-year": 1490000, "institution-year": 2500000 };
-export const PERIOD_LABEL = { month: "1 bulan", year: "1 tahun", "agency-month": "1 bulan", "agency-year": "1 tahun", "institution-year": "1 tahun" };
-// Sites per account on these plans; the SQL (cvcms_apply_payment) sets the same numbers.
+// payments.period values (payments_period_check in the SQL): kind + month/year.
+export const PERIOD_LABEL = { month: "1 bulan", year: "1 tahun", "agency-month": "1 bulan", "agency-year": "1 tahun", "institution-month": "1 bulan", "institution-year": "1 tahun" };
+// Sites per account on these plans when a payment has no site count of its own (cvcms_apply_payment).
 export const AGENCY_SITES = 10;
 export const INSTITUTION_SITES = 300;
-// Package names, descriptions and prices are edited by the operator (table plan_catalog, panel Harga).
-// These defaults are what the SQL seeds, and the fallback when the table can't be read.
+// What a package grants. The operator adds packages of these kinds (table plan_catalog, panel Harga);
+// the features of a kind live in the SQL, only name, description, prices and site count vary.
+export const PLAN_KINDS = { pro: "Pro (1 situs)", agency: "Agensi (banyak situs, undang klien)", institution: "Institusi (banyak situs, impor CSV siswa)" };
+// The seeded packages; also the fallback when plan_catalog can't be read. price_month null = yearly only.
 export const DEFAULT_PLANS = {
-  pro: { name: "Pro", description: "Semua template, domain sendiri, dua bahasa, dan statistik 1 tahun." },
-  agency: { name: "Agensi", description: `Hingga ${AGENCY_SITES} situs Pro dalam satu akun, undang klien sebagai editor.` },
-  institution: { name: "Institusi", description: `${INSTITUTION_SITES} situs siswa, impor daftar siswa dari CSV, dan merek institusi.` },
+  pro: { kind: "pro", name: "Pro", description: "Semua template, domain sendiri, dua bahasa, dan statistik 1 tahun.", price_month: 29000, price_year: 249000, max_sites: null, sort: 1 },
+  agency: { kind: "agency", name: "Agensi", description: `Hingga ${AGENCY_SITES} situs Pro dalam satu akun, undang klien sebagai editor.`, price_month: 149000, price_year: 1490000, max_sites: AGENCY_SITES, sort: 2 },
+  institution: { kind: "institution", name: "Institusi", description: `${INSTITUTION_SITES} situs siswa, impor daftar siswa dari CSV, dan merek institusi.`, price_month: null, price_year: 2500000, max_sites: INSTITUTION_SITES, sort: 3 },
 };
+// Legacy payment period -> kind ("agency-year" -> agency). New payments also carry plan and sites.
 export const planOf = (period = "") => (period.startsWith("institution") ? "institution" : period.startsWith("agency") ? "agency" : "pro");
-// plan_catalog rows -> { plans: {pro: {name, description}, ...}, prices: {month: 29000, ...} }, defaults filled in.
+// Kind + "month"|"year" -> the payments.period value the SQL understands.
+export const periodOf = (kind, dur) => (kind === "pro" ? dur : `${kind}-${dur}`);
+// plan_catalog rows -> every package, defaults for the seeded ones filled in, sorted. Hidden ones
+// (active false) stay in the list so old payments keep their names; pages show only active ones.
 export function catalogFrom(rows) {
-  const byId = Object.fromEntries((Array.isArray(rows) ? rows : []).map((r) => [r.id, r]));
-  const plans = Object.fromEntries(
-    Object.entries(DEFAULT_PLANS).map(([id, d]) => [id, { name: byId[id]?.name || d.name, description: byId[id]?.description ?? d.description }]),
-  );
-  const prices = Object.fromEntries(
-    Object.entries(PRICES).map(([period, p]) => {
-      const v = byId[planOf(period)]?.[period.endsWith("year") ? "price_year" : "price_month"];
-      return [period, v > 0 ? v : p];
-    }),
-  );
-  return { plans, prices };
+  const list = Array.isArray(rows) && rows.length ? rows : Object.entries(DEFAULT_PLANS).map(([id, d]) => ({ id, ...d, active: true }));
+  return list
+    .map((r) => {
+      const d = DEFAULT_PLANS[r.id] || {};
+      const kind = r.kind || d.kind || "pro";
+      return { ...d, ...r, kind, name: r.name || d.name || r.id, description: r.description ?? d.description ?? "", active: r.active !== false, max_sites: kind === "pro" ? null : r.max_sites || d.max_sites || (kind === "institution" ? INSTITUTION_SITES : AGENCY_SITES) };
+    })
+    .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || a.price_year - b.price_year);
 }
-export const planName = (period = "", plans = DEFAULT_PLANS) => plans[planOf(period)].name;
+// "Pro 1 tahun" for a payment row { plan, period }.
+export function paymentLabel(p = {}, list = catalogFrom()) {
+  const plan = list.find((x) => x.id === (p.plan || planOf(p.period))) || DEFAULT_PLANS[planOf(p.period)];
+  return `${plan.name} ${PERIOD_LABEL[p.period] || p.period || ""}`.trim();
+}
 // No free-forever plan: one 30-day trial per account with the free features (trial_until, set by the SQL).
 export const TRIAL_DAYS = 30;
 // AI requests per site: free per calendar month, Pro per day (cvcms_ai_take). shortcut: move to per-plan

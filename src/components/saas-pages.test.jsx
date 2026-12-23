@@ -8,7 +8,7 @@ vi.mock("../lib/supabase", () => {
   const ok = (data) => Promise.resolve({ data, error: null });
   return {
     supabase: {
-      from: (t) => ({ insert: (row) => (calls.push({ t, row }), ok(null)), select: () => Object.assign(ok([]), { order: () => ok([]) }) }),
+      from: (t) => ({ insert: (row) => (calls.push({ t, row }), ok(null)), select: () => { const q = Object.assign(ok([]), { order: () => q }); return q; } }),
       rpc: (name) => (calls.push({ rpc: name }), rpcError ? Promise.resolve({ data: null, error: rpcError }) : ok([])),
       auth: {
         signInWithOtp: (args) => (calls.push({ otp: args }), ok({})),
@@ -74,6 +74,19 @@ test("operator panel tells non-operators no", async () => {
   render(<Operator />);
   expect(await screen.findByText(/bukan operator/)).toBeInTheDocument();
   await waitFor(() => expect(calls.some((c) => c.rpc === "admin_sites")).toBe(true));
+});
+
+test("admin panel opens the tab named in the URL hash and keeps it in the hash", async () => {
+  rpcError = null;
+  window.history.replaceState(null, "", "/admin#reports");
+  window.scrollTo = () => {};
+  render(<Operator />);
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Laporan");
+  expect(await screen.findByText("Tidak ada laporan terbuka.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Pengguna" }));
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Pengguna");
+  expect(window.location.hash).toBe("#users");
+  window.history.replaceState(null, "", "/");
 });
 
 test("white-label footer shows the agency instead of KawanCV, and links only to https", () => {

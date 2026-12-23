@@ -130,7 +130,7 @@ export async function createSite(slug) {
 // ---------- SaaS: Agency plan and client editors ----------
 // The user's running Agency/Institution plan { until, max_sites, brand_name, brand_url }, or null.
 export async function getAgency() {
-  const { data, error } = await supabase.from("agencies").select("until,max_sites,brand_name,brand_url").maybeSingle();
+  const { data, error } = await supabase.from("agencies").select("until,max_sites,kind,brand_name,brand_url").maybeSingle();
   if (error) throw error;
   return data && new Date(data.until) > new Date() ? data : null;
 }
@@ -193,7 +193,7 @@ export async function updateSite(patch) {
 let catalog = null;
 export function planCatalog() {
   if (!supabase) return Promise.resolve(catalogFrom());
-  catalog ||= supabase.from("plan_catalog").select("id,name,description,price_month,price_year").then(({ data }) => catalogFrom(data), () => catalogFrom());
+  catalog ||= supabase.from("plan_catalog").select("id,kind,name,description,price_month,price_year,max_sites,active,sort").then(({ data }) => catalogFrom(data), () => catalogFrom());
   return catalog;
 }
 export const resetPlanCatalog = () => (catalog = null);
@@ -256,10 +256,47 @@ export async function domainRequest(method, body) {
 }
 
 // ---------- SaaS: Pro plan ----------
-// Midtrans hosted payment page for a month or a year of Pro.
-export async function checkout(period) {
-  const { redirect_url } = await callApi("/api/billing", "POST", { period });
+// Midtrans hosted payment page for a package (plan_catalog id) and "month" | "year".
+export async function checkout(plan, period) {
+  const { redirect_url } = await callApi("/api/billing", "POST", { plan, period });
   window.location.assign(redirect_url);
+}
+
+// ---------- SaaS: manual payment (QRIS / bank transfer set by the operator, schema v14) ----------
+export const PROOF_BUCKET = "payment-proofs";
+export async function paymentMethods() {
+  const { data, error } = await supabase.from("payment_methods").select("*").order("sort").order("name");
+  if (error) throw error;
+  return data;
+}
+// -> { order_id, amount } (package price + the method's fee)
+export async function createManualOrder(plan, dur, method) {
+  const { data, error } = await supabase.rpc("create_manual_order", { p_site: mySite.id, p_plan: plan, p_dur: dur, p_method: method });
+  if (error) throw error;
+  return data[0];
+}
+export async function submitPaymentProof(orderId, file) {
+  if (file.size > 5 * 1048576) throw new Error("File bukti maksimal 5 MB.");
+  const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
+  const path = `${mySite.id}/${orderId}-${Date.now().toString(36)}.${ext}`;
+  const up = await supabase.storage.from(PROOF_BUCKET).upload(path, file, { contentType: file.type });
+  if (up.error) throw new Error(/mime|type/i.test(up.error.message) ? "Bukti harus gambar (JPG, PNG, WebP) atau PDF." : up.error.message);
+  const { error } = await supabase.rpc("submit_payment_proof", { p_order: orderId, p_path: path });
+  if (error) throw error;
+}
+// Operator: bank logo or QRIS image (public, media/_payment/).
+export async function uploadPaymentImage(file) {
+  const ext = (file.name.split(".").pop() || "png").toLowerCase();
+  const path = `_payment/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await supabase.storage.from(BUCKET).upload(path, file, { cacheControl: "31536000", contentType: file.type });
+  if (error) throw error;
+  return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+}
+// Operator or owner: a 10-minute link to a private proof.
+export async function proofUrl(path) {
+  const { data, error } = await supabase.storage.from(PROOF_BUCKET).createSignedUrl(path, 600);
+  if (error) throw error;
+  return data.signedUrl;
 }
 
 // AI assistant (api/ai.js holds the Claude key): improve, translate, ats or import.
@@ -268,7 +305,7 @@ export const aiAssist = (task, body) => callApi("/api/ai", "POST", { task, ...bo
 export async function listPayments() {
   const { data, error } = await supabase
     .from("payments")
-    .select("order_id,period,amount,status,created_at,paid_at")
+    .select("order_id,period,plan,amount,status,created_at,paid_at,method,method_id,method_name,fee,proof_at,note")
     .eq("site_id", mySite.id)
     .order("created_at", { ascending: false })
     .limit(50);
@@ -505,7 +542,7 @@ export const EMAIL_RE = /^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/;
 // Bump together with cvcms_version() in public/setup.sql whenever the SQL changes.
 export const SCHEMA_VERSION = 2;
 // SaaS: bump together with cvcms_saas_version() in supabase/saas/schema.sql.
-export const SAAS_SCHEMA_VERSION = 12;
+export const SAAS_SCHEMA_VERSION = 14;
 
 // "ready" | "setup" (missing or outdated SQL) | "credentials" (bad URL/key) | "error" (network etc.)
 export async function checkSetup() {

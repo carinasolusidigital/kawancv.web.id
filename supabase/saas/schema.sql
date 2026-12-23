@@ -78,6 +78,8 @@ create table if not exists public.agencies (
 alter table public.agencies add column if not exists max_sites int not null default 10;
 alter table public.agencies add column if not exists brand_name text;
 alter table public.agencies add column if not exists brand_url text;
+-- v13: which kind of package was bought last ('agency' | 'institution'); null on older rows = guess from max_sites.
+alter table public.agencies add column if not exists kind text check (kind in ('agency', 'institution'));
 alter table public.agencies drop constraint if exists agencies_brand_check;
 alter table public.agencies add constraint agencies_brand_check
   check (char_length(brand_name) <= 60 and (brand_url is null or brand_url ~ '^https://[^\s"<>]{3,200}$'));
@@ -507,11 +509,22 @@ create table if not exists public.payments (
 );
 -- v7: Agency periods. Named constraint so re-runs can widen it.
 alter table public.payments drop constraint if exists payments_period_check;
-alter table public.payments add constraint payments_period_check check (period in ('month', 'year', 'agency-month', 'agency-year', 'institution-year'));
+alter table public.payments add constraint payments_period_check check (period in ('month', 'year', 'agency-month', 'agency-year', 'institution-month', 'institution-year'));
+-- v13: the package (plan_catalog.id) and its site count at checkout, so later price/package edits don't change what was bought.
+alter table public.payments add column if not exists plan text;
+alter table public.payments add column if not exists sites int check (sites between 1 and 1000);
+-- v14: manual payment (QRIS/bank transfer set by the operator): which method (snapshot), its fee, the proof, review note.
+alter table public.payments add column if not exists method text not null default 'midtrans' check (method in ('midtrans', 'manual'));
+alter table public.payments add column if not exists method_name text;
+alter table public.payments add column if not exists method_id uuid; -- no FK: deleting a method keeps the order and its method_name
+alter table public.payments add column if not exists fee int not null default 0 check (fee >= 0);
+alter table public.payments add column if not exists proof_path text;
+alter table public.payments add column if not exists proof_at timestamptz;
+alter table public.payments add column if not exists note text;
 create index if not exists payments_site_idx on public.payments (site_id, created_at desc);
 alter table public.payments enable row level security;
 revoke all on public.payments from anon, authenticated;
-grant select (order_id, site_id, period, amount, status, created_at, paid_at) on public.payments to authenticated;
+grant select (order_id, site_id, period, plan, amount, status, created_at, paid_at, method, method_id, method_name, fee, proof_at, note) on public.payments to authenticated;
 
 drop policy if exists "owner reads own payments" on public.payments;
 create policy "owner reads own payments" on public.payments
@@ -537,10 +550,11 @@ begin
   if p_status = 'paid' and (p.period like 'agency-%' or p.period like 'institution-%') then
     -- Agency/Institution: extend the account's period (and site allowance), then lift every site it owns.
     select owner_id into o from public.sites where id = p.site_id;
-    insert into public.agencies (user_id, until, max_sites)
-    values (o, now() + iv, case when p.period like 'institution-%' then 300 else 10 end)
+    insert into public.agencies (user_id, until, max_sites, kind)
+    values (o, now() + iv, coalesce(p.sites, case when p.period like 'institution-%' then 300 else 10 end), split_part(p.period, '-', 1))
     on conflict (user_id) do update set until = greatest(public.agencies.until, now()) + iv,
-                                        max_sites = greatest(public.agencies.max_sites, excluded.max_sites)
+                                        max_sites = greatest(public.agencies.max_sites, excluded.max_sites),
+                                        kind = case when public.agencies.kind = 'institution' then 'institution' else excluded.kind end
     returning until into u;
     update public.sites set plan = 'business', pro_until = greatest(coalesce(pro_until, u), u)
      where owner_id = o and not (plan <> 'free' and pro_until is null);
@@ -967,7 +981,7 @@ language sql stable security definer set search_path = public as $$
      where s.plan = 'pro' and s.status = 'active' and s.pro_until > now() + k.lo and s.pro_until <= now() + k.hi
     union all
     select 'agency:' || a.user_id || ':' || k.kind || ':' || a.until::date, u.email::text, k.kind, a.until,
-           case when a.max_sites > 10 then 'Institusi' else 'Agensi' end, false
+           case when coalesce(a.kind = 'institution', a.max_sites > 10) then 'Institusi' else 'Agensi' end, false
       from public.agencies a join auth.users u on u.id = a.user_id
      cross join (values ('7d', interval '7 days', interval '1 day'), ('1d', interval '1 day', interval '0 days')) k(kind, hi, lo)
      where a.until > now() + k.lo and a.until <= now() + k.hi
@@ -1012,7 +1026,7 @@ grant execute on function public.admin_metrics() to authenticated;
 -- Package names, descriptions and prices, edited by the operator. api/billing.js charges these; the seeds
 -- match DEFAULT_PLANS / PRICES in src/lib/plans.js (the fallback when this table can't be read).
 create table if not exists public.plan_catalog (
-  id text primary key check (id in ('pro', 'agency', 'institution')),
+  id text primary key check (id ~ '^[a-z][a-z0-9-]{1,29}$'),
   name text not null check (length(name) between 1 and 40),
   description text not null default '' check (length(description) <= 300),
   price_month int check (price_month is null or price_month >= 1000),
@@ -1024,24 +1038,42 @@ insert into public.plan_catalog (id, name, description, price_month, price_year)
   ('agency', 'Agensi', 'Hingga 10 situs Pro dalam satu akun, undang klien sebagai editor.', 149000, 1490000),
   ('institution', 'Institusi', '300 situs siswa, impor daftar siswa dari CSV, dan merek institusi.', null, 2500000)
 on conflict (id) do nothing;
+-- v13: the operator adds packages of an existing kind (same features) and hides old ones (kept for history).
+alter table public.plan_catalog drop constraint if exists plan_catalog_id_check;
+alter table public.plan_catalog add constraint plan_catalog_id_check check (id ~ '^[a-z][a-z0-9-]{1,29}$');
+alter table public.plan_catalog add column if not exists kind text not null default 'pro' check (kind in ('pro', 'agency', 'institution'));
+alter table public.plan_catalog add column if not exists max_sites int check (max_sites between 2 and 1000);
+alter table public.plan_catalog add column if not exists active boolean not null default true;
+alter table public.plan_catalog add column if not exists sort int not null default 0;
+update public.plan_catalog set kind = id, max_sites = case id when 'agency' then 10 else 300 end, sort = case id when 'agency' then 2 else 3 end
+ where id in ('agency', 'institution') and max_sites is null;
+update public.plan_catalog set sort = 1 where id = 'pro' and sort = 0;
+alter table public.plan_catalog drop constraint if exists plan_catalog_sites_check;
+alter table public.plan_catalog add constraint plan_catalog_sites_check check ((kind = 'pro') = (max_sites is null));
 alter table public.plan_catalog enable row level security;
 revoke all on public.plan_catalog from anon, authenticated;
 grant select on public.plan_catalog to anon, authenticated;
 drop policy if exists "anyone reads the plan catalog" on public.plan_catalog;
 create policy "anyone reads the plan catalog" on public.plan_catalog for select using (true);
 
-create or replace function public.admin_set_plan(p_id text, p_name text, p_description text, p_month int, p_year int)
+drop function if exists public.admin_set_plan(text, text, text, int, int); -- v13: admin_save_plan
+-- Add (new id) or edit a package. The kind of an existing package never changes. p_month null = yearly only.
+-- Hiding (p_active false) keeps the row: old payments and receipts still name it, buyers keep what they paid for.
+create or replace function public.admin_save_plan(p_id text, p_kind text, p_name text, p_description text,
+  p_month int, p_year int, p_sites int, p_active boolean, p_sort int)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   perform public.cvcms_require_operator();
-  if p_id in ('pro', 'agency') and p_month is null then
-    raise exception 'Harga bulanan wajib diisi untuk paket ini.' using errcode = 'P0001';
+  if p_kind not in ('pro', 'agency', 'institution') then raise exception 'Jenis paket tidak dikenal.' using errcode = 'P0001'; end if;
+  if p_kind <> 'pro' and p_sites is null then raise exception 'Jumlah situs wajib diisi untuk paket ini.' using errcode = 'P0001'; end if;
+  if exists (select 1 from public.plan_catalog where id = p_id and kind <> p_kind) then
+    raise exception 'Jenis paket yang sudah ada tidak bisa diubah. Buat paket baru.' using errcode = 'P0001';
   end if;
-  update public.plan_catalog
-     set name = btrim(p_name), description = btrim(coalesce(p_description, '')),
-         price_month = case when p_id = 'institution' then null else p_month end, price_year = p_year, updated_at = now()
-   where id = p_id;
-  if not found then raise exception 'Paket tidak dikenal.' using errcode = 'P0001'; end if;
+  insert into public.plan_catalog (id, kind, name, description, price_month, price_year, max_sites, active, sort, updated_at)
+  values (p_id, p_kind, btrim(p_name), btrim(coalesce(p_description, '')), p_month, p_year,
+          case when p_kind = 'pro' then null else p_sites end, coalesce(p_active, true), coalesce(p_sort, 0), now())
+  on conflict (id) do update set name = excluded.name, description = excluded.description, price_month = excluded.price_month,
+    price_year = excluded.price_year, max_sites = excluded.max_sites, active = excluded.active, sort = excluded.sort, updated_at = now();
 end $$;
 
 -- Every account with its sites, Pro sites, total paid and Agency/Institution end.
@@ -1066,14 +1098,17 @@ begin
 end $$;
 
 -- Orders (every payment row, newest first); p_status '' = all.
+drop function if exists public.admin_payments(text); -- v13 added plan, v14 the manual payment columns
 create or replace function public.admin_payments(p_status text default '')
-returns table (order_id text, created_at timestamptz, paid_at timestamptz, period text, amount int, status text, email text, slug text)
+returns table (order_id text, created_at timestamptz, paid_at timestamptz, period text, plan text, amount int, status text, email text, slug text,
+               method text, method_name text, proof_path text, proof_at timestamptz, note text)
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
 begin
   perform public.cvcms_require_operator();
   return query
-    select p.order_id, p.created_at, p.paid_at, p.period, p.amount, p.status, u.email::text, s.slug
+    select p.order_id, p.created_at, p.paid_at, p.period, p.plan, p.amount, p.status, u.email::text, s.slug,
+           p.method, p.method_name, p.proof_path, p.proof_at, p.note
       from public.payments p
       left join public.sites s on s.id = p.site_id
       left join auth.users u on u.id = s.owner_id
@@ -1098,10 +1133,114 @@ begin
      where coalesce(p.paid_at, p.created_at) >= date_trunc('month', now()) - interval '11 months'
      group by 1 order by 1 desc;
 end $$;
-revoke all on function public.admin_set_plan(text, text, text, int, int), public.admin_users(text),
+revoke all on function public.admin_save_plan(text, text, text, text, int, int, int, boolean, int), public.admin_users(text),
   public.admin_payments(text), public.admin_revenue() from public;
-grant execute on function public.admin_set_plan(text, text, text, int, int), public.admin_users(text),
+grant execute on function public.admin_save_plan(text, text, text, text, int, int, int, boolean, int), public.admin_users(text),
   public.admin_payments(text), public.admin_revenue() to authenticated;
+
+-- ---------- v14: manual payment methods (QRIS / bank transfer) next to Midtrans ----------
+
+-- Set by the operator (panel admin, tab Metode bayar). Signed-in users read the active ones to pay.
+create table if not exists public.payment_methods (
+  id uuid primary key default gen_random_uuid(),
+  kind text not null check (kind in ('qris', 'bank')),
+  name text not null check (length(btrim(name)) between 1 and 60),
+  bank_name text not null default '' check (length(bank_name) <= 60),
+  account_name text not null default '' check (length(account_name) <= 80),
+  account_number text not null default '' check (account_number ~ '^[0-9 .-]{0,40}$'),
+  logo_url text check (logo_url ~ '^https://'),
+  qris_url text check (qris_url ~ '^https://'),
+  fee int not null default 0 check (fee between 0 and 1000000),
+  active boolean not null default true,
+  sort int not null default 0,
+  updated_at timestamptz not null default now(),
+  constraint payment_methods_complete check (
+    (kind = 'bank' and bank_name <> '' and account_name <> '' and account_number ~ '[0-9]') or (kind = 'qris' and qris_url is not null))
+);
+alter table public.payment_methods enable row level security;
+revoke all on public.payment_methods from anon, authenticated;
+grant select, insert, update, delete on public.payment_methods to authenticated;
+drop policy if exists "users read active methods" on public.payment_methods;
+create policy "users read active methods" on public.payment_methods for select to authenticated
+  using (active or public.cvcms_is_operator());
+drop policy if exists "operator manages methods" on public.payment_methods;
+create policy "operator manages methods" on public.payment_methods for all to authenticated
+  using (public.cvcms_is_operator()) with check (public.cvcms_is_operator());
+
+-- Owner orders a package to pay by hand: amount = package price + the method's fee. Returns the order.
+create or replace function public.create_manual_order(p_site uuid, p_plan text, p_dur text, p_method uuid)
+returns table (order_id text, amount int)
+language plpgsql security definer set search_path = public as $$
+#variable_conflict use_column
+declare
+  c public.plan_catalog;
+  m public.payment_methods;
+  price int;
+  o text;
+begin
+  if not exists (select 1 from public.sites where id = p_site and owner_id = auth.uid() and status = 'active') then
+    raise exception 'Situs tidak ditemukan atau sedang dinonaktifkan.' using errcode = '42501';
+  end if;
+  select * into c from public.plan_catalog where id = p_plan and active;
+  price := case p_dur when 'month' then c.price_month when 'year' then c.price_year end;
+  if price is null then raise exception 'Paket ini tidak tersedia. Muat ulang halaman lalu pilih lagi.' using errcode = 'P0001'; end if;
+  select * into m from public.payment_methods where id = p_method and active;
+  if not found then raise exception 'Metode pembayaran ini tidak tersedia.' using errcode = 'P0001'; end if;
+  if (select count(*) from public.payments where site_id = p_site and method = 'manual' and status = 'pending') >= 3 then
+    raise exception 'Masih ada 3 pesanan manual yang menunggu. Selesaikan atau tunggu konfirmasi dulu.' using errcode = 'P0001';
+  end if;
+  o := 'kcv-' || left(p_site::text, 8) || '-' || to_hex((extract(epoch from clock_timestamp()) * 1000)::bigint);
+  insert into public.payments (order_id, site_id, period, plan, sites, amount, method, method_id, method_name, fee)
+  values (o, p_site, case when c.kind = 'pro' then p_dur else c.kind || '-' || p_dur end, c.id, c.max_sites, price + m.fee, 'manual', m.id,
+          m.name || case when m.kind = 'bank' then ' · ' || m.bank_name || ' ' || m.account_number || ' a.n. ' || m.account_name else '' end, m.fee);
+  return query select o, price + m.fee;
+end $$;
+
+-- Owner attaches the proof (a file they uploaded to payment-proofs/<site id>/...) to a pending manual order.
+create or replace function public.submit_payment_proof(p_order text, p_path text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.payments p set proof_path = p_path, proof_at = now()
+   where p.order_id = p_order and p.method = 'manual' and p.status = 'pending'
+     and split_part(p_path, '/', 1) = p.site_id::text and p_path !~ '\.\.'
+     and exists (select 1 from public.sites s where s.id = p.site_id and s.owner_id = auth.uid());
+  if not found then raise exception 'Pesanan tidak ditemukan atau sudah diproses.' using errcode = 'P0001'; end if;
+end $$;
+
+-- Operator approves (the package starts, as with Midtrans) or rejects (with a note the owner sees).
+create or replace function public.admin_review_payment(p_order text, p_ok boolean, p_note text default '')
+returns text language plpgsql security definer set search_path = public as $$
+declare
+  p public.payments;
+begin
+  perform public.cvcms_require_operator();
+  select * into p from public.payments where order_id = p_order and method = 'manual' and status = 'pending';
+  if not found then raise exception 'Pesanan tidak ditemukan atau sudah diproses.' using errcode = 'P0001'; end if;
+  update public.payments set note = nullif(btrim(coalesce(p_note, '')), '') where order_id = p_order;
+  return public.cvcms_apply_payment(p_order, case when p_ok then 'paid' else 'failed' end, p.amount,
+    jsonb_build_object('manual', true, 'by', auth.uid()));
+end $$;
+revoke all on function public.create_manual_order(uuid, text, text, uuid), public.submit_payment_proof(text, text),
+  public.admin_review_payment(text, boolean, text) from public;
+grant execute on function public.create_manual_order(uuid, text, text, uuid), public.submit_payment_proof(text, text),
+  public.admin_review_payment(text, boolean, text) to authenticated;
+
+-- Proofs are private (they show bank details): the owner and operators read them, nobody changes them.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('payment-proofs', 'payment-proofs', false, 5242880, array['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
+on conflict (id) do nothing;
+drop policy if exists "owner uploads payment proof" on storage.objects;
+create policy "owner uploads payment proof" on storage.objects for insert to authenticated with check (
+  bucket_id = 'payment-proofs' and exists (select 1 from public.sites s where s.id::text = split_part(name, '/', 1) and s.owner_id = auth.uid()));
+drop policy if exists "owner and operator read payment proof" on storage.objects;
+create policy "owner and operator read payment proof" on storage.objects for select to authenticated using (
+  bucket_id = 'payment-proofs' and (public.cvcms_is_operator()
+    or exists (select 1 from public.sites s where s.id::text = split_part(name, '/', 1) and s.owner_id = auth.uid())));
+-- Bank logos and QRIS images: public, in media/_payment/, written by operators only.
+drop policy if exists "operator manages payment images" on storage.objects;
+create policy "operator manages payment images" on storage.objects for all to authenticated
+  using (bucket_id = 'media' and name like '\_payment/%' and public.cvcms_is_operator())
+  with check (bucket_id = 'media' and name like '\_payment/%' and public.cvcms_is_operator());
 
 -- ---------- Server access (api/*, scripts/create-accounts.mjs) ----------
 -- The serverless functions use the secret (service_role) key. Newer Supabase projects no longer grant
@@ -1110,5 +1249,5 @@ grant usage on schema public to service_role;
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 12 $$;
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 14 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

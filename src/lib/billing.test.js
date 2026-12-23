@@ -30,7 +30,7 @@ test("checkout: pending payment row, then the Midtrans payment page", async () =
   const r = await handleCheckout({ token: "good", body: { period: "year" }, origin: "https://app.kawancv.web.id" }, env, f);
   expect(r.status).toBe(200);
   expect(r.json.redirect_url).toContain("midtrans.com");
-  expect(state.payments).toEqual([{ order_id: r.json.order_id, site_id: "1234567890ab", period: "year", amount: 249000 }]);
+  expect(state.payments).toEqual([{ order_id: r.json.order_id, site_id: "1234567890ab", period: "year", plan: "pro", sites: null, amount: 249000 }]);
   expect(state.snap.body.transaction_details).toEqual({ order_id: r.json.order_id, gross_amount: 249000 });
   expect(state.snap.body.callbacks.finish).toBe("https://app.kawancv.web.id/users?bayar=selesai");
   expect(state.snap.auth).toBe("Basic " + btoa("SB-Mid-server-xyz:"));
@@ -47,6 +47,21 @@ test("checkout charges the operator's price and name; falls back to the defaults
   const down = world({ catalog: null });
   await handleCheckout({ token: "good", body: { period: "agency-year" }, origin: "https://app.kawancv.web.id" }, env, down.f);
   expect(down.state.payments[0].amount).toBe(1490000);
+});
+
+test("checkout of an operator-added package records its kind and site count; hidden packages can't be bought", async () => {
+  const catalog = [
+    { id: "agensi-besar", kind: "agency", name: "Agensi Besar", price_month: null, price_year: 2900000, max_sites: 25, active: true },
+    { id: "pro-lama", kind: "pro", name: "Pro Lama", price_month: 19000, price_year: 190000, active: false },
+  ];
+  const w = world({ catalog });
+  const r = await handleCheckout({ token: "good", body: { plan: "agensi-besar", period: "year" }, origin: "https://x.id" }, env, w.f);
+  expect(r.status).toBe(200);
+  expect(w.state.payments[0]).toMatchObject({ period: "agency-year", plan: "agensi-besar", sites: 25, amount: 2900000 });
+  expect(w.state.snap.body.item_details[0].name).toBe("KawanCV Agensi Besar 1 tahun");
+  expect((await handleCheckout({ token: "good", body: { plan: "agensi-besar", period: "month" } }, env, w.f)).status).toBe(400); // yearly only
+  expect((await handleCheckout({ token: "good", body: { plan: "pro-lama", period: "month" } }, env, w.f)).status).toBe(400);
+  expect(w.state.payments).toHaveLength(1);
 });
 
 test("checkout refuses bad input and unconfigured server", async () => {

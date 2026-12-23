@@ -611,6 +611,7 @@ insert into public.payments (order_id, site_id, period, amount) select 'kcv-inst
 select t_ok(public.cvcms_apply_payment('kcv-inst', 'paid', 2500000, '{}') = 'paid', 'institution payment applied');
 select t_ok((select max_sites = 300 and until > now() + interval '1 year' from public.agencies where user_id = 'eeeeeeee-0000-0000-0000-000000000005'),
   'institution raises the site allowance and extends the period');
+select t_ok((select kind from public.agencies where user_id = 'eeeeeeee-0000-0000-0000-000000000005') = 'institution', 'the account remembers it is an institution');
 set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"eeeeeeee-0000-0000-0000-000000000005"}', false);
 create temp table bulk as select * from public.bulk_create_sites(
@@ -800,7 +801,7 @@ end $$;
 set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
 do $$ begin
-  perform public.admin_set_plan('pro', 'Murah', '', 1000, 1000);
+  perform public.admin_save_plan('pro', 'pro', 'Murah', '', 1000, 1000, null, true, 1);
   raise exception 'FAIL: user set a price';
 exception when insufficient_privilege then raise notice 'ok - only operators set prices';
 end $$;
@@ -810,23 +811,134 @@ do $$ begin
 exception when insufficient_privilege then raise notice 'ok - users, payments and revenue are for operators only';
 end $$;
 select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
-select public.admin_set_plan('pro', ' Pro Plus ', 'Paket lengkap', 39000, 349000);
+select public.admin_save_plan('pro', 'pro', ' Pro Plus ', 'Paket lengkap', 39000, 349000, null, true, 1);
 select t_ok((select name = 'Pro Plus' and price_month = 39000 and price_year = 349000 from public.plan_catalog where id = 'pro'), 'operator sets name, description and prices');
 do $$ begin
-  perform public.admin_set_plan('pro', 'Pro', '', 500, 349000);
+  perform public.admin_save_plan('pro', 'pro', 'Pro', '', 500, 349000, null, true, 1);
   raise exception 'FAIL: price below minimum';
 exception when check_violation then raise notice 'ok - prices below Rp1.000 are refused';
 end $$;
+select public.admin_save_plan('agensi-besar', 'agency', 'Agensi Besar', '', null, 2900000, 25, true, 4);
+select t_ok((select kind = 'agency' and max_sites = 25 and price_month is null and active from public.plan_catalog where id = 'agensi-besar'),
+  'operator adds a yearly-only package of an existing kind');
 do $$ begin
-  perform public.admin_set_plan('agency', 'Agensi', '', null, 1490000);
-  raise exception 'FAIL: agency without monthly price';
-exception when sqlstate 'P0001' then raise notice 'ok - monthly plans need a monthly price';
+  perform public.admin_save_plan('agensi-besar', 'pro', 'Agensi Besar', '', null, 2900000, null, true, 4);
+  raise exception 'FAIL: kind changed';
+exception when sqlstate 'P0001' then raise notice 'ok - the kind of a package never changes';
 end $$;
+do $$ begin
+  perform public.admin_save_plan('agensi-kecil', 'agency', 'Agensi Kecil', '', 99000, 990000, null, true, 5);
+  raise exception 'FAIL: agency without sites';
+exception when sqlstate 'P0001' then raise notice 'ok - agency packages need a site count';
+end $$;
+do $$ begin
+  perform public.admin_save_plan('Bad Id!', 'pro', 'X', '', 1000, 10000, null, true, 0);
+  raise exception 'FAIL: bad id';
+exception when check_violation then raise notice 'ok - package ids are lowercase slugs';
+end $$;
+select public.admin_save_plan('agensi-besar', 'agency', 'Agensi Besar', '', null, 2900000, 25, false, 4);
+select t_ok((select not active from public.plan_catalog where id = 'agensi-besar') and (select count(*) from public.plan_catalog) = 4,
+  'hiding a package keeps its row');
+reset role;
+insert into public.payments (order_id, site_id, period, plan, sites, amount)
+  select 'kcv-big', id, 'agency-year', 'agensi-besar', 400, 2900000 from public.sites where slug = 'eka';
+select t_ok(public.cvcms_apply_payment('kcv-big', 'paid', 2900000, '{}') = 'paid', 'operator-added package payment applied');
+select t_ok((select max_sites = 400 and kind = 'institution' from public.agencies where user_id = 'eeeeeeee-0000-0000-0000-000000000005'),
+  'a package''s own site count applies; an institution stays one');
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+set role authenticated;
+select t_ok((select plan from public.admin_payments() where order_id = 'kcv-big') = 'agensi-besar', 'orders show the package bought');
 select t_ok((select count(*) from public.admin_users() where email = 'andi@contoh.com' and sites >= 1) = 1, 'operator lists users with their sites');
 select t_ok((select count(*) from public.admin_payments('paid')) >= 1 and (select count(*) from public.admin_payments()) >= (select count(*) from public.admin_payments('paid')),
   'operator lists orders, filterable by status');
 select t_ok((select coalesce(sum(revenue), 0) from public.admin_revenue()) > 0, 'operator sees income per month');
-select public.admin_set_plan('pro', 'Pro', 'Semua template, domain sendiri, dua bahasa, dan statistik 1 tahun.', 29000, 249000);
+select public.admin_save_plan('pro', 'pro', 'Pro', 'Semua template, domain sendiri, dua bahasa, dan statistik 1 tahun.', 29000, 249000, null, true, 1);
+reset role;
+
+-- ---------- Manual payments: QRIS / bank transfer methods, orders, proofs, review ----------
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+do $$ begin
+  insert into public.payment_methods (kind, name, bank_name, account_name, account_number) values ('bank', 'Palsu', 'BCA', 'Penipu', '999');
+  raise exception 'FAIL: user added a payment method';
+exception when insufficient_privilege then raise notice 'ok - only operators add payment methods';
+end $$;
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+insert into public.payment_methods (kind, name, bank_name, account_name, account_number, fee)
+  values ('bank', 'Transfer BCA', 'BCA', 'PT Carina', '123 456 7890', 2500);
+insert into public.payment_methods (kind, name, qris_url, active) values ('qris', 'QRIS lama', 'https://x.id/q.png', false);
+do $$ begin
+  insert into public.payment_methods (kind, name) values ('qris', 'QRIS tanpa gambar');
+  raise exception 'FAIL: incomplete method';
+exception when check_violation then raise notice 'ok - a method needs its account or QRIS image';
+end $$;
+select set_config('t.pm', (select id::text from public.payment_methods where name = 'Transfer BCA'), false);
+select set_config('t.pm_off', (select id::text from public.payment_methods where name = 'QRIS lama'), false);
+
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select t_ok((select count(*) from public.payment_methods) = 1, 'users see only the active methods');
+do $$ begin
+  perform public.create_manual_order(current_setting('t.site_a')::uuid, 'pro', 'year', current_setting('t.pm_off')::uuid);
+  raise exception 'FAIL: ordered with a hidden method';
+exception when sqlstate 'P0001' then raise notice 'ok - hidden methods cannot be used';
+end $$;
+select set_config('t.mo', (select order_id from public.create_manual_order(current_setting('t.site_a')::uuid, 'pro', 'year', current_setting('t.pm')::uuid)), false);
+select t_ok((select amount = 249000 + 2500 and fee = 2500 and method = 'manual' and status = 'pending' and method_name like 'Transfer BCA · BCA 123 456 7890%'
+  from public.payments where order_id = current_setting('t.mo')), 'manual order: package price plus the method fee, method kept on the order');
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+do $$ begin
+  perform public.create_manual_order(current_setting('t.site_a')::uuid, 'pro', 'year', current_setting('t.pm')::uuid);
+  raise exception 'FAIL: ordered for someone else''s site';
+exception when insufficient_privilege then raise notice 'ok - only the owner orders for a site';
+end $$;
+do $$ begin
+  perform public.submit_payment_proof(current_setting('t.mo'), current_setting('t.site_a') || '/x.jpg');
+  raise exception 'FAIL: stranger attached a proof';
+exception when sqlstate 'P0001' then raise notice 'ok - only the owner attaches a proof';
+end $$;
+do $$ begin
+  insert into storage.objects (bucket_id, name) values ('payment-proofs', current_setting('t.site_a') || '/evil.jpg');
+  raise exception 'FAIL: stranger uploaded a proof';
+exception when insufficient_privilege then raise notice 'ok - proofs go only into the owner''s folder';
+end $$;
+do $$ begin
+  perform public.admin_review_payment(current_setting('t.mo'), true, '');
+  raise exception 'FAIL: user approved a payment';
+exception when insufficient_privilege then raise notice 'ok - only operators approve payments';
+end $$;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+insert into storage.objects (bucket_id, name) values ('payment-proofs', current_setting('t.site_a') || '/' || current_setting('t.mo') || '.jpg');
+do $$ begin
+  perform public.submit_payment_proof(current_setting('t.mo'), current_setting('t.site_b') || '/x.jpg');
+  raise exception 'FAIL: proof path outside the site';
+exception when sqlstate 'P0001' then raise notice 'ok - a proof must be in the site''s own folder';
+end $$;
+select public.submit_payment_proof(current_setting('t.mo'), current_setting('t.site_a') || '/' || current_setting('t.mo') || '.jpg');
+select t_ok((select proof_at is not null from public.payments where order_id = current_setting('t.mo')), 'owner attaches the proof');
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+select t_ok((select count(*) from storage.objects where bucket_id = 'payment-proofs') = 0, 'others cannot read the proof');
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+select t_ok((select count(*) from storage.objects where bucket_id = 'payment-proofs') = 1, 'operators read proofs');
+select t_ok((select proof_path is not null from public.admin_payments() where order_id = current_setting('t.mo')), 'operator sees the proof on the order');
+reset role;
+update public.sites set pro_until = now() + interval '1 day' where slug = 'andi'; -- a dated Pro, so the extension shows
+select set_config('t.until', (select pro_until::text from public.sites where slug = 'andi'), false);
+set role authenticated;
+select t_ok(public.admin_review_payment(current_setting('t.mo'), true, '') = 'paid', 'operator approves the manual payment');
+reset role;
+select t_ok((select pro_until >= current_setting('t.until')::timestamptz + interval '1 year' from public.sites where slug = 'andi'), 'approving starts the package like Midtrans does');
+set role authenticated;
+do $$ begin
+  perform public.admin_review_payment(current_setting('t.mo'), false, 'x');
+  raise exception 'FAIL: reviewed twice';
+exception when sqlstate 'P0001' then raise notice 'ok - an order is reviewed once';
+end $$;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select set_config('t.mo2', (select order_id from public.create_manual_order(current_setting('t.site_a')::uuid, 'pro', 'month', current_setting('t.pm')::uuid)), false);
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+select t_ok(public.admin_review_payment(current_setting('t.mo2'), false, ' Dana belum masuk ') = 'failed', 'operator rejects a manual payment');
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select t_ok((select note = 'Dana belum masuk' and status = 'failed' from public.payments where order_id = current_setting('t.mo2')), 'owner sees why it was rejected');
 reset role;
 
 -- ---------- Deleting a site removes its data ----------

@@ -1,7 +1,7 @@
 import fs from "fs";
 import templates from "../data/templates";
 import { cvTemplates } from "../components/CvPage";
-import { AGENCY_SITES, INSTITUTION_SITES, FREE_CV_TEMPLATES, FREE_PORTFOLIO, FREE_TEMPLATES, PRICES, REVISIONS, DEFAULT_PLANS, catalogFrom, planName, STORAGE_MB, VIDEO_EXT, isPro, isVideo, proViolations } from "./plans";
+import { AGENCY_SITES, INSTITUTION_SITES, FREE_CV_TEMPLATES, FREE_PORTFOLIO, FREE_TEMPLATES, PERIOD_LABEL, REVISIONS, DEFAULT_PLANS, catalogFrom, paymentLabel, periodOf, STORAGE_MB, VIDEO_EXT, isPro, isVideo, proViolations } from "./plans";
 
 const sql = fs.readFileSync("supabase/saas/schema.sql", "utf8"); // vitest runs from the repo root
 const sqlArray = (fn) => {
@@ -23,7 +23,8 @@ test("free lists in plans.js match the SQL that enforces them, and name real tem
 test("agency site limit and payment periods match the SQL", () => {
   expect(sql).toContain(`then ${INSTITUTION_SITES} else ${AGENCY_SITES} end`);
   const periods = sql.match(/payments_period_check check \(period in \(([^)]*)\)\)/)[1].split(",").map((x) => x.trim().replace(/'/g, ""));
-  expect(periods).toEqual(Object.keys(PRICES));
+  expect(periods).toEqual(Object.keys(PERIOD_LABEL));
+  ["pro", "agency", "institution"].forEach((k) => ["month", "year"].forEach((d) => expect(periods).toContain(periodOf(k, d))));
 });
 
 test("isPro", () => {
@@ -38,16 +39,19 @@ test("isPro", () => {
 });
 
 test("plan catalog seeds in the SQL match the JS defaults; rows override them", () => {
-  const { plans, prices } = catalogFrom([]);
-  expect(prices).toEqual(PRICES);
-  expect(sql).toContain(`('pro', '${DEFAULT_PLANS.pro.name}', '${DEFAULT_PLANS.pro.description}', ${PRICES.month}, ${PRICES.year})`);
-  expect(sql).toContain(`('agency', '${DEFAULT_PLANS.agency.name}', '${DEFAULT_PLANS.agency.description}', ${PRICES["agency-month"]}, ${PRICES["agency-year"]})`);
-  expect(sql).toContain(`('institution', '${DEFAULT_PLANS.institution.name}', '${DEFAULT_PLANS.institution.description}', null, ${PRICES["institution-year"]})`);
-  expect(plans.agency.name).toBe("Agensi");
-  const c = catalogFrom([{ id: "pro", name: "Premium", description: "", price_month: 39000, price_year: 349000 }, { id: "institution", name: "", price_month: null, price_year: 3000000 }]);
-  expect(c.prices).toMatchObject({ month: 39000, year: 349000, "agency-month": PRICES["agency-month"], "institution-year": 3000000 });
-  expect([c.plans.pro, c.plans.institution.name]).toEqual([{ name: "Premium", description: "" }, "Institusi"]);
-  expect(planName("year", c.plans)).toBe("Premium");
+  const list = catalogFrom([]);
+  expect(list.map((x) => x.id)).toEqual(["pro", "agency", "institution"]);
+  for (const [id, d] of Object.entries(DEFAULT_PLANS)) {
+    expect(sql).toContain(`('${id}', '${d.name}', '${d.description}', ${d.price_month ?? "null"}, ${d.price_year})`);
+  }
+  const c = catalogFrom([
+    { id: "pro", name: "Premium", description: "", price_month: 39000, price_year: 349000, sort: 1 },
+    { id: "agensi-besar", kind: "agency", name: "Agensi Besar", price_month: null, price_year: 2900000, max_sites: 25, active: false, sort: 2 },
+  ]);
+  expect(c.map((x) => [x.id, x.kind, x.max_sites, x.active])).toEqual([["pro", "pro", null, true], ["agensi-besar", "agency", 25, false]]);
+  expect(paymentLabel({ period: "year" }, c)).toBe("Premium 1 tahun");
+  expect(paymentLabel({ plan: "agensi-besar", period: "agency-year" }, c)).toBe("Agensi Besar 1 tahun");
+  expect(paymentLabel({ period: "institution-year" }, c)).toBe("Institusi 1 tahun"); // old row, package not in the list
 });
 
 test("proViolations lists what needs Pro", () => {

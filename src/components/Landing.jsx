@@ -3,7 +3,7 @@ import { ROOT_DOMAIN } from "../lib/edition";
 import { listShowcase, planCatalog } from "../lib/content";
 import { dashboardUrl, siteUrl } from "../lib/tenant";
 import { getTemplate } from "../data/templates";
-import { AGENCY_SITES, FREE_PORTFOLIO, TRIAL_DAYS, catalogFrom, rupiah } from "../lib/plans";
+import { FREE_PORTFOLIO, TRIAL_DAYS, catalogFrom, rupiah } from "../lib/plans";
 
 // SaaS: marketing page on the root domain (no site lives there).
 const root = ROOT_DOMAIN || "kawancv.web.id";
@@ -88,7 +88,9 @@ function Showcase() {
 }
 
 export default function Landing() {
-  const [{ plans, prices: PRICES }, setCatalog] = useState(catalogFrom);
+  const [catalog, setCatalog] = useState(catalogFrom);
+  const offered = catalog.filter((x) => x.active);
+  const price = (x) => (x.price_month ? <>{rupiah(x.price_month)}<small>/bulan</small></> : <>{rupiah(x.price_year)}<small>/tahun</small></>);
   useEffect(() => {
     document.title = "KawanCV — Situs CV dan portofolio online";
     planCatalog().then(setCatalog);
@@ -155,37 +157,39 @@ export default function Landing() {
                 </ul>
                 <a href={`${appHref()}?daftar=1`} className="lp-btn ghost w-100">Mulai coba gratis</a>
               </div>
-              <div className="lp-plan featured">
-                <h3>{plans.pro.name}</h3>
-                <div className="lp-price">{rupiah(PRICES.month)}<small>/bulan</small></div>
-                <p className="lp-muted">atau {rupiah(PRICES.year)}/tahun</p>
-                {plans.pro.description && <p className="lp-muted">{plans.pro.description}</p>}
-                <ul>
-                  <li><i className="bi bi-check2"></i> Semua 22 template situs dan 12 template CV</li>
-                  <li><i className="bi bi-check2"></i> Domain sendiri</li>
-                  <li><i className="bi bi-check2"></i> Portofolio tanpa batas dengan video, unggah CV PDF</li>
-                  <li><i className="bi bi-check2"></i> Dua bahasa, statistik 1 tahun</li>
-                  <li><i className="bi bi-check2"></i> Notifikasi email pesan masuk</li>
-                  <li><i className="bi bi-check2"></i> Tanpa tulisan "Dibuat dengan KawanCV"</li>
-                </ul>
-                <a href={`${appHref()}?daftar=1`} className="lp-btn w-100">Mulai, bayar setelah {TRIAL_DAYS} hari</a>
-              </div>
-              <div className="lp-plan">
-                <h3>{plans.agency.name}</h3>
-                <div className="lp-price">{rupiah(PRICES["agency-month"])}<small>/bulan</small></div>
-                <p className="lp-muted">atau {rupiah(PRICES["agency-year"])}/tahun</p>
-                {plans.agency.description && <p className="lp-muted">{plans.agency.description}</p>}
-                <ul>
-                  <li><i className="bi bi-check2"></i> Hingga {AGENCY_SITES} situs, semuanya Pro</li>
-                  <li><i className="bi bi-check2"></i> Undang klien sebagai editor situsnya</li>
-                  <li><i className="bi bi-check2"></i> Untuk agensi, freelancer, dan career center</li>
-                </ul>
-                <a href={`${appHref()}?daftar=1`} className="lp-btn ghost w-100">Mulai sebagai agensi</a>
-              </div>
+              {offered.filter((x) => x.kind !== "institution").map((x, i) => (
+                <div key={x.id} className={`lp-plan ${x.kind === "pro" && i === 0 ? "featured" : ""}`}>
+                  <h3>{x.name}</h3>
+                  <div className="lp-price">{price(x)}</div>
+                  {x.price_month && <p className="lp-muted">atau {rupiah(x.price_year)}/tahun</p>}
+                  {x.description && <p className="lp-muted">{x.description}</p>}
+                  {x.kind === "pro" ? (
+                    <ul>
+                      <li><i className="bi bi-check2"></i> Semua 22 template situs dan 12 template CV</li>
+                      <li><i className="bi bi-check2"></i> Domain sendiri</li>
+                      <li><i className="bi bi-check2"></i> Portofolio tanpa batas dengan video, unggah CV PDF</li>
+                      <li><i className="bi bi-check2"></i> Dua bahasa, statistik 1 tahun</li>
+                      <li><i className="bi bi-check2"></i> Notifikasi email pesan masuk</li>
+                      <li><i className="bi bi-check2"></i> Tanpa tulisan "Dibuat dengan KawanCV"</li>
+                    </ul>
+                  ) : (
+                    <ul>
+                      <li><i className="bi bi-check2"></i> Hingga {x.max_sites} situs, semuanya Pro</li>
+                      <li><i className="bi bi-check2"></i> Undang klien sebagai editor situsnya</li>
+                      <li><i className="bi bi-check2"></i> Untuk agensi, freelancer, dan career center</li>
+                    </ul>
+                  )}
+                  <a href={`${appHref()}?daftar=1`} className={`lp-btn w-100 ${x.kind === "pro" && i === 0 ? "" : "ghost"}`}>
+                    {x.kind === "pro" ? `Mulai, bayar setelah ${TRIAL_DAYS} hari` : "Mulai sebagai agensi"}
+                  </a>
+                </div>
+              ))}
             </div>
-            <p className="lp-muted text-center mt-4 mb-0">
-              Kampus atau SMK? Paket <b>{plans.institution.name}</b> {rupiah(PRICES["institution-year"])}/tahun. {plans.institution.description}
-            </p>
+            {offered.filter((x) => x.kind === "institution").map((x) => (
+              <p key={x.id} className="lp-muted text-center mt-4 mb-0">
+                Kampus atau SMK? Paket <b>{x.name}</b> {rupiah(x.price_year)}/tahun. {x.description}
+              </p>
+            ))}
           </div>
         </section>
 

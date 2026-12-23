@@ -5,14 +5,25 @@ import { REPORT_REASONS } from "../../lib/content";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { siteUrl } from "../../lib/tenant";
 import { fmtDate } from "./ui";
-import { PaymentsTab, PricesTab, RevenueTable, UsersTab } from "./OperatorConsole";
-import { rupiah } from "../../lib/plans";
+import { Empty, MethodsTab, PaymentsTab, PricesTab, RevenueTable, UsersTab } from "./OperatorConsole";
+import { catalogFrom, rupiah } from "../../lib/plans";
 
 // SaaS super-admin at /admin (owners use /users). Every call is an RPC that refuses non-operators server-side.
 const reasonLabel = Object.fromEntries(REPORT_REASONS);
+const GROUPS = [["biz", "Bisnis"], ["mod", "Moderasi"]];
+const SECTIONS = [
+  { id: "metrics", group: "biz", label: "Ringkasan", icon: "bi-speedometer2", color: "#6366f1", desc: "Angka utama dan penghasilan 12 bulan terakhir." },
+  { id: "users", group: "biz", label: "Pengguna", icon: "bi-people", color: "#0ea5e9", desc: "Semua akun, kapan terakhir masuk, dan total pembayarannya." },
+  { id: "payments", group: "biz", label: "Pembayaran", icon: "bi-receipt", color: "#10b981", desc: "Pesanan dan statusnya. Bisa difilter dan diunduh sebagai CSV." },
+  { id: "methods", group: "biz", label: "Metode bayar", icon: "bi-wallet2", color: "#0d9488", desc: "QRIS dan rekening bank untuk pembayaran manual, di samping Midtrans." },
+  { id: "prices", group: "biz", label: "Harga paket", icon: "bi-tags", color: "#f59e0b", desc: "Nama, deskripsi, dan harga paket yang tampil di halaman depan." },
+  { id: "sites", group: "mod", label: "Akun & situs", icon: "bi-globe2", color: "#8b5cf6", desc: "Cari situs, lihat paketnya, nonaktifkan bila melanggar." },
+  { id: "reports", group: "mod", label: "Laporan", icon: "bi-flag", color: "#ef4444", desc: "Laporan pengunjung tentang situs yang bermasalah." },
+  { id: "gallery", group: "mod", label: "Galeri", icon: "bi-images", color: "#ec4899", desc: "Situs yang minta tampil di galeri contoh halaman depan." },
+];
 
 export default function Operator() {
-  const [tab, setTab] = useState("metrics");
+  const [tab, setTab] = useState(() => (SECTIONS.some((s) => `#${s.id}` === window.location.hash) ? window.location.hash.slice(1) : "metrics"));
   const [q, setQ] = useState("");
   const [rows, setRows] = useState(null);
   const [reports, setReports] = useState(null);
@@ -22,6 +33,7 @@ export default function Operator() {
   const [payments, setPayments] = useState(null);
   const [revenue, setRevenue] = useState(null);
   const [plans, setPlans] = useState(null);
+  const [methods, setMethods] = useState(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
 
@@ -30,14 +42,29 @@ export default function Operator() {
     if (error) throw new Error(error.code === "42501" ? "Akun ini bukan operator." : error.message);
     return data;
   };
+  const loadMethods = () => supabase.from("payment_methods").select("*").order("sort").order("name").then(({ data, error }) => { if (error) throw error; return data; });
+  const saveMethod = async ({ id, updated_at, ...row }) => {
+    const { error } = id
+      ? await supabase.from("payment_methods").update({ ...row, updated_at: new Date().toISOString() }).eq("id", id)
+      : await supabase.from("payment_methods").insert(row);
+    if (error) throw new Error(error.code === "23514" ? "Lengkapi data metode (bank, nomor rekening, pemilik, atau gambar QRIS)." : error.message);
+    setMethods(await loadMethods());
+  };
+  const removeMethod = async (id) => {
+    const { error } = await supabase.from("payment_methods").delete().eq("id", id);
+    if (error) throw error;
+    setMethods(await loadMethods());
+  };
   const load = useCallback(async (search = "") => {
     setErr("");
     try {
-      const [s, r, g, m, u, p, rv, c] = await Promise.all([
+      const [s, r, g, m, u, p, rv, c, pm] = await Promise.all([
         rpc("admin_sites", { p_search: search }), rpc("admin_reports"), rpc("admin_showcase"), rpc("admin_metrics"),
         rpc("admin_users", { p_search: "" }), rpc("admin_payments", { p_status: "" }), rpc("admin_revenue"),
-        supabase.from("plan_catalog").select("*").order("price_year").then(({ data, error }) => { if (error) throw error; return data; }),
+        supabase.from("plan_catalog").select("*").then(({ data, error }) => { if (error) throw error; return data; }),
+        loadMethods(),
       ]);
+      setMethods(pm);
       setMetrics(m[0]);
       setUsers(u);
       setPayments(p);
@@ -69,40 +96,82 @@ export default function Operator() {
     act(siteId, () => rpc("admin_set_site_status", { p_site: siteId, p_status: status }));
   };
 
+  const pending = payments?.filter((p) => p.method === "manual" && p.status === "pending" && p.proof_at).length || 0; // proofs to check
+  const waiting = gallery?.filter((g) => !g.approved).length || 0;
+  const badge = { payments: pending, reports: reports?.length || 0, gallery: waiting };
+  const section = SECTIONS.find((s) => s.id === tab);
+  const go = (id) => {
+    setTab(id);
+    window.history.replaceState(null, "", `#${id}`);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const refresh = async () => {
+    setBusy("refresh");
+    await load(q);
+    setBusy("");
+  };
+
   return (
-    <div className="operator">
-      <header className="operator-bar">
-        <strong><i className="bi bi-shield-lock"></i> Operator KawanCV</strong>
-        <div className="segmented" role="group" aria-label="Tampilan">
-          <button type="button" className={tab === "metrics" ? "active" : ""} aria-pressed={tab === "metrics"} onClick={() => setTab("metrics")}>
-            Ringkasan
-          </button>
-          <button type="button" className={tab === "users" ? "active" : ""} aria-pressed={tab === "users"} onClick={() => setTab("users")}>
-            Pengguna {users && <small className="text-muted">{users.length}</small>}
-          </button>
-          <button type="button" className={tab === "payments" ? "active" : ""} aria-pressed={tab === "payments"} onClick={() => setTab("payments")}>
-            Pembayaran {payments?.some((p) => p.status === "pending") && <span className="badge bg-warning text-dark">{payments.filter((p) => p.status === "pending").length}</span>}
-          </button>
-          <button type="button" className={tab === "prices" ? "active" : ""} aria-pressed={tab === "prices"} onClick={() => setTab("prices")}>
-            Harga
-          </button>
-          <button type="button" className={tab === "sites" ? "active" : ""} aria-pressed={tab === "sites"} onClick={() => setTab("sites")}>
-            Akun & situs {rows && <small className="text-muted">{rows.length}</small>}
-          </button>
-          <button type="button" className={tab === "reports" ? "active" : ""} aria-pressed={tab === "reports"} onClick={() => setTab("reports")}>
-            Laporan {reports?.length > 0 && <span className="badge bg-danger">{reports.length}</span>}
-          </button>
-          <button type="button" className={tab === "gallery" ? "active" : ""} aria-pressed={tab === "gallery"} onClick={() => setTab("gallery")}>
-            Galeri {gallery?.some((g) => !g.approved) && <span className="badge bg-warning text-dark">{gallery.filter((g) => !g.approved).length}</span>}
-          </button>
+    <div className="dash op">
+      <aside className="dash-side">
+        <div className="dash-brand">
+          <span className="dash-logo"><i className="bi bi-shield-lock"></i></span>
+          <div>
+            <strong>KawanCV</strong>
+            <small>Panel admin</small>
+          </div>
         </div>
-        <a href="/users" className="ms-auto">Dashboard pengguna</a>
-        <button type="button" className="btn btn-light btn-sm" onClick={() => supabase.auth.signOut()}>Keluar</button>
-      </header>
+        <nav className="dash-nav" aria-label="Menu admin">
+          {GROUPS.map(([gid, glabel]) => (
+            <div key={gid} className="nav-group" role="group" aria-labelledby={`op-${gid}`}>
+              <span className="nav-group-label" id={`op-${gid}`}>{glabel}</span>
+              {SECTIONS.filter((s) => s.group === gid).map((s) => (
+                <button key={s.id} type="button" className={tab === s.id ? "active" : ""} aria-current={tab === s.id ? "page" : undefined}
+                  style={{ "--c": s.color }} onClick={() => go(s.id)}>
+                  <span className="nav-icon"><i className={`bi ${s.icon}`}></i></span>
+                  <span>{s.label}</span>
+                  {badge[s.id] > 0 && <span className="nav-badge">{badge[s.id]}</span>}
+                </button>
+              ))}
+            </div>
+          ))}
+        </nav>
+        <div className="dash-user">
+          <div className="d-flex gap-2">
+            <a href="/users" className="side-btn"><i className="bi bi-person-badge"></i> Dashboard pengguna</a>
+            <button type="button" className="side-btn" onClick={() => supabase.auth.signOut()}>
+              <i className="bi bi-box-arrow-right"></i> Keluar
+            </button>
+          </div>
+        </div>
+      </aside>
 
-      {err && <div className="login-error m-3"><i className="bi bi-exclamation-circle"></i> {err} <a href="/users">Buka dashboard pengguna</a></div>}
-      {!err && !rows && <div className="page-loader"><span></span></div>}
+      <main className="dash-main">
+        <header className="page-head" style={{ "--c": section.color }}>
+          <span className="page-icon"><i className={`bi ${section.icon}`}></i></span>
+          <div className="flex-grow-1">
+            <h1>{section.label}</h1>
+            <p>{section.desc}</p>
+          </div>
+          <Button variant="light" className="op-refresh" onClick={refresh} disabled={!!busy} aria-label="Muat ulang data">
+            <i className={`bi bi-arrow-clockwise ${busy === "refresh" ? "spin" : ""}`}></i> <span>Muat ulang</span>
+          </Button>
+        </header>
 
+        {err && (
+          <div className="login-error mb-3 d-flex align-items-center gap-2">
+            <i className="bi bi-exclamation-circle"></i>
+            <span className="flex-grow-1">{err} <a href="/users">Buka dashboard pengguna</a></span>
+            <button type="button" className="btn-close btn-sm" aria-label="Tutup" onClick={() => setErr("")}></button>
+          </div>
+        )}
+        {!err && !rows && (
+          <div className="stat-grid" aria-busy="true" aria-label="Memuat">
+            {[0, 1, 2, 3].map((i) => <div key={i} className="stat-tile op-skeleton"></div>)}
+          </div>
+        )}
+
+        <div className="dash-content" key={tab}>
       {rows && tab === "sites" && (
         <section className="operator-body">
           <Form onSubmit={(e) => { e.preventDefault(); load(q); }} className="d-flex gap-2 mb-3">
@@ -110,7 +179,7 @@ export default function Operator() {
             <Button type="submit" variant="light"><i className="bi bi-search"></i></Button>
           </Form>
           <div className="table-responsive">
-            <table className="table table-sm align-middle">
+            <table className="table align-middle">
               <thead>
                 <tr><th>Email</th><th>Situs</th><th>Paket</th><th>Status</th><th>Laporan</th><th>Daftar</th><th></th></tr>
               </thead>
@@ -155,7 +224,7 @@ export default function Operator() {
 
       {reports && tab === "reports" && (
         <section className="operator-body">
-          {reports.length === 0 && <p className="text-muted">Tidak ada laporan terbuka.</p>}
+          {reports.length === 0 && <Empty icon="bi-check2-circle" text="Tidak ada laporan terbuka." />}
           {reports.map((r) => (
             <div key={r.id} className="operator-report">
               <div className="d-flex flex-wrap gap-2 align-items-center">
@@ -181,19 +250,23 @@ export default function Operator() {
 
       {metrics && tab === "metrics" && (
         <section className="operator-body">
-          <div className="row g-3">
+          <div className="stat-grid">
             {[
-              ["Akun", metrics.users, `+${metrics.signups_7d} dalam 7 hari`],
-              ["Situs", metrics.sites, `${metrics.published} sudah terbit`],
-              ["Aktif 7 hari", metrics.active_7d, "situs yang diubah"],
-              ["Situs Pro", metrics.pro, `${metrics.agencies} akun Agensi/Institusi`],
-              ["Pendapatan 30 hari", rupiah(metrics.revenue_30d), "pembayaran lunas"],
-              ["Kunjungan 30 hari", metrics.visits_30d, `${metrics.cv_clicks_30d} klik unduh CV`],
-              ["Permintaan AI 30 hari", metrics.ai_requests_30d, ""],
-            ].map(([k, v, sub]) => (
-              <div key={k} className="col-6 col-md-3">
-                <div className="operator-report h-100"><small className="text-muted">{k}</small><div className="fs-4 fw-bold">{v}</div><small className="text-muted">{sub}</small></div>
-              </div>
+              ["Akun", metrics.users, `+${metrics.signups_7d} dalam 7 hari`, "bi-people", "#0ea5e9", "users"],
+              ["Situs", metrics.sites, `${metrics.published} sudah terbit`, "bi-globe2", "#8b5cf6", "sites"],
+              ["Aktif 7 hari", metrics.active_7d, "situs yang diubah", "bi-activity", "#14b8a6", "sites"],
+              ["Situs Pro", metrics.pro, `${metrics.agencies} akun Agensi/Institusi`, "bi-gem", "#6366f1", "users"],
+              ["Pendapatan 30 hari", rupiah(metrics.revenue_30d), "pembayaran lunas", "bi-cash-stack", "#10b981", "payments"],
+              ["Kunjungan 30 hari", metrics.visits_30d, `${metrics.cv_clicks_30d} klik unduh CV`, "bi-eye", "#f59e0b", null],
+              ["Permintaan AI 30 hari", metrics.ai_requests_30d, "semua situs", "bi-stars", "#ec4899", null],
+              ["Perlu ditindak", (reports?.length || 0) + pending + waiting, "laporan, bukti bayar, galeri", "bi-bell", "#ef4444", reports?.length ? "reports" : pending ? "payments" : "gallery"],
+            ].map(([k, v, sub, icon, color, to]) => (
+              <button key={k} type="button" className="stat-tile" style={{ "--c": color }} disabled={!to} onClick={() => go(to)}>
+                <span className="stat-icon"><i className={`bi ${icon}`}></i></span>
+                <strong>{v}</strong>
+                <span>{k}</span>
+                <small className="text-muted">{sub}</small>
+              </button>
             ))}
           </div>
           <RevenueTable rows={revenue} />
@@ -203,14 +276,17 @@ export default function Operator() {
       {users && tab === "users" && (
         <UsersTab rows={users} onSearch={(s) => rpc("admin_users", { p_search: s }).then(setUsers, (e) => setErr(e.message))} />
       )}
-      {payments && tab === "payments" && <PaymentsTab rows={payments} />}
+      {payments && tab === "payments" && (
+        <PaymentsTab rows={payments} plans={catalogFrom(plans)} rpc={rpc} onChanged={() => rpc("admin_payments", { p_status: "" }).then(setPayments)} />
+      )}
+      {methods && tab === "methods" && <MethodsTab rows={methods} save={saveMethod} remove={removeMethod} />}
       {plans && tab === "prices" && (
-        <PricesTab rows={plans} rpc={rpc} onSaved={() => supabase.from("plan_catalog").select("*").order("price_year").then(({ data }) => data && setPlans(data))} />
+        <PricesTab rows={plans} rpc={rpc} onSaved={() => supabase.from("plan_catalog").select("*").then(({ data }) => data && setPlans(data))} />
       )}
 
       {gallery && tab === "gallery" && (
         <section className="operator-body">
-          {gallery.length === 0 && <p className="text-muted">Belum ada situs yang ikut galeri.</p>}
+          {gallery.length === 0 && <Empty icon="bi-images" text="Belum ada situs yang ikut galeri." />}
           {gallery.map((g) => (
             <div key={g.site_id} className="operator-report d-flex flex-wrap gap-2 align-items-center">
               <a href={siteUrl(g.slug, ROOT_DOMAIN)} target="_blank" rel="noopener noreferrer"><b>{g.slug}</b></a>
@@ -224,6 +300,8 @@ export default function Operator() {
           ))}
         </section>
       )}
+        </div>
+      </main>
     </div>
   );
 }
