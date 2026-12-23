@@ -964,6 +964,37 @@ end $$;
 reset role;
 update public.sites set package = null where slug = 'andi';
 
+-- v19: saved CVs per job posting: owner (and editors) only, at most 20 per site.
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+insert into public.site_cvs (site_id, title, data) select current_setting('t.site_a')::uuid, 'Lowongan ' || g, '{"v": 1}' from generate_series(1, 20) g;
+select t_ok((select count(*) from public.site_cvs) = 20, 'owner saves CVs and reads them');
+do $$ begin
+  insert into public.site_cvs (site_id, title, data) values (current_setting('t.site_a')::uuid, 'ke-21', '{}');
+  raise exception 'FAIL: saved a 21st CV';
+exception when insufficient_privilege then raise notice 'ok - at most 20 saved CVs per site';
+end $$;
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+select t_ok((select count(*) from public.site_cvs) = 0, 'others cannot read A''s saved CVs');
+delete from public.site_cvs;
+do $$ begin
+  insert into public.site_cvs (site_id, title, data) values (current_setting('t.site_a')::uuid, 'x', '{}');
+  raise exception 'FAIL: saved a CV on another site';
+exception when insufficient_privilege then raise notice 'ok - cannot save a CV on another site';
+end $$;
+set role anon;
+do $$ begin
+  perform 1 from public.site_cvs;
+  raise exception 'FAIL: anon read saved CVs';
+exception when insufficient_privilege then raise notice 'ok - saved CVs are not public';
+end $$;
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select t_ok((select count(*) from public.site_cvs) = 20, 'others cannot delete A''s saved CVs');
+delete from public.site_cvs where title = 'Lowongan 1';
+select t_ok((select count(*) from public.site_cvs) = 19, 'owner deletes a saved CV');
+reset role;
+
 -- ---------- Deleting a site removes its data ----------
 select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
 delete from public.sites where slug = 'budi';

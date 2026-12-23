@@ -1359,6 +1359,33 @@ create policy "operator manages payment images" on storage.objects for all to au
   using (bucket_id = 'media' and name like '\_payment/%' and public.cvcms_is_operator())
   with check (bucket_id = 'media' and name like '\_payment/%' and public.cvcms_is_operator());
 
+-- ---------- v19: CVs tailored to one job posting, saved per site (private to the owner and editors) ----------
+-- data = the whole tailored content, frozen: later edits to the site don't change a CV already sent.
+create table if not exists public.site_cvs (
+  id bigint generated always as identity primary key,
+  site_id uuid not null references public.sites (id) on delete cascade,
+  title text not null check (char_length(btrim(title)) between 1 and 120),
+  data jsonb not null check (jsonb_typeof(data) = 'object' and pg_column_size(data) < 1048576),
+  created_at timestamptz not null default now()
+);
+create index if not exists site_cvs_site_idx on public.site_cvs (site_id, id desc);
+create or replace function public.cvcms_cv_count(p_site uuid) returns int
+language sql stable security definer set search_path = public as $$
+  select count(*)::int from public.site_cvs where site_id = p_site and public.cvcms_owns_site(p_site) -- no counts of others' sites
+$$;
+revoke all on function public.cvcms_cv_count(uuid) from public, anon;
+grant execute on function public.cvcms_cv_count(uuid) to authenticated; -- the insert policy runs as the user
+alter table public.site_cvs enable row level security;
+revoke all on public.site_cvs from anon, authenticated;
+grant select, insert (site_id, title, data), delete on public.site_cvs to authenticated;
+drop policy if exists "owner reads own cvs" on public.site_cvs;
+create policy "owner reads own cvs" on public.site_cvs for select to authenticated using (public.cvcms_owns_site(site_id));
+drop policy if exists "owner saves up to 20 cvs" on public.site_cvs;
+create policy "owner saves up to 20 cvs" on public.site_cvs for insert to authenticated
+  with check (public.cvcms_owns_site(site_id) and public.cvcms_cv_count(site_id) < 20);
+drop policy if exists "owner deletes own cvs" on public.site_cvs;
+create policy "owner deletes own cvs" on public.site_cvs for delete to authenticated using (public.cvcms_owns_site(site_id));
+
 -- ---------- Server access (api/*, scripts/create-accounts.mjs) ----------
 -- The serverless functions use the secret (service_role) key. Newer Supabase projects no longer grant
 -- service_role access to new tables by default, so grant it here; RLS doesn't apply to it (BYPASSRLS).
@@ -1366,5 +1393,5 @@ grant usage on schema public to service_role;
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 18 $$;
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 19 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

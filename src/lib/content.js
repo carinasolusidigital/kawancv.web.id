@@ -295,6 +295,21 @@ export async function proofUrl(path) {
 // AI assistant (api/ai.js holds the Claude key): improve, translate, ats or import.
 export const aiAssist = (task, body) => callApi("/api/ai", "POST", { task, ...body });
 
+// v19: CVs tailored to a job posting, saved per site (table site_cvs, at most 20).
+export async function listCvs() {
+  const { data, error } = await supabase.from("site_cvs").select("id,title,data,created_at").eq("site_id", mySite.id).order("id", { ascending: false });
+  if (error) throw error;
+  return data;
+}
+export async function saveCv(title, data) {
+  const { error } = await supabase.from("site_cvs").insert({ site_id: mySite.id, title: title.trim().slice(0, 120), data });
+  if (error) throw new Error(error.code === "42501" ? "Batas 20 CV tersimpan tercapai. Hapus yang lama dulu." : error.message);
+}
+export async function deleteCv(id) {
+  const { error } = await supabase.from("site_cvs").delete().eq("id", id);
+  if (error) throw error;
+}
+
 export async function listPayments() {
   const { data, error } = await supabase
     .from("payments")
@@ -535,7 +550,7 @@ export const EMAIL_RE = /^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/;
 // Bump together with cvcms_version() in public/setup.sql whenever the SQL changes.
 export const SCHEMA_VERSION = 2;
 // SaaS: bump together with cvcms_saas_version() in supabase/saas/schema.sql.
-export const SAAS_SCHEMA_VERSION = 18;
+export const SAAS_SCHEMA_VERSION = 19;
 
 // "ready" | "setup" (missing or outdated SQL) | "credentials" (bad URL/key) | "error" (network etc.)
 export async function checkSetup() {

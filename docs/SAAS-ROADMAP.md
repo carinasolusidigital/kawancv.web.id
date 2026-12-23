@@ -129,7 +129,7 @@ Catatan yang dibawa ke Fase 3:
 Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Claude API/Supabase sungguhan):
 - [x] **Asisten AI** (Claude API, `claude-opus-5-5`, `src/lib/ai.js` + menu Asisten AI): memperbaiki bio dan deskripsi pengalaman, menerjemahkan isi ke Inggris sekali klik, cek kata kunci ATS terhadap lowongan. Kuota per situs: Gratis 5 per bulan, Pro 30 per hari
 - [x] Impor dari PDF CV / profil LinkedIn (ekstraksi ke profil, kontak, keahlian, tools, pengalaman, pendidikan, sertifikat, bahasa; pratinjau sebelum diterapkan)
-- [x] CV yang disesuaikan per lowongan (Batch 2): AI menyusun ulang urutan keahlian/pengalaman dan kalimat tugas untuk satu lowongan, dibuka di `/cv?preview` untuk diunduh PDF. Belum disimpan sebagai versi tersendiri
+- [x] CV yang disesuaikan per lowongan (Batch 2): AI menyusun ulang urutan keahlian/pengalaman dan kalimat tugas untuk satu lowongan, dibuka di `/cv?preview` untuk diunduh PDF. Sejak skema v19 bisa disimpan (maksimal 20 per situs, tabel `site_cvs`, hanya pemilik dan editor) lalu dibuka dan diunduh lagi
 - [x] Statistik lanjutan: klik Unduh CV dan klik email/WhatsApp (semua paket), sumber kunjungan (Pro)
 - [x] Galeri "Contoh situs" (Batch 2): opt-in pemilik + persetujuan operator, tampil di halaman pemasaran
 - [x] ~~Program referral~~ (Batch 2, saldo potongan di v17): dihapus di skema v18

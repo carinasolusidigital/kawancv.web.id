@@ -1,8 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Badge, Button, Form, Spinner } from "react-bootstrap";
-import { aiAssist, currentSite, siteFeatures, writePreview } from "../../lib/content";
+import { aiAssist, currentSite, deleteCv, listCvs, saveCv, siteFeatures, writePreview } from "../../lib/content";
 import { applyImport, applyTailor, applyTranslation, cvText, tailorInput, translatable } from "../../lib/aiContent";
-import { MB, Panel } from "./ui";
+import { MB, Panel, fmtDate } from "./ui";
 
 // SaaS: Claude-powered helpers. Every result only changes the unsaved editor content; the owner reviews, then saves.
 const MAX_PDF = 3 * MB;
@@ -24,6 +24,11 @@ export default function AiAssistant({ content, setContent, notify, go }) {
   const [job, setJob] = useState("");
   const [ats, setAts] = useState(null);
   const [tailored, setTailored] = useState(null);
+  const [cvTitle, setCvTitle] = useState("");
+  const [cvs, setCvs] = useState(null); // saved tailored CVs
+  useEffect(() => {
+    listCvs().then(setCvs, () => setCvs([]));
+  }, []);
 
   const run = async (key, fn) => {
     setBusy(key);
@@ -73,12 +78,29 @@ export default function AiAssistant({ content, setContent, notify, go }) {
     });
 
   const checkAts = () => run("ats", async () => setAts(await aiAssist("ats", { job, cv: cvText(content) })));
-  const tailor = () => run("tailor", async () => setTailored(applyTailor(content, await aiAssist("tailor", { job, cv: tailorInput(content) }))));
-  // The built-in CV page shows the dashboard's preview draft; nothing is saved to the site.
-  const openTailored = () => {
-    writePreview(tailored);
+  const tailor = () =>
+    run("tailor", async () => {
+      setTailored(applyTailor(content, await aiAssist("tailor", { job, cv: tailorInput(content) })));
+      setCvTitle(job.trim().split("\n")[0].slice(0, 120)); // usually the job title
+    });
+  // The built-in CV page shows the dashboard's preview draft; the site itself doesn't change.
+  const openCv = (data) => {
+    writePreview(data);
     window.open("/cv?preview=1", "_blank", "noopener");
   };
+  const keepCv = () =>
+    run("save-cv", async () => {
+      await saveCv(cvTitle, tailored);
+      setCvs(await listCvs());
+      setTailored(null);
+      notify("success", "CV disimpan. Buka lagi kapan saja dari daftar CV tersimpan.");
+    });
+  const dropCv = (cv) =>
+    window.confirm(`Hapus CV "${cv.title}"?`) &&
+    run(`del-${cv.id}`, async () => {
+      await deleteCv(cv.id);
+      setCvs((list) => list.filter((x) => x.id !== cv.id));
+    });
 
   return (
     <>
@@ -173,8 +195,15 @@ export default function AiAssistant({ content, setContent, notify, go }) {
             <p className="mb-1"><b>{tailored.profile.role}</b></p>
             <p className="small text-muted">{tailored.profile.about}</p>
             <p className="small mb-2">Urutan keahlian dan pengalaman disesuaikan dengan lowongan. Isi situs Anda tidak berubah; CV ini hanya untuk diunduh.</p>
-            <Button className="btn-save me-2" onClick={openTailored}><i className="bi bi-file-earmark-pdf"></i> Buka dan unduh PDF</Button>
-            <Button variant="light" onClick={() => setTailored(null)}>Tutup</Button>
+            <Form.Group controlId="ai-cv-title" className="mb-2">
+              <Form.Label className="small">Nama CV (misalnya posisi dan perusahaan)</Form.Label>
+              <Form.Control size="sm" value={cvTitle} maxLength={120} onChange={(e) => setCvTitle(e.target.value)} />
+            </Form.Group>
+            <div className="d-flex flex-wrap gap-2">
+              <Button className="btn-save" onClick={() => openCv(tailored)}><i className="bi bi-file-earmark-pdf"></i> Buka dan unduh PDF</Button>
+              <Button variant="outline-primary" disabled={!!busy || !cvTitle.trim()} onClick={keepCv}>{spin("save-cv")}<i className="bi bi-bookmark"></i> Simpan CV ini</Button>
+              <Button variant="light" onClick={() => setTailored(null)}>Tutup</Button>
+            </div>
           </div>
         )}
         {ats && (
@@ -188,6 +217,20 @@ export default function AiAssistant({ content, setContent, notify, go }) {
           </div>
         )}
       </Panel>
+
+      {cvs?.length > 0 && (
+        <Panel title="CV tersimpan" desc="CV yang disesuaikan per lowongan, isinya tetap seperti saat disimpan. Maksimal 20.">
+          <ul className="list-unstyled mb-0">
+            {cvs.map((cv) => (
+              <li key={cv.id} className="d-flex flex-wrap align-items-center gap-2 py-2 border-bottom">
+                <span className="flex-grow-1"><b>{cv.title}</b> <small className="text-muted">· {fmtDate(cv.created_at)}</small></span>
+                <Button size="sm" variant="outline-primary" onClick={() => openCv(cv.data)}><i className="bi bi-file-earmark-pdf"></i> Buka</Button>
+                <Button size="sm" variant="outline-danger" disabled={!!busy} onClick={() => dropCv(cv)} aria-label={`Hapus CV ${cv.title}`}><i className="bi bi-trash"></i></Button>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
     </>
   );
 }
