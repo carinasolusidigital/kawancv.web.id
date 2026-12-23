@@ -71,9 +71,10 @@ export const sections = [
   { id: "cv", group: "cv", label: "CV (PDF)", icon: "bi-file-earmark-person", color: "#0891b2", desc: "CV bawaan atau PDF unggahan, template CV, dan foto." },
   { id: "features", group: "cv", label: "Fitur Situs", icon: "bi-toggles", color: "#a855f7", desc: "Tombol Unduh CV, formulir kontak, dan dua bahasa." },
   ...(isSaas ? [{ id: "ai", group: "content", label: "Asisten AI", icon: "bi-stars", color: "#d946ef", desc: "Impor CV dari PDF, perbaiki teks, terjemahkan, dan cek kata kunci ATS." }] : []),
-  // SaaS only: plan and payment, free address and own domain, the account (delete).
+  // SaaS only: plan and payment, free address and own domain, team (Agency), the account (delete).
   ...(isSaas ? [{ id: "plan", group: "system", label: "Paket", icon: "bi-gem", color: "#7c3aed", desc: "Gratis atau Pro, masa coba, pembayaran." },
         { id: "domain", group: "system", label: "Domain", icon: "bi-globe2", color: "#0284c7", desc: "Alamat gratis situs Anda dan domain sendiri." },
+        { id: "team", group: "system", label: "Tim & Klien", icon: "bi-people", color: "#0d9488", desc: "Undang klien sebagai editor situs (paket Agensi)." },
         { id: "account", group: "system", label: "Akun", icon: "bi-person-gear", color: "#64748b", desc: "Email masuk, keluar, dan hapus akun." }] : []),
   { id: "database", group: "system", label: "Database", icon: "bi-database", color: "#14b8a6", desc: "Status koneksi, backup & restore, riwayat revisi, dan file." },
 ];

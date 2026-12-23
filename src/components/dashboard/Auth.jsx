@@ -331,7 +331,7 @@ export function SetupWizard({ initial, onDone }) {
 }
 
 // SaaS: first visit after signing up. Pick the site's address (its slug).
-export function CreateSite({ onCreated }) {
+export function CreateSite({ onCreated, onCancel }) {
   const [slug, setSlug] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -375,7 +375,11 @@ export function CreateSite({ onCreated }) {
         <Button type="submit" className="btn-save w-100 py-2" disabled={busy || !SLUG_RE.test(clean)}>
           {busy ? <Spinner size="sm" /> : <>Buat situs <i className="bi bi-arrow-right"></i></>}
         </Button>
-        <button type="button" className="login-switch" onClick={() => supabase.auth.signOut()}>Keluar</button>
+        {onCancel ? (
+          <button type="button" className="login-switch" onClick={onCancel}>Batal</button>
+        ) : (
+          <button type="button" className="login-switch" onClick={() => supabase.auth.signOut()}>Keluar</button>
+        )}
       </Form>
     </div>
   );

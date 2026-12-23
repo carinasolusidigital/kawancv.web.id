@@ -4,20 +4,21 @@ import { AI_DAILY } from "./plans";
 const env = { supabaseUrl: "https://sb.test", anonKey: "anon", serviceKey: "service", anthropicKey: "sk-ant" };
 const later = new Date(Date.now() + 864e5).toISOString();
 
-function world({ site = { id: "s1", status: "active", plan: "pro", pro_until: later }, left = true, out = { text: "Bio baru" }, stop = "end_turn" } = {}) {
-  const state = { takes: [], calls: [] };
+function world({ site = { id: "s1", status: "active", plan: "pro", pro_until: later }, left = true, out = { text: "Bio baru" }, stop = "end_turn", editor = false } = {}) {
+  const state = { takes: [], calls: [], editor };
   const res = (status, json) => ({ ok: status < 300, status, json: async () => json });
   const f = async (url, init = {}) => {
     const u = new URL(url);
     if (u.pathname === "/auth/v1/user") return init.headers.Authorization === "Bearer tok" ? res(200, { id: "u1" }) : res(401, {});
-    if (u.pathname === "/rest/v1/sites") return res(200, site ? [site] : []);
+    if (u.pathname === "/rest/v1/sites") return res(200, site ? [{ owner_id: "u1", ...site }] : []);
+    if (u.pathname === "/rest/v1/site_editors") return res(200, state.editor ? [{ site_id: "s9" }] : []);
     if (u.pathname === "/rest/v1/rpc/cvcms_ai_take") return state.takes.push(JSON.parse(init.body)), res(200, left);
     throw new Error(`unexpected ${url}`);
   };
   const client = (key) => ({
     beta: { messages: { parse: async (req) => (state.calls.push({ key, req }), { stop_reason: stop, parsed_output: out }) } },
   });
-  return { state, run: (body, token = "tok") => handleAi({ token, body }, env, f, client) };
+  return { state, run: (body, token = "tok", siteId) => handleAi({ token, body, site: siteId }, env, f, client) };
 }
 
 test("improve: Pro owner gets Claude's text, quota taken with the Pro limit", async () => {
@@ -71,4 +72,14 @@ test("tailor needs a job posting and the CV as data", async () => {
   expect((await w.run({ task: "tailor", job: "pendek", cv: {} })).status).toBe(400);
   expect((await w.run({ task: "tailor", job: "Dicari analis data dengan SQL dan Python ".repeat(2), cv: { role: "Analis" } })).status).toBe(200);
   expect(w.state.calls[0].req.messages[0].content[0].text).toContain('{"role":"Analis"}');
+});
+
+test("site switcher: an invited editor may use AI on that site, a stranger may not", async () => {
+  const site = { id: "s9", owner_id: "agency", status: "active", plan: "business", pro_until: later };
+  const editor = world({ site, editor: true });
+  expect((await editor.run({ task: "improve", text: "x" }, "tok", "s9")).status).toBe(200);
+  expect(editor.state.takes[0]).toEqual({ p_site: "s9", p_limit: AI_DAILY.pro });
+  const stranger = world({ site });
+  expect((await stranger.run({ task: "improve", text: "x" }, "tok", "s9")).status).toBe(404);
+  expect(stranger.state.calls).toEqual([]);
 });

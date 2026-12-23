@@ -13,7 +13,7 @@ function world({ customDomain = null, files = ["s1/profile/a.jpg", "s1/cv/cv.pdf
     const u = new URL(url);
     state.log.push({ method, path: u.pathname, auth: init.headers?.Authorization });
     if (u.pathname === "/auth/v1/user") return init.headers.Authorization === "Bearer good" ? res(200, { id: "u1" }) : res(401, {});
-    if (u.pathname === "/rest/v1/sites" && method === "GET") return res(200, [site]);
+    if (u.pathname === "/rest/v1/sites" && method === "GET") return res(200, [{ owner_id: "u1", ...site }]);
     if (u.pathname === "/rest/v1/sites" && method === "PATCH") return res(204, null);
     if (u.pathname === "/storage/v1/object/list/media") {
       const kids = new Map();

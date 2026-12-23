@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { Button, Spinner } from "react-bootstrap";
-import { checkout, currentSite, listPayments, myReferrals, startTrial } from "../../lib/content";
+import { checkout, currentSite, getAgency, listPayments, myReferrals, startTrial } from "../../lib/content";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { adminUrl } from "../../lib/tenant";
-import { AI_DAILY, FREE_PORTFOLIO, FREE_STATS_DAYS, PERIOD_LABEL, PRICES, TRIAL_DAYS, isPro, rupiah } from "../../lib/plans";
+import { AGENCY_SITES, AI_DAILY, FREE_PORTFOLIO, FREE_STATS_DAYS, PERIOD_LABEL, PRICES, TRIAL_DAYS, isPro, rupiah } from "../../lib/plans";
 import { CopyButton, Panel, fmtDate } from "./ui";
 
 // SaaS: the site's plan, the one-time trial, paying for Pro (Midtrans) and the payment history.
@@ -28,7 +28,9 @@ export default function BillingSettings({ notify, onChange }) {
   const [busy, setBusy] = useState("");
 
   const [refs, setRefs] = useState(null);
+  const [agency, setAgency] = useState(null);
   useEffect(() => {
+    getAgency().then(setAgency, () => {});
     listPayments().then(setPayments, () => setPayments([]));
     myReferrals().then(setRefs, () => {});
   }, []);
@@ -83,7 +85,7 @@ export default function BillingSettings({ notify, onChange }) {
       {!(pro && !site.pro_until) && ( // open-ended Pro (set by the operator) has nothing to buy
         <Panel title={pro ? "Perpanjang Pro" : "Upgrade ke Pro"} desc="Bayar dengan QRIS, transfer bank (Virtual Account), atau e-wallet lewat Midtrans. Waktu ditambahkan ke sisa masa aktif Anda.">
           <div className="price-options">
-            {Object.keys(PRICES).map((period) => (
+            {["month", "year"].map((period) => (
               <button key={period} type="button" className="price-option" onClick={() => run(period, () => checkout(period))} disabled={!!busy}>
                 <span>Pro {PERIOD_LABEL[period]}</span>
                 <strong>{rupiah(PRICES[period])}</strong>
@@ -95,6 +97,23 @@ export default function BillingSettings({ notify, onChange }) {
           <p className="text-muted small mt-3 mb-0">Prabayar, tidak diperpanjang otomatis. Kami tidak menyimpan data kartu atau rekening Anda.</p>
         </Panel>
       )}
+
+      <Panel title="Paket Agensi" desc={`Untuk agensi, freelancer, dan career center: kelola hingga ${AGENCY_SITES} situs dari satu akun, semuanya Pro, dan undang klien sebagai editor.`}>
+        {agency && new Date(agency) > new Date() && (
+          <p className="mb-3"><span className="plan-badge pro"><i className="bi bi-people"></i> Agensi</span> <span className="text-muted">aktif sampai {fmtDate(agency)}</span></p>
+        )}
+        <div className="price-options">
+          {["agency-month", "agency-year"].map((period) => (
+            <button key={period} type="button" className="price-option" onClick={() => run(period, () => checkout(period))} disabled={!!busy}>
+              <span>Agensi {PERIOD_LABEL[period]}</span>
+              <strong>{rupiah(PRICES[period])}</strong>
+              {period === "agency-year" && <em>2 bulan gratis</em>}
+              {busy === period && <Spinner size="sm" />}
+            </button>
+          ))}
+        </div>
+        <p className="text-muted small mt-3 mb-0">Setelah lunas, menu situs di kiri atas menampilkan "Tambah situs". Situs yang sudah ada otomatis ikut Pro.</p>
+      </Panel>
 
       <Panel title="Perbandingan paket">
         <div className="table-responsive">
@@ -130,7 +149,7 @@ export default function BillingSettings({ notify, onChange }) {
                 {payments.map((p) => (
                   <tr key={p.order_id}>
                     <td>{fmtDate(p.paid_at || p.created_at)}</td>
-                    <td>Pro {PERIOD_LABEL[p.period]}</td>
+                    <td>{p.period.startsWith("agency") ? "Agensi" : "Pro"} {PERIOD_LABEL[p.period]}</td>
                     <td>{rupiah(p.amount)}</td>
                     <td>{statusLabel[p.status] || p.status}</td>
                     <td><code>{p.order_id}</code></td>

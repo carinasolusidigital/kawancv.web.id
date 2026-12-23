@@ -3,7 +3,7 @@ import { ROOT_DOMAIN } from "../lib/edition";
 import { listShowcase } from "../lib/content";
 import { adminUrl, siteUrl } from "../lib/tenant";
 import { getTemplate } from "../data/templates";
-import { FREE_PORTFOLIO, PRICES, TRIAL_DAYS, rupiah } from "../lib/plans";
+import { AGENCY_SITES, FREE_PORTFOLIO, PRICES, TRIAL_DAYS, rupiah } from "../lib/plans";
 
 // SaaS: marketing page on the root domain (no site lives there).
 const root = ROOT_DOMAIN || "kawancv.web.id";
@@ -166,6 +166,17 @@ export default function Landing() {
                   <li><i className="bi bi-check2"></i> Tanpa tulisan "Dibuat dengan KawanCV"</li>
                 </ul>
                 <a href={`${appHref()}?daftar=1`} className="lp-btn w-100">Coba Pro {TRIAL_DAYS} hari gratis</a>
+              </div>
+              <div className="lp-plan">
+                <h3>Agensi</h3>
+                <div className="lp-price">{rupiah(PRICES["agency-month"])}<small>/bulan</small></div>
+                <p className="lp-muted">atau {rupiah(PRICES["agency-year"])}/tahun</p>
+                <ul>
+                  <li><i className="bi bi-check2"></i> Hingga {AGENCY_SITES} situs, semuanya Pro</li>
+                  <li><i className="bi bi-check2"></i> Undang klien sebagai editor situsnya</li>
+                  <li><i className="bi bi-check2"></i> Untuk agensi, freelancer, dan career center</li>
+                </ul>
+                <a href={`${appHref()}?daftar=1`} className="lp-btn ghost w-100">Mulai sebagai agensi</a>
               </div>
             </div>
           </div>

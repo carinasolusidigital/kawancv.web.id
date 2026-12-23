@@ -62,6 +62,12 @@ Cara kerja: prabayar. Setiap pesanan yang lunas menambah 1 bulan (Rp29.000) atau
 3. Kuota per situs per hari ada di `AI_DAILY` (`src/lib/plans.js`): Gratis 3, Pro 30. Model di `AI_MODEL` (`src/lib/ai.js`), sekarang `claude-opus-5-5`, dengan fallback sisi server bila permintaan ditolak filter keamanan.
 4. Pasang batas pengeluaran bulanan di Claude Console (Limits) sebagai pengaman biaya.
 
+## 2e. Paket Agensi dan API publik
+- Tidak ada pengaturan tambahan: Agensi memakai Midtrans yang sama. Jalankan ulang `supabase/saas/schema.sql` (versi 7).
+- Setelah pembayaran Agensi lunas, masa Agensi akun bertambah (tabel `agencies`) dan semua situs milik akun itu menjadi plan `business` sampai tanggal tersebut. Situs baru yang dibuat selama Agensi aktif langsung Pro. Batas: 10 situs (`cvcms_site_limit`, `AGENCY_SITES`). Kalau Agensi berakhir, situs tetap ada tetapi kembali ke fitur Gratis dan tidak bisa menambah situs.
+- Undangan klien: pemilik membuat tautan `app.kawancv.web.id/admin?undangan=<token>` (sekali pakai, 7 hari). Editor bisa mengubah draf, mengunggah file, membaca pesan dan statistik, menerbitkan, dan memakai Asisten AI. Pembayaran, domain, tim, dan hapus situs hanya untuk pemilik.
+- API publik: `GET https://app.kawancv.web.id/api/v1/profile?site=andi` (atau `?site=cv.andi.com`) mengembalikan nama, profesi, ringkasan, keahlian, tools, pengalaman, pendidikan, sertifikat, bahasa, email, media sosial, dan tautan situs/CV. Hanya situs yang terbit dan aktif; nomor telepon tidak disertakan.
+
 ## 3. Alamat
 | Alamat | Isi |
 |---|---|

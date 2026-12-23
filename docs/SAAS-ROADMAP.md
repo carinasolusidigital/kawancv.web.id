@@ -136,10 +136,11 @@ Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Claude API/Supabase sunggu
 - [ ] Template baru setiap bulan
 
 ### Fase 4 — B2B & skala
-- [ ] Paket Agensi: kelola banyak situs klien, undang klien sebagai editor
+Batch 1 ✅ selesai di kode (belum diuji dengan Supabase/Midtrans sungguhan). Keputusan: Agensi Rp149.000/bln atau Rp1.490.000/thn, 10 situs, klien diundang lewat tautan.
+- [x] Paket Agensi: hingga 10 situs per akun (semuanya Pro), pemilih situs di dashboard, undang klien sebagai editor lewat tautan sekali pakai (menu Tim & Klien). Editor hanya mengubah dan menerbitkan; pembayaran, domain, dan hapus situs tetap di pemilik
 - [ ] Paket institusi: career center kampus/SMK membuat situs untuk ratusan siswa sekaligus (impor CSV), dengan dashboard institusi
 - [ ] White-label untuk agensi
-- [ ] API publik (baca profil) untuk integrasi portal lowongan
+- [x] API publik (baca profil): `GET /api/v1/profile?site=<slug|domain>`, JSON, CORS terbuka, cache 5 menit. Belum ada API key dan versi Inggris
 
 ## 5. Metrik yang dipantau
 

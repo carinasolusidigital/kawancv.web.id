@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Form, Spinner } from "react-bootstrap";
 import { supabase } from "../../lib/supabase";
-import { AVATAR as Foto, countUnread, currentSite, getMySite, loadContent, publishSite, publishState, saveContent, setShowcase, writePreview } from "../../lib/content";
-import { FREE_TEMPLATES, isPro, proViolations } from "../../lib/plans";
+import { AVATAR as Foto, countUnread, currentSite, getMySite, loadContent, publishSite, publishState, saveContent, setShowcase, writePreview, getAgency, mySiteList, switchSite } from "../../lib/content";
+import { AGENCY_SITES, FREE_TEMPLATES, isPro, proViolations } from "../../lib/plans";
 import { isSaas, ROOT_DOMAIN } from "../../lib/edition";
 import { siteUrl } from "../../lib/tenant";
 import defaultContent from "../../data/defaultContent";
@@ -21,8 +21,9 @@ import DomainSettings from "./DomainSettings";
 import AccountSettings from "./AccountSettings";
 import BillingSettings from "./BillingSettings";
 import AiAssistant from "./AiAssistant";
+import TeamSettings from "./TeamSettings";
 
-export default function Editor({ session }) {
+export default function Editor({ session, onAddSite }) {
   const [content, setContent] = useState(null);
   const [saved, setSaved] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -37,6 +38,7 @@ export default function Editor({ session }) {
   const [editLang, setEditLang] = useState("id");
   const [unread, setUnread] = useState(0);
   const [site, setSite] = useState(currentSite); // SaaS only
+  const [agency, setAgency] = useState(null); // SaaS: Agency period end, or null
   const [publishing, setPublishing] = useState(false);
 
   useEffect(() => {
@@ -51,6 +53,10 @@ export default function Editor({ session }) {
     setToast({ variant: "success", text: "Terima kasih! Pembayaran sedang dikonfirmasi; paket diperbarui dalam beberapa saat." });
     const t = setTimeout(() => getMySite().then(setSite, () => {}), 5000);
     return () => clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    if (isSaas) getAgency().then(setAgency, () => {});
   }, []);
 
   // Draft shown by /?preview=1: current edits, or the edits with a candidate template applied.
@@ -163,6 +169,17 @@ export default function Editor({ session }) {
     setActive(id);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+  // SaaS: invited editors work on content only; plan, domain and team stay with the owner.
+  const owner = !isSaas || site.owner_id === session.user.id;
+  const navSections = owner ? sections : sections.filter((s) => !["plan", "domain", "team"].includes(s.id));
+  const sites = isSaas ? mySiteList() : [];
+  const ownedCount = sites.filter((x) => x.owner_id === session.user.id).length;
+  const canAdd = isSaas && agency && new Date(agency) > new Date() && ownedCount < AGENCY_SITES;
+  const pickSite = (id) => {
+    if (id === "new") return onAddSite();
+    switchSite(id);
+    window.location.reload(); // every view (messages, stats, media) starts again from the new site
+  };
   const section = sections.find((s) => s.id === active);
   const enMode = content.settings.bilingual && editLang === "en";
   const setSetting = (k, v) => set("settings", { ...content.settings, [k]: v });
@@ -183,11 +200,19 @@ export default function Editor({ session }) {
             <small>{content.profile.name}</small>
           </div>
         </div>
+        {(sites.length > 1 || canAdd) && (
+          <Form.Select size="sm" className="site-switch" aria-label="Pilih situs" value={site.id} onChange={(e) => pickSite(e.target.value)}>
+            {sites.map((x) => (
+              <option key={x.id} value={x.id}>{x.slug}{x.owner_id === session.user.id ? "" : " (klien)"}</option>
+            ))}
+            {canAdd && <option value="new">+ Tambah situs ({ownedCount}/{AGENCY_SITES})</option>}
+          </Form.Select>
+        )}
         <nav className="dash-nav" aria-label="Menu dashboard">
           {navGroups.map((g) => (
             <div key={g.id} className="nav-group" role="group" aria-labelledby={`nav-${g.id}`}>
               <span className="nav-group-label" id={`nav-${g.id}`}>{g.label}</span>
-              {sections.filter((s) => s.group === g.id).map((s) => (
+              {navSections.filter((s) => s.group === g.id).map((s) => (
                 <button
                   key={s.id}
                   type="button"
@@ -755,6 +780,8 @@ export default function Editor({ session }) {
           {active === "domain" && <DomainSettings notify={(variant, text) => setToast({ variant, text })} onChange={setSite} go={go} />}
 
           {active === "account" && <AccountSettings email={session.user.email} />}
+
+          {active === "team" && owner && <TeamSettings agency={agency && new Date(agency) > new Date()} notify={(variant, text) => setToast({ variant, text })} go={go} />}
 
           {active === "ai" && <AiAssistant content={content} setContent={setContent} notify={(variant, text) => setToast({ variant, text })} go={go} />}
 

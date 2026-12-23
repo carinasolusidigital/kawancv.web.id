@@ -524,6 +524,74 @@ do $$ begin
 exception when insufficient_privilege then raise notice 'ok - suspended owner cannot publish';
 end $$;
 
+-- ---------- Agency plan and client editors ----------
+reset role;
+insert into auth.users (id, email) values
+  ('dddddddd-0000-0000-0000-000000000004', 'dewi@contoh.com'),
+  ('eeeeeeee-0000-0000-0000-000000000005', 'eka@agensi.com');
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"eeeeeeee-0000-0000-0000-000000000005"}', false);
+insert into public.sites (slug) values ('eka');
+do $$ begin
+  insert into public.sites (slug) values ('eka-klien');
+  raise exception 'FAIL: second site without agency';
+exception when insufficient_privilege then raise notice 'ok - no second site without the Agency plan';
+end $$;
+do $$ begin
+  perform public.create_invite((select id from public.sites where slug = 'eka'));
+  raise exception 'FAIL: invite without agency';
+exception when raise_exception then raise notice 'ok - inviting clients needs the Agency plan';
+end $$;
+reset role;
+insert into public.payments (order_id, site_id, period, amount) select 'kcv-ag', id, 'agency-month', 149000 from public.sites where slug = 'eka';
+select t_ok(public.cvcms_apply_payment('kcv-ag', 'paid', 149000, '{}') = 'paid', 'agency payment applied');
+select t_ok((select until between now() + interval '27 days' and now() + interval '32 days' from public.agencies
+  where user_id = 'eeeeeeee-0000-0000-0000-000000000005'), 'agency period recorded');
+select t_ok((select plan = 'business' and pro_until > now() + interval '27 days' from public.sites where slug = 'eka'), 'agency sites become Pro');
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"eeeeeeee-0000-0000-0000-000000000005"}', false);
+insert into public.sites (slug) values ('eka-klien');
+select t_ok((select plan = 'business' and pro_until > now() + interval '27 days' from public.sites where slug = 'eka-klien'), 'new agency site starts Pro');
+select set_config('t.site_k', (select id::text from public.sites where slug = 'eka-klien'), false);
+select set_config('t.token', public.create_invite(current_setting('t.site_k')::uuid), false);
+
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+do $$ begin
+  perform public.create_invite(current_setting('t.site_k')::uuid);
+  raise exception 'FAIL: stranger created invite';
+exception when insufficient_privilege then raise notice 'ok - only the owner invites';
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"dddddddd-0000-0000-0000-000000000004"}', false);
+select t_ok((select count(*) from public.sites) = 0, 'client sees nothing before accepting');
+select t_ok(public.accept_invite(current_setting('t.token')) = current_setting('t.site_k')::uuid, 'client accepts the invite');
+select t_ok((select count(*) from public.sites) = 1 and (select slug from public.sites) = 'eka-klien', 'client sees only the invited site');
+update public.sites set draft = '{"profile":{"name":"Dewi"}}' where slug = 'eka-klien';
+select t_ok((select draft #>> '{profile,name}' from public.sites where slug = 'eka-klien') = 'Dewi', 'client edits the draft');
+select public.publish_site(current_setting('t.site_k')::uuid);
+select t_ok((select count(*) from public.sites where published is not null) = 1, 'client publishes');
+delete from public.sites where slug = 'eka-klien';
+select t_ok((select count(*) from public.sites) = 1, 'client cannot delete the site');
+select t_ok((select count(*) from public.payments) = 0, 'client cannot see the agency''s payments');
+select t_ok((select count(*) from public.list_editors(current_setting('t.site_k')::uuid)) = 0, 'client cannot list editors');
+do $$ begin
+  perform public.create_invite(current_setting('t.site_k')::uuid);
+  raise exception 'FAIL: client created invite';
+exception when insufficient_privilege then raise notice 'ok - client cannot invite others';
+end $$;
+do $$ begin
+  perform public.accept_invite(current_setting('t.token'));
+  raise exception 'FAIL: invite reused';
+exception when raise_exception then raise notice 'ok - an invite works once';
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"eeeeeeee-0000-0000-0000-000000000005"}', false);
+select t_ok((select email from public.list_editors(current_setting('t.site_k')::uuid)) = 'dewi@contoh.com', 'owner lists editors');
+select public.remove_editor(current_setting('t.site_k')::uuid, 'dddddddd-0000-0000-0000-000000000004');
+select set_config('request.jwt.claims', '{"sub":"dddddddd-0000-0000-0000-000000000004"}', false);
+select t_ok((select count(*) from public.sites) = 0, 'removed editor loses access');
+reset role;
+
 -- ---------- Deleting a site removes its data ----------
 select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
 delete from public.sites where slug = 'budi';

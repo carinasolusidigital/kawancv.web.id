@@ -118,17 +118,16 @@ const TASKS = {
   },
 };
 
-export async function handleAi({ token, body = {} }, env, f = fetch, makeClient = (apiKey) => new Anthropic({ apiKey })) {
+export async function handleAi({ token, body = {}, site: siteId }, env, f = fetch, makeClient = (apiKey) => new Anthropic({ apiKey })) {
   if (!env.serviceKey || !env.anthropicKey) return reply(503, { error: "Asisten AI belum dikonfigurasi oleh operator." });
   const task = TASKS[body.task];
   if (!task) return reply(400, { error: "Permintaan tidak dikenal." });
   if (!task.check(body)) return reply(400, { error: body.task === "import" ? "File harus PDF, maksimal 3 MB." : "Isi teks terlalu pendek atau terlalu panjang." });
 
-  const { sb, getUser } = supabaseAdmin(env, f);
+  const { sb, getUser, findSite } = supabaseAdmin(env, f);
   const user = await getUser(token);
   if (!user) return reply(401, { error: "Sesi berakhir. Silakan masuk lagi." });
-  const sites = await (await sb(`/rest/v1/sites?owner_id=eq.${encodeURIComponent(user.id)}&select=id,status,plan,pro_until&limit=1`)).json();
-  const site = Array.isArray(sites) ? sites[0] : null;
+  const site = await findSite(user, siteId, "id,status,plan,pro_until", true);
   if (!site) return reply(404, { error: "Buat situs terlebih dahulu." });
   if (site.status !== "active") return reply(403, { error: "Situs sedang dinonaktifkan." });
   const limit = isPro(site) ? AI_DAILY.pro : AI_DAILY.free;

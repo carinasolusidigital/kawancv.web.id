@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
-import { checkSetup, getMySite } from "../lib/content";
+import { acceptInvite, checkSetup, getMySite } from "../lib/content";
 import { isSaas } from "../lib/edition";
 import { CreateSite, EnvGuide, Login, SetupWizard } from "./dashboard/Auth";
 import Editor from "./dashboard/Editor";
@@ -14,6 +14,7 @@ export default function Dashboard() {
   const [site, setSite] = useState(undefined); // SaaS: undefined = loading, null = none yet
   const [siteErr, setSiteErr] = useState("");
   const [onboarding, setOnboarding] = useState(false);
+  const [adding, setAdding] = useState(false); // Agency: creating another site
 
   useEffect(() => {
     if (!supabase) return;
@@ -30,7 +31,13 @@ export default function Dashboard() {
   useEffect(() => {
     if (!isSaas || !userId) return;
     setSite(undefined);
-    getMySite().then(setSite, (e) => setSiteErr(e.message));
+    // ?undangan=<token>: a client opening an agency's invite link (after signing in or up).
+    const invite = new URLSearchParams(window.location.search).get("undangan");
+    const load = invite
+      ? acceptInvite(invite).catch((e) => getMySite().then((s) => (window.alert(e.message), s)))
+      : getMySite();
+    if (invite) window.history.replaceState(null, "", "/admin");
+    load.then(setSite, (e) => setSiteErr(e.message));
   }, [userId]);
 
   if (!supabase) return <EnvGuide />;
@@ -42,10 +49,10 @@ export default function Dashboard() {
   if (isSaas) {
     if (siteErr) return <ServiceDown message={siteErr} />;
     if (site === undefined) return <div className="page-loader"><span></span></div>;
-    if (!site) return <CreateSite onCreated={(s) => { setSite(s); setOnboarding(true); }} />;
+    if (!site || adding) return <CreateSite onCreated={(s) => { setSite(s); setAdding(false); setOnboarding(true); }} onCancel={site ? () => setAdding(false) : null} />;
     if (onboarding) return <Onboarding email={session.user.email} onDone={() => setOnboarding(false)} />;
   }
-  return <Editor session={session} />;
+  return <Editor key={site?.id} session={session} onAddSite={() => setAdding(true)} />;
 }
 
 // SaaS: the operator's database isn't reachable or not set up. Users can't fix this, so no wizard.

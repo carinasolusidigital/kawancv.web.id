@@ -14,7 +14,7 @@ export async function handleDeleteAccount({ token }, env, f = fetch) {
 
   for (const site of Array.isArray(sites) ? sites : []) {
     // Free the custom domain on Vercel so someone else can use it.
-    if (site.custom_domain && env.vercelToken && env.vercelProject) await handleDomain({ method: "DELETE", token }, env, f);
+    if (site.custom_domain && env.vercelToken && env.vercelProject) await handleDomain({ method: "DELETE", token, site: site.id }, env, f);
 
     // Every file under "<site id>/" (folders come back with id null).
     const files = [];

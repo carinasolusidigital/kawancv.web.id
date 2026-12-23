@@ -62,7 +62,9 @@ const CACHE_KEY = "cvcms-cache";
 const TIMEOUT_MS = 8000;
 
 // ---------- SaaS: the signed-in owner's site, and the site a visitor is looking at ----------
-let mySite = null; // { id, slug, custom_domain, plan, status, published_at, updated_at } once loaded
+let mySite = null; // the site being edited: { id, owner_id, slug, custom_domain, plan, status, ... } once loaded
+let mySites = []; // every site the user owns or was invited to edit (Agency: up to 10)
+const SITE_KEY = "kawancv-site"; // last site picked in the switcher
 let publicSiteId = null;
 export const NOT_FOUND = "not-found"; // loadPublicContent: no published site at this address
 
@@ -70,17 +72,36 @@ export function currentSite() {
   return mySite;
 }
 
-// The owner's site, or null if they haven't created one yet.
+export const mySiteList = () => mySites;
+
+// Refreshes the user's sites and returns the one being edited (kept, else the last picked, else the oldest),
+// or null if they have none yet.
 export async function getMySite() {
   const { data, error } = await supabase
     .from("sites")
-    .select("id,slug,custom_domain,domain_verified_at,plan,pro_until,trial_used_at,status,published_at,updated_at,showcase,showcase_ok,referred_by")
-    .abortSignal(AbortSignal.timeout(TIMEOUT_MS))
-    .limit(1)
-    .maybeSingle();
+    .select("id,owner_id,slug,custom_domain,domain_verified_at,plan,pro_until,trial_used_at,status,published_at,updated_at,showcase,showcase_ok,referred_by")
+    .order("created_at")
+    .abortSignal(AbortSignal.timeout(TIMEOUT_MS));
   if (error) throw new Error(error.message || "Supabase tidak dapat dihubungi");
-  mySite = data;
-  return data;
+  mySites = data;
+  let want = mySite?.id;
+  try {
+    want = want || localStorage.getItem(SITE_KEY);
+  } catch {
+    // storage blocked: the oldest site
+  }
+  mySite = data.find((x) => x.id === want) || data[0] || null;
+  return mySite;
+}
+
+// Site switcher: the dashboard reloads afterwards, so every view starts from the new site.
+export function switchSite(id) {
+  try {
+    localStorage.setItem(SITE_KEY, id);
+  } catch {
+    // storage blocked: the switch lasts until the reload only
+  }
+  mySite = mySites.find((x) => x.id === id) || mySite;
 }
 
 export const SLUG_RE = /^[a-z0-9](-?[a-z0-9]){2,29}$/;
@@ -88,18 +109,44 @@ export const SLUG_RE = /^[a-z0-9](-?[a-z0-9]){2,29}$/;
 export async function createSite(slug) {
   const s = slug.trim().toLowerCase();
   if (!SLUG_RE.test(s)) throw new Error("Alamat 3–30 karakter: huruf kecil, angka, dan tanda hubung di tengah.");
-  const { error } = await supabase.from("sites").insert({ slug: s });
+  const { data: created, error } = await supabase.from("sites").insert({ slug: s }).select("id").single();
   if (error) {
     if (error.code === "23505") throw new Error("Alamat itu sudah dipakai. Coba yang lain.");
     if (error.code === "23514") throw new Error("Alamat itu tidak boleh dipakai. Coba yang lain.");
+    if (error.code === "42501") throw new Error("Batas jumlah situs untuk paket Anda tercapai. Paket Agensi: hingga 10 situs.");
     throw error;
   }
-  const site = await getMySite();
+  mySite = null;
+  switchSite(created.id); // an agency's new site opens right away
   const ref = localStorage.getItem(REF_KEY);
   if (ref) {
-    await supabase.rpc("set_referrer", { p_site: site.id, p_code: ref }); // best-effort: an invalid code is just ignored
+    await supabase.rpc("set_referrer", { p_site: created.id, p_code: ref }); // best-effort: an invalid code is just ignored
     localStorage.removeItem(REF_KEY);
   }
+  return getMySite();
+}
+
+// ---------- SaaS: Agency plan and client editors ----------
+// The user's Agency period end (ISO string) or null.
+export async function getAgency() {
+  const { data, error } = await supabase.from("agencies").select("until").maybeSingle();
+  if (error) throw error;
+  return data?.until || null;
+}
+
+const rpcOrThrow = async (name, args) => {
+  const { data, error } = await supabase.rpc(name, args);
+  if (error) throw new Error(error.message);
+  return data;
+};
+// One-time link (7 days) that lets a client edit the current site.
+export const createInvite = async () => `${window.location.origin}/admin?undangan=${await rpcOrThrow("create_invite", { p_site: mySite.id })}`;
+export const listEditors = () => rpcOrThrow("list_editors", { p_site: mySite.id });
+export const removeEditor = (userId) => rpcOrThrow("remove_editor", { p_site: mySite.id, p_user: userId });
+// Called once after sign-in when the URL carries ?undangan=<token>; opens the invited site.
+export async function acceptInvite(token) {
+  switchSite(await rpcOrThrow("accept_invite", { p_token: token }));
+  mySite = null;
   return getMySite();
 }
 
@@ -156,7 +203,7 @@ export async function submitReport({ reason, details, email }) {
 // SaaS serverless functions (api/*), called with the user's session.
 async function callApi(path, method, body) {
   const { data } = await supabase.auth.getSession();
-  const res = await fetch(path, {
+  const res = await fetch(mySite ? `${path}?site=${mySite.id}` : path, {
     method,
     headers: { Authorization: `Bearer ${data.session?.access_token || ""}`, "content-type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
@@ -409,7 +456,7 @@ export const EMAIL_RE = /^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/;
 // Bump together with cvcms_version() in public/setup.sql whenever the SQL changes.
 export const SCHEMA_VERSION = 2;
 // SaaS: bump together with cvcms_saas_version() in supabase/saas/schema.sql.
-export const SAAS_SCHEMA_VERSION = 6;
+export const SAAS_SCHEMA_VERSION = 7;
 
 // "ready" | "setup" (missing or outdated SQL) | "credentials" (bad URL/key) | "error" (network etc.)
 export async function checkSetup() {

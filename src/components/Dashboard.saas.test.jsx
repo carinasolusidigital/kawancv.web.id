@@ -13,6 +13,8 @@ vi.mock("../lib/supabase", () => {
       select: () => q,
       abortSignal: () => q,
       limit: () => q,
+      order: () => q,
+      then: (res, rej) => ok(mySite ? [mySite] : []).then(res, rej), // getMySite's list
       eq: () => q,
       maybeSingle: () => ok(mySite),
       single: () => ok({ draft: draft || {}, updated_at: "2026-01-02T00:00:00Z" }),
@@ -22,8 +24,8 @@ vi.mock("../lib/supabase", () => {
       },
       insert: (row) => {
         inserted.push(row);
-        mySite = { id: "site-1", slug: row.slug, plan: "free", pro_until: null, trial_used_at: null, published_at: null, updated_at: "2026-01-01T00:00:00Z" };
-        return ok(null);
+        mySite = { id: "site-1", owner_id: "user-1", slug: row.slug, plan: "free", pro_until: null, trial_used_at: null, published_at: null, updated_at: "2026-01-01T00:00:00Z" };
+        return { select: () => ({ single: () => ok({ id: "site-1" }) }) };
       },
     };
     return q;
@@ -37,7 +39,7 @@ vi.mock("../lib/supabase", () => {
       from: (t) => (t === "sites" ? sitesQuery() : anyQuery()),
       rpc: (name, args) => {
         rpcs.push(name);
-        if (name === "cvcms_saas_version") return ok(6);
+        if (name === "cvcms_saas_version") return ok(7);
         if (name === "publish_site") return ok("2026-01-02T00:00:00Z");
         if (name === "start_trial") {
           mySite = { ...mySite, plan: "pro", pro_until: new Date(Date.now() + 14 * 864e5).toISOString(), trial_used_at: new Date().toISOString() };

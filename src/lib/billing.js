@@ -8,15 +8,14 @@ import { reply, supabaseAdmin } from "./server.js";
 const snapUrl = (env) => `https://app${env.midtransProduction ? "" : ".sandbox"}.midtrans.com/snap/v1/transactions`;
 
 // Signed-in owner picks a period -> a pending payment row -> Midtrans hosted payment page URL.
-export async function handleCheckout({ token, body = {}, origin }, env, f = fetch) {
+export async function handleCheckout({ token, body = {}, origin, site: siteId }, env, f = fetch) {
   if (!env.serviceKey || !env.midtransServerKey) return reply(503, { error: "Pembayaran belum dikonfigurasi oleh operator." });
-  const { sb, getUser } = supabaseAdmin(env, f);
+  const { sb, getUser, findSite } = supabaseAdmin(env, f);
   const user = await getUser(token);
   if (!user) return reply(401, { error: "Sesi berakhir. Silakan masuk lagi." });
   const period = body.period;
   if (!PRICES[period]) return reply(400, { error: "Pilih paket bulanan atau tahunan." });
-  const sites = await (await sb(`/rest/v1/sites?owner_id=eq.${encodeURIComponent(user.id)}&select=id,slug,status&limit=1`)).json();
-  const site = Array.isArray(sites) ? sites[0] : null;
+  const site = await findSite(user, siteId, "id,slug,status");
   if (!site) return reply(404, { error: "Buat situs terlebih dahulu." });
   if (site.status !== "active") return reply(403, { error: "Situs sedang dinonaktifkan." });
 
@@ -34,7 +33,7 @@ export async function handleCheckout({ token, body = {}, origin }, env, f = fetc
     headers: { Authorization: "Basic " + btoa(env.midtransServerKey + ":"), Accept: "application/json", "content-type": "application/json" },
     body: JSON.stringify({
       transaction_details: { order_id: orderId, gross_amount: amount },
-      item_details: [{ id: `pro-${period}`, price: amount, quantity: 1, name: `KawanCV Pro ${PERIOD_LABEL[period]}` }],
+      item_details: [{ id: `pro-${period}`, price: amount, quantity: 1, name: `KawanCV ${period.startsWith("agency") ? "Agensi" : "Pro"} ${PERIOD_LABEL[period]}` }],
       customer_details: { email: user.email },
       callbacks: { finish: `${origin}/admin?bayar=selesai` },
     }),

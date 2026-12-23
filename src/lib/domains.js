@@ -26,11 +26,11 @@ export function normalizeDomain(input, rootDomain = "") {
   return d;
 }
 
-export async function handleDomain({ method, token, body = {} }, env, f = fetch) {
+export async function handleDomain({ method, token, body = {}, site: siteId }, env, f = fetch) {
   if (!env.serviceKey || !env.vercelToken || !env.vercelProject || !env.supabaseUrl) {
     return reply(503, { error: "Fitur domain sendiri belum dikonfigurasi oleh operator." });
   }
-  const { sb, getUser } = supabaseAdmin(env, f);
+  const { sb, getUser, findSite } = supabaseAdmin(env, f);
   const team = env.vercelTeam ? `teamId=${encodeURIComponent(env.vercelTeam)}` : "";
   const vc = (path, init = {}) =>
     f(`https://api.vercel.com${path}${team ? (path.includes("?") ? "&" : "?") + team : ""}`, {
@@ -42,8 +42,7 @@ export async function handleDomain({ method, token, body = {} }, env, f = fetch)
   // Who is asking (their Supabase session), and which site is theirs.
   const user = await getUser(token);
   if (!user) return reply(401, { error: "Sesi berakhir. Silakan masuk lagi." });
-  const sites = await (await sb(`/rest/v1/sites?owner_id=eq.${encodeURIComponent(user.id)}&select=id,slug,custom_domain,domain_verified_at,status,plan,pro_until&limit=1`)).json();
-  const site = Array.isArray(sites) ? sites[0] : null;
+  const site = await findSite(user, siteId, "id,slug,custom_domain,domain_verified_at,status,plan,pro_until");
   if (!site) return reply(404, { error: "Buat situs terlebih dahulu." });
   const setSite = (patch) => sb(`/rest/v1/sites?id=eq.${site.id}`, { method: "PATCH", body: JSON.stringify(patch), headers: { Prefer: "return=minimal" } });
   const removeFromVercel = (d) =>

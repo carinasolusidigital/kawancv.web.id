@@ -89,7 +89,7 @@ test("unknown slug is NOT_FOUND", async () => {
 test("owner flow: draft saves go to their site row, uploads into their site folder", async () => {
   respond = (target, ops) => {
     if (target === "sites" && ops.some(([m]) => m === "update")) return { data: { updated_at: "2026-02-01T00:00:00Z" }, error: null };
-    if (target === "sites") return { data: { id: "site-andi", slug: "andi", published_at: null, updated_at: "2026-01-01" }, error: null };
+    if (target === "sites") return { data: [{ id: "site-andi", slug: "andi", published_at: null, updated_at: "2026-01-01" }], error: null };
     return { data: null, error: null };
   };
   await getMySite();

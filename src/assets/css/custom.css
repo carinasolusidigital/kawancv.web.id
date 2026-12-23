@@ -1134,6 +1134,8 @@ body[data-preview] .reveal { opacity: 1; transform: none; }
 .dash-brand { display: flex; align-items: center; gap: 12px; padding: 0 6px; }
 .dash-brand strong { display: block; color: #fff; font-size: 16px; }
 .dash-brand small { color: #a5b4fc; font-size: 12.5px; }
+.site-switch { margin: 12px 6px 0; width: auto; background-color: rgba(255,255,255,.08); color: #fff; border-color: rgba(255,255,255,.15); }
+.site-switch option { color: #111; }
 .dash-logo {
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
   width: 40px; height: 40px; border-radius: 12px; color: #fff; font-size: 18px;

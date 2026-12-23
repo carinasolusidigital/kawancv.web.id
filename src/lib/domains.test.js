@@ -39,7 +39,7 @@ function world({ site = { id: "s1", slug: "andi", custom_domain: null, domain_ve
     const u = new URL(url);
     if (u.pathname === "/auth/v1/user") return init.headers.Authorization === "Bearer good" ? res(200, { id: "u1" }) : res(401, {});
     if (u.pathname === "/rest/v1/sites" && method === "GET") {
-      if (u.searchParams.get("owner_id")) return res(200, [state.site]);
+      if (u.searchParams.get("owner_id")) return res(200, [{ owner_id: "u1", ...state.site }]);
       return res(200, takenBy ? [{ id: takenBy }] : []);
     }
     if (u.pathname === "/rest/v1/sites" && method === "PATCH") {

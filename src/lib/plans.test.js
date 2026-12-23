@@ -1,7 +1,7 @@
 import fs from "fs";
 import templates from "../data/templates";
 import { cvTemplates } from "../components/CvPage";
-import { FREE_CV_TEMPLATES, FREE_PORTFOLIO, FREE_TEMPLATES, isPro, proViolations } from "./plans";
+import { AGENCY_SITES, FREE_CV_TEMPLATES, FREE_PORTFOLIO, FREE_TEMPLATES, PRICES, isPro, proViolations } from "./plans";
 
 const sql = fs.readFileSync("supabase/saas/schema.sql", "utf8"); // vitest runs from the repo root
 const sqlArray = (fn) => {
@@ -15,6 +15,12 @@ test("free lists in plans.js match the SQL that enforces them, and name real tem
   expect(sql).toContain(`> ${FREE_PORTFOLIO} then`);
   FREE_TEMPLATES.forEach((id) => expect(templates.some((t) => t.id === id)).toBe(true));
   FREE_CV_TEMPLATES.forEach((id) => expect(cvTemplates.some((t) => t.id === id)).toBe(true));
+});
+
+test("agency site limit and payment periods match the SQL", () => {
+  expect(sql).toContain(`then ${AGENCY_SITES} else 1 end`);
+  const periods = sql.match(/payments_period_check check \(period in \(([^)]*)\)\)/)[1].split(",").map((x) => x.trim().replace(/'/g, ""));
+  expect(periods).toEqual(Object.keys(PRICES));
 });
 
 test("isPro", () => {

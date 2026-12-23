@@ -12,7 +12,7 @@ function world({ site = { id: "1234567890ab", slug: "andi", status: "active" }, 
     const body = init.body ? JSON.parse(init.body) : undefined;
     state.log.push({ host: u.host, auth: init.headers?.Authorization });
     if (u.pathname === "/auth/v1/user") return init.headers.Authorization === "Bearer good" ? res(200, { id: "u1", email: "andi@contoh.com" }) : res(401, {});
-    if (u.pathname === "/rest/v1/sites") return res(200, site ? [site] : []);
+    if (u.pathname === "/rest/v1/sites") return res(200, site ? [{ owner_id: "u1", ...site }] : []);
     if (u.pathname === "/rest/v1/payments" && method === "POST") return state.payments.push(body), res(201, null);
     if (u.host === "app.sandbox.midtrans.com") {
       state.snap = { body, auth: init.headers.Authorization };

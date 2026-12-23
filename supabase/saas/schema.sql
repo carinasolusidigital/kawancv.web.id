@@ -46,6 +46,44 @@ alter table public.sites add column if not exists domain_verified_at timestamptz
 alter table public.sites add column if not exists pro_until timestamptz;
 alter table public.sites add column if not exists trial_used_at timestamptz;
 
+-- v7: Agency plan (one subscription, up to 10 sites, all Pro) and client editors invited by link.
+create table if not exists public.agencies (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  until timestamptz not null
+);
+alter table public.agencies enable row level security;
+revoke all on public.agencies from anon, authenticated;
+grant select on public.agencies to authenticated;
+drop policy if exists "user reads own agency" on public.agencies;
+create policy "user reads own agency" on public.agencies for select to authenticated using (user_id = auth.uid());
+
+create table if not exists public.site_editors (
+  site_id uuid not null references public.sites (id) on delete cascade,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (site_id, user_id)
+);
+create index if not exists site_editors_user_idx on public.site_editors (user_id);
+alter table public.site_editors enable row level security;
+revoke all on public.site_editors from anon, authenticated;
+
+create or replace function public.cvcms_is_editor(p_site uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.site_editors where site_id = p_site and user_id = auth.uid())
+$$;
+
+-- Sites an account may own: 10 while its Agency plan runs, otherwise 1. Sites beyond that stay, but no new ones.
+create or replace function public.cvcms_site_limit(p_user uuid) returns int
+language sql stable security definer set search_path = public as $$
+  select case when exists (select 1 from public.agencies where user_id = p_user and until > now()) then 10 else 1 end
+$$;
+create or replace function public.cvcms_site_count(p_user uuid) returns int
+language sql stable security definer set search_path = public as $$
+  select count(*)::int from public.sites where owner_id = p_user
+$$;
+revoke all on function public.cvcms_is_editor(uuid), public.cvcms_site_limit(uuid), public.cvcms_site_count(uuid) from public;
+grant execute on function public.cvcms_is_editor(uuid), public.cvcms_site_limit(uuid), public.cvcms_site_count(uuid) to authenticated;
+
 alter table public.sites enable row level security;
 
 -- Owners may only ever write slug (on create) and draft. plan, status, custom_domain, owner_id
@@ -57,17 +95,18 @@ grant update (draft) on public.sites to authenticated;
 
 drop policy if exists "owner reads own sites" on public.sites;
 create policy "owner reads own sites" on public.sites
-  for select to authenticated using (owner_id = auth.uid());
+  for select to authenticated using (owner_id = auth.uid() or public.cvcms_is_editor(id));
 
--- shortcut: one site per account for every plan; derive the limit from plan when Bisnis/Agensi ships.
 drop policy if exists "owner creates one site" on public.sites;
 create policy "owner creates one site" on public.sites
   for insert to authenticated
-  with check (owner_id = auth.uid() and not exists (select 1 from public.sites s where s.owner_id = auth.uid()));
+  with check (owner_id = auth.uid() and public.cvcms_site_count(auth.uid()) < public.cvcms_site_limit(auth.uid()));
 
+-- Editors (clients invited by an agency) change the draft too; deleting, paying and domains stay with the owner.
 drop policy if exists "owner edits own draft" on public.sites;
 create policy "owner edits own draft" on public.sites
-  for update to authenticated using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+  for update to authenticated using (owner_id = auth.uid() or public.cvcms_is_editor(id))
+  with check (owner_id = auth.uid() or public.cvcms_is_editor(id));
 
 drop policy if exists "owner deletes own site" on public.sites;
 create policy "owner deletes own site" on public.sites
@@ -92,9 +131,10 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.sites where id = p_site and status = 'active')
 $$;
 
+-- "Owns" = may work on the site's content: the owner or an invited editor. Owner-only checks use owner_id.
 create or replace function public.cvcms_owns_site(p_site uuid) returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.sites where id = p_site and owner_id = auth.uid())
+  select exists (select 1 from public.sites where id = p_site and owner_id = auth.uid()) or public.cvcms_is_editor(p_site)
 $$;
 
 -- Storage paths start with the site id: "<site uuid>/portfolio/file.jpg".
@@ -102,7 +142,7 @@ create or replace function public.cvcms_owns_path(p_name text) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (
     select 1 from public.sites
-    where id::text = (string_to_array(p_name, '/'))[1] and owner_id = auth.uid()
+    where id::text = (string_to_array(p_name, '/'))[1] and (owner_id = auth.uid() or public.cvcms_is_editor(id))
   )
 $$;
 
@@ -155,7 +195,7 @@ declare
   v text[];
   t timestamptz;
 begin
-  select * into s from public.sites where id = p_site and owner_id = auth.uid() and status = 'active';
+  select * into s from public.sites where id = p_site and public.cvcms_owns_site(id) and status = 'active';
   if not found then
     raise exception 'Situs tidak ditemukan atau sedang dinonaktifkan.' using errcode = '42501';
   end if;
@@ -400,13 +440,16 @@ grant execute on function public.admin_sites(text), public.admin_set_site_status
 create table if not exists public.payments (
   order_id text primary key,
   site_id uuid references public.sites (id) on delete set null,
-  period text not null check (period in ('month', 'year')),
+  period text not null,
   amount int not null check (amount > 0),
   status text not null default 'pending' check (status in ('pending', 'paid', 'expired', 'failed')),
   created_at timestamptz not null default now(),
   paid_at timestamptz,
   raw jsonb
 );
+-- v7: Agency periods. Named constraint so re-runs can widen it.
+alter table public.payments drop constraint if exists payments_period_check;
+alter table public.payments add constraint payments_period_check check (period in ('month', 'year', 'agency-month', 'agency-year'));
 create index if not exists payments_site_idx on public.payments (site_id, created_at desc);
 alter table public.payments enable row level security;
 revoke all on public.payments from anon, authenticated;
@@ -414,13 +457,17 @@ grant select (order_id, site_id, period, amount, status, created_at, paid_at) on
 
 drop policy if exists "owner reads own payments" on public.payments;
 create policy "owner reads own payments" on public.payments
-  for select to authenticated using (public.cvcms_owns_site(site_id));
+  for select to authenticated using (exists (select 1 from public.sites s where s.id = site_id and s.owner_id = auth.uid()));
 
 -- Called by api/midtrans.js (service key) after the notification signature checks out.
 -- Idempotent: a paid order is applied once; Pro is extended from whichever is later, now or the current end.
 create or replace function public.cvcms_apply_payment(p_order text, p_status text, p_amount int, p_raw jsonb) returns text
 language plpgsql security definer set search_path = public as $$
-declare p public.payments;
+declare
+  p public.payments;
+  o uuid;
+  u timestamptz;
+  iv interval;
 begin
   select * into p from public.payments where order_id = p_order for update;
   if not found then return 'unknown'; end if;
@@ -428,11 +475,20 @@ begin
   if p.status = 'paid' then return 'already_paid'; end if;
   update public.payments set status = p_status, raw = p_raw, paid_at = case when p_status = 'paid' then now() end
    where order_id = p_order;
-  if p_status = 'paid' then
+  iv := case when p.period like '%year' then interval '1 year' else interval '1 month' end;
+  if p_status = 'paid' and p.period like 'agency-%' then
+    -- Agency: extend the account's agency period, then lift every site it owns to at least that date.
+    select owner_id into o from public.sites where id = p.site_id;
+    insert into public.agencies (user_id, until) values (o, now() + iv)
+    on conflict (user_id) do update set until = greatest(public.agencies.until, now()) + iv
+    returning until into u;
+    update public.sites set plan = 'business', pro_until = greatest(coalesce(pro_until, u), u)
+     where owner_id = o and not (plan <> 'free' and pro_until is null);
+    perform public.cvcms_reward_referrer(p.site_id);
+  elsif p_status = 'paid' then
     update public.sites
        set plan = case when plan = 'free' then 'pro' else plan end,
-           pro_until = greatest(coalesce(pro_until, now()), now())
-                       + case p.period when 'year' then interval '1 year' else interval '1 month' end
+           pro_until = greatest(coalesce(pro_until, now()), now()) + iv
      where id = p.site_id
        and not (plan <> 'free' and pro_until is null); -- an open-ended plan from the operator stays open-ended
     perform public.cvcms_reward_referrer(p.site_id);
@@ -602,7 +658,7 @@ grant execute on function public.set_referrer(uuid, text) to authenticated;
 create or replace function public.my_referrals(p_site uuid) returns table (joined bigint, rewarded bigint)
 language sql stable security definer set search_path = public as $$
   select count(*), count(referral_rewarded_at) from public.sites
-   where referred_by = p_site and public.cvcms_owns_site(p_site)
+   where referred_by = p_site and exists (select 1 from public.sites o where o.id = p_site and o.owner_id = auth.uid())
 $$;
 revoke all on function public.my_referrals(uuid) from public;
 grant execute on function public.my_referrals(uuid) to authenticated;
@@ -622,6 +678,81 @@ begin
    where id = r and not (plan <> 'free' and pro_until is null);
 end $$;
 revoke all on function public.cvcms_reward_referrer(uuid) from public, anon, authenticated;
+
+-- ---------- v7: Agency sites and client editors ----------
+
+-- A site created while the owner's Agency plan runs is Pro until the agency period ends.
+create or replace function public.cvcms_agency_site() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare u timestamptz;
+begin
+  select until into u from public.agencies where user_id = new.owner_id and until > now();
+  if u is not null then new.plan := 'business'; new.pro_until := u; end if;
+  return new;
+end $$;
+drop trigger if exists sites_agency_site on public.sites;
+create trigger sites_agency_site before insert on public.sites
+  for each row execute function public.cvcms_agency_site();
+
+-- One-time invite links (7 days) from an agency owner to a client, who then edits that site only.
+create table if not exists public.site_invites (
+  token text primary key default replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
+  site_id uuid not null references public.sites (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  used_at timestamptz,
+  used_by uuid references auth.users (id) on delete set null
+);
+alter table public.site_invites enable row level security;
+revoke all on public.site_invites from anon, authenticated;
+
+create or replace function public.create_invite(p_site uuid) returns text
+language plpgsql security definer set search_path = public as $$
+declare t text;
+begin
+  if not exists (select 1 from public.sites where id = p_site and owner_id = auth.uid() and status = 'active') then
+    raise exception 'Situs tidak ditemukan.' using errcode = '42501';
+  end if;
+  if public.cvcms_site_limit(auth.uid()) <= 1 then
+    raise exception 'Undang klien khusus paket Agensi.' using errcode = 'P0001', hint = 'agency_required';
+  end if;
+  if (select count(*) from public.site_invites where site_id = p_site and used_at is null and created_at > now() - interval '7 days') >= 20 then
+    raise exception 'Terlalu banyak undangan aktif.' using errcode = 'P0001';
+  end if;
+  insert into public.site_invites (site_id) values (p_site) returning token into t;
+  return t;
+end $$;
+
+create or replace function public.accept_invite(p_token text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare i public.site_invites;
+begin
+  select * into i from public.site_invites where token = p_token and used_at is null and created_at > now() - interval '7 days' for update;
+  if not found then
+    raise exception 'Undangan tidak berlaku atau sudah dipakai.' using errcode = 'P0001';
+  end if;
+  if exists (select 1 from public.sites where id = i.site_id and owner_id = auth.uid()) then return i.site_id; end if;
+  insert into public.site_editors (site_id, user_id) values (i.site_id, auth.uid()) on conflict do nothing;
+  update public.site_invites set used_at = now(), used_by = auth.uid() where token = p_token;
+  return i.site_id;
+end $$;
+
+create or replace function public.list_editors(p_site uuid) returns table (user_id uuid, email text, created_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select e.user_id, u.email::text, e.created_at
+    from public.site_editors e join auth.users u on u.id = e.user_id
+   where e.site_id = p_site and exists (select 1 from public.sites s where s.id = p_site and s.owner_id = auth.uid())
+   order by e.created_at
+$$;
+
+-- The owner removes an editor, or an editor leaves.
+create or replace function public.remove_editor(p_site uuid, p_user uuid) returns void
+language sql security definer set search_path = public as $$
+  delete from public.site_editors
+   where site_id = p_site and user_id = p_user
+     and (p_user = auth.uid() or exists (select 1 from public.sites s where s.id = p_site and s.owner_id = auth.uid()))
+$$;
+revoke all on function public.create_invite(uuid), public.accept_invite(text), public.list_editors(uuid), public.remove_editor(uuid, uuid) from public;
+grant execute on function public.create_invite(uuid), public.accept_invite(text), public.list_editors(uuid), public.remove_editor(uuid, uuid) to authenticated;
 
 -- ---------- Storage (public bucket, writes limited to the owner's "<site id>/" folder) ----------
 
@@ -646,5 +777,5 @@ create policy "saas owner deletes" on storage.objects
 
 -- ---------- Version (the app checks this; bump with SAAS_SCHEMA_VERSION in src/lib/content.js) ----------
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 6 $$;
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 7 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;
