@@ -34,7 +34,9 @@ test("wrong secret, free plan and expired Pro send nothing", async () => {
   expect((await handleMessageNotify({ secret: "s3cret", body: event() }, env, free.f)).json.skipped).toBe("free plan");
   const expired = world({ owner_id: "u1", slug: "andi", plan: "pro", pro_until: "2020-01-01T00:00:00Z" });
   await handleMessageNotify({ secret: "s3cret", body: event() }, env, expired.f);
-  expect([...w.state.emails, ...free.state.emails, ...expired.state.emails]).toEqual([]);
+  const off = world({ owner_id: "u1", slug: "andi", plan: "pro", pro_until: later, notify_email: false });
+  expect((await handleMessageNotify({ secret: "s3cret", body: event() }, env, off.f)).json.skipped).toMatch(/off/);
+  expect([...w.state.emails, ...free.state.emails, ...expired.state.emails, ...off.state.emails]).toEqual([]);
 });
 
 test("visitor input cannot inject headers", async () => {

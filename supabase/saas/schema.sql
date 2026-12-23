@@ -848,9 +848,32 @@ grant execute on function public.bulk_create_sites(jsonb), public.my_sites_overv
 
 insert into storage.buckets (id, name, public) values ('media', 'media', true) on conflict (id) do nothing;
 
+-- Storage quota per site (same as STORAGE_MB in src/lib/plans.js): free 200 MB, Pro 2 GB, Agency/Institution 5 GB.
+create or replace function public.cvcms_storage_quota(p_site text) returns bigint
+language sql stable security definer set search_path = public as $$
+  select (case when not public.cvcms_pro(s.plan, s.pro_until) then 200 when s.plan = 'business' then 5120 else 2048 end)::bigint * 1048576
+    from public.sites s where s.id::text = p_site
+$$;
+create or replace function public.cvcms_storage_used(p_site text) returns bigint
+language sql stable security definer set search_path = public, storage as $$
+  select coalesce(sum((metadata ->> 'size')::bigint), 0)::bigint from storage.objects
+   where bucket_id = 'media' and name like p_site || '/%'
+$$;
+-- For the dashboard: { used, quota } in bytes, for a site the caller works on.
+create or replace function public.storage_usage(p_site uuid) returns table (used bigint, quota bigint)
+language sql stable security definer set search_path = public as $$
+  select public.cvcms_storage_used(p_site::text), public.cvcms_storage_quota(p_site::text) where public.cvcms_owns_site(p_site)
+$$;
+revoke all on function public.cvcms_storage_quota(text), public.cvcms_storage_used(text), public.storage_usage(uuid) from public;
+grant execute on function public.cvcms_storage_quota(text), public.cvcms_storage_used(text), public.storage_usage(uuid) to authenticated;
+
 drop policy if exists "saas owner uploads" on storage.objects;
+-- v10: an upload is refused once the site's files reach its plan quota (the last file may overshoot by at most
+-- the bucket's per-file limit, since its own size isn't known yet when the policy runs).
 create policy "saas owner uploads" on storage.objects
-  for insert to authenticated with check (bucket_id = 'media' and public.cvcms_owns_path(name));
+  for insert to authenticated with check (
+    bucket_id = 'media' and public.cvcms_owns_path(name)
+    and public.cvcms_storage_used(split_part(name, '/', 1)) < public.cvcms_storage_quota(split_part(name, '/', 1)));
 
 drop policy if exists "saas owner lists" on storage.objects;
 create policy "saas owner lists" on storage.objects
@@ -867,6 +890,65 @@ create policy "saas owner deletes" on storage.objects
 
 -- ---------- Version (the app checks this; bump with SAAS_SCHEMA_VERSION in src/lib/content.js) ----------
 
+-- ---------- v10: beta readiness (notification opt-out, expiry reminders, operator metrics) ----------
+
+alter table public.sites add column if not exists notify_email boolean not null default true;
+grant update (notify_email) on public.sites to authenticated;
+
+-- Reminder emails already sent (one per subject, plan end date and kind), so the daily cron never repeats one.
+create table if not exists public.reminders_sent (
+  key text primary key,
+  sent_at timestamptz not null default now()
+);
+alter table public.reminders_sent enable row level security;
+revoke all on public.reminders_sent from anon, authenticated;
+
+-- What the daily cron (api/cron.js) should send now: Pro sites and Agency/Institution accounts ending within
+-- 7 days ("7d") or 1 day ("1d"). Sites on an agency are covered by the agency's own reminder.
+create or replace function public.cvcms_due_reminders()
+returns table (key text, email text, kind text, ends_at timestamptz, subject text, trial boolean)
+language sql stable security definer set search_path = public as $$
+  with due as (
+    select 'site:' || s.id || ':' || k.kind || ':' || s.pro_until::date as key, u.email::text, k.kind, s.pro_until as ends_at,
+           s.slug as subject, (s.trial_used_at is not null and s.pro_until - s.trial_used_at <= interval '15 days') as trial
+      from public.sites s join auth.users u on u.id = s.owner_id
+     cross join (values ('7d', interval '7 days', interval '1 day'), ('1d', interval '1 day', interval '0 days')) k(kind, hi, lo)
+     where s.plan = 'pro' and s.status = 'active' and s.pro_until > now() + k.lo and s.pro_until <= now() + k.hi
+    union all
+    select 'agency:' || a.user_id || ':' || k.kind || ':' || a.until::date, u.email::text, k.kind, a.until,
+           case when a.max_sites > 10 then 'Institusi' else 'Agensi' end, false
+      from public.agencies a join auth.users u on u.id = a.user_id
+     cross join (values ('7d', interval '7 days', interval '1 day'), ('1d', interval '1 day', interval '0 days')) k(kind, hi, lo)
+     where a.until > now() + k.lo and a.until <= now() + k.hi
+  )
+  select * from due where not exists (select 1 from public.reminders_sent r where r.key = due.key)
+$$;
+revoke all on function public.cvcms_due_reminders() from public, anon, authenticated;
+grant execute on function public.cvcms_due_reminders() to service_role;
+
+-- Operator dashboard numbers (roadmap section 5).
+create or replace function public.admin_metrics()
+returns table (users bigint, signups_7d bigint, sites bigint, published bigint, active_7d bigint, pro bigint, agencies bigint,
+               revenue_30d bigint, cv_clicks_30d bigint, visits_30d bigint, ai_requests_30d bigint)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform public.cvcms_require_operator();
+  return query select
+    (select count(*) from auth.users),
+    (select count(*) from auth.users where created_at > now() - interval '7 days'),
+    (select count(*) from public.sites),
+    (select count(*) from public.sites x where x.published is not null),
+    (select count(*) from public.sites x where x.updated_at > now() - interval '7 days'),
+    (select count(*) from public.sites x where public.cvcms_pro(x.plan, x.pro_until) and x.plan <> 'free'),
+    (select count(*) from public.agencies a where a.until > now()),
+    (select coalesce(sum(p.amount), 0)::bigint from public.payments p where p.status = 'paid' and p.paid_at > now() - interval '30 days'),
+    (select coalesce(sum(e.count), 0)::bigint from public.site_events e where e.kind = 'cv' and e.day > current_date - 30),
+    (select coalesce(sum(v.count), 0)::bigint from public.site_visits v where v.day > current_date - 30),
+    (select coalesce(sum(q.count), 0)::bigint from public.ai_usage q where q.day > current_date - 30);
+end $$;
+revoke all on function public.admin_metrics() from public;
+grant execute on function public.admin_metrics() to authenticated;
+
 -- ---------- Server access (api/*, scripts/create-accounts.mjs) ----------
 -- The serverless functions use the secret (service_role) key. Newer Supabase projects no longer grant
 -- service_role access to new tables by default, so grant it here; RLS doesn't apply to it (BYPASSRLS).
@@ -874,5 +956,5 @@ grant usage on schema public to service_role;
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 9 $$;
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 10 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

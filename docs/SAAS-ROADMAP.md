@@ -142,6 +142,13 @@ Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Supabase/Midtrans sungguha
 - [x] White-label (Batch 2): nama dan tautan agensi/institusi menggantikan "Dibuat dengan KawanCV" di situs, dan tampil di dashboard klien. Belum ada domain dashboard sendiri
 - [x] API publik (baca profil): `GET /api/v1/profile?site=<slug|domain>`, JSON, CORS terbuka, cache 5 menit. Belum ada API key dan versi Inggris
 
+### Fase 5 — Siap beta ✅ selesai di kode (belum diuji dengan Supabase/Vercel/Resend sungguhan)
+- [x] Email pengingat 7 hari dan 1 hari sebelum Pro, masa coba, atau Agensi/Institusi berakhir (Vercel Cron harian, sekali kirim per pengingat)
+- [x] Pemilik bisa mematikan email notifikasi pesan masuk
+- [x] Kuota penyimpanan per situs: Gratis 200 MB, Pro 2 GB, Agensi/Institusi 5 GB; bar pemakaian di menu Database, unggahan ditolak saat penuh
+- [x] Kuitansi pembayaran yang bisa dicetak (bukti bayar, bukan faktur pajak)
+- [x] Tab Ringkasan di panel operator: akun, situs, situs aktif, Pro, pendapatan 30 hari, kunjungan, klik CV, pemakaian AI
+
 ## 5. Metrik yang dipantau
 
 | Tahap | Metrik |

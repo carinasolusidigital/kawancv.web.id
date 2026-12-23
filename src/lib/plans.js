@@ -14,6 +14,8 @@ export const planName = (period = "") => (period.startsWith("institution") ? "In
 export const TRIAL_DAYS = 14;
 // shortcut: flat daily AI allowance per site; move to per-plan credits if AI cost per user gets too high.
 export const AI_DAILY = { free: 3, pro: 30 };
+// Storage per site in MB; the SQL (cvcms_storage_quota) enforces the same numbers. business = Agency/Institution.
+export const STORAGE_MB = { free: 200, pro: 2048, business: 5120 };
 
 // plan "free" | "pro" | "business"; pro_until null on a paid plan = no end (set by the operator).
 export const isPro = (site) => ["pro", "business"].includes(site?.plan) && (!site.pro_until || new Date(site.pro_until) > new Date());

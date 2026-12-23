@@ -32,6 +32,7 @@ Environment variables:
 | `NOTIFY_FROM` | mis. `KawanCV <notifikasi@kawancv.web.id>` (domainnya harus terverifikasi di Resend) |
 | `NOTIFY_WEBHOOK_SECRET` | string acak panjang (**rahasia**), sama dengan header webhook di Supabase |
 | `ANTHROPIC_API_KEY` | Claude Console → API Keys (**rahasia**), untuk Asisten AI |
+| `CRON_SECRET` | string acak panjang (**rahasia**), untuk email pengingat paket berakhir (lihat 2c) |
 
 Variabel server dipakai fungsi di `api/` (domain sendiri, hapus akun, pembayaran, notifikasi, asisten AI). Jangan beri awalan `VITE_`/`REACT_APP_`, nanti ikut terkirim ke browser.
 
@@ -54,7 +55,8 @@ Cara kerja: prabayar. Setiap pesanan yang lunas menambah 1 bulan (Rp29.000) atau
    - Table `site_messages`, event **Insert**
    - Type **HTTP Request**, method POST, URL `https://app.kawancv.web.id/api/notify`
    - HTTP Headers: `Authorization` = `Bearer <NOTIFY_WEBHOOK_SECRET>`
-4. Email hanya dikirim untuk situs Pro. Reply-To diisi email pengunjung, jadi pemilik situs bisa langsung membalas.
+4. Email hanya dikirim untuk situs Pro. Reply-To diisi email pengunjung, jadi pemilik situs bisa langsung membalas. Pemilik bisa mematikannya di menu Fitur → Notifikasi email.
+5. Pengingat paket berakhir: isi `CRON_SECRET` di Vercel. Vercel Cron (`vercel.json` → `crons`) memanggil `/api/cron` setiap hari pukul 08.00 WIB dan mengirim email 7 hari dan 1 hari sebelum Pro, masa coba, atau paket Agensi/Institusi berakhir. Setiap pengingat hanya dikirim sekali (tabel `reminders_sent`); yang gagal dicoba lagi besoknya.
 
 ## 2d. Asisten AI (Claude)
 1. Buat API key di Claude Console (console.anthropic.com → API Keys), isi `ANTHROPIC_API_KEY` di Vercel, lalu redeploy.

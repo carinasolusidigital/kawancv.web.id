@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Spinner } from "react-bootstrap";
-import { deleteMedia, getStatus, listMedia, listRevisions, mergeContent, parseBackup } from "../../lib/content";
+import { deleteMedia, getStatus, listMedia, listRevisions, mergeContent, parseBackup, storageUsage } from "../../lib/content";
+import { isSaas } from "../../lib/edition";
 import defaultContent from "../../data/defaultContent";
 import { MediaPreview, Panel, fmtDate, fmtSize } from "./ui";
 
@@ -8,6 +9,7 @@ export default function DatabaseSettings({ content, saved, dirty, setContent, no
   const [status, setStatus] = useState(null);
   const [media, setMedia] = useState(null);
   const [mediaErr, setMediaErr] = useState("");
+  const [quota, setQuota] = useState(null);
   const [selected, setSelected] = useState([]);
   const [busy, setBusy] = useState(false);
   const [mediaFilter, setMediaFilter] = useState("all");
@@ -28,6 +30,7 @@ export default function DatabaseSettings({ content, saved, dirty, setContent, no
     setMediaErr("");
     setSelected([]);
     listMedia().then(setMedia, (e) => setMediaErr(e.message));
+    if (isSaas) storageUsage().then(setQuota, () => setQuota(null));
   };
   useEffect(() => {
     refreshStatus();
@@ -135,6 +138,14 @@ export default function DatabaseSettings({ content, saved, dirty, setContent, no
       </Panel>
 
       <Panel title="Media di Storage" desc="File yang tidak dipakai di konten bisa dihapus untuk menghemat kuota.">
+        {quota && (
+          <div className="mb-3">
+            <div className="d-flex justify-content-between small"><span>Penyimpanan terpakai</span><span>{fmtSize(quota.used)} dari {fmtSize(quota.quota)}</span></div>
+            <div className="progress" role="progressbar" aria-label="Penyimpanan terpakai" aria-valuenow={Math.round((quota.used / quota.quota) * 100)} aria-valuemin="0" aria-valuemax="100">
+              <div className={`progress-bar ${quota.used >= quota.quota * 0.9 ? "bg-danger" : ""}`} style={{ width: `${Math.min(100, (quota.used / quota.quota) * 100)}%` }}></div>
+            </div>
+          </div>
+        )}
         <div className="list-toolbar">
           <div className="segmented">
             {[

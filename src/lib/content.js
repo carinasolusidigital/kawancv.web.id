@@ -79,7 +79,7 @@ export const mySiteList = () => mySites;
 export async function getMySite() {
   const { data, error } = await supabase
     .from("sites")
-    .select("id,owner_id,slug,custom_domain,domain_verified_at,plan,pro_until,trial_used_at,status,published_at,updated_at,showcase,showcase_ok,referred_by")
+    .select("id,owner_id,slug,custom_domain,domain_verified_at,plan,pro_until,trial_used_at,status,published_at,updated_at,showcase,showcase_ok,referred_by,notify_email")
     .order("created_at")
     .abortSignal(AbortSignal.timeout(TIMEOUT_MS));
   if (error) throw new Error(error.message || "Supabase tidak dapat dihubungi");
@@ -181,8 +181,9 @@ export async function myReferrals() {
   return data[0] || { joined: 0, rewarded: 0 };
 }
 
-export async function setShowcase(on) {
-  const { error } = await supabase.from("sites").update({ showcase: on }).eq("id", mySite.id);
+// Owner-editable switches on the site row: { showcase } or { notify_email } (column grants in schema.sql).
+export async function updateSite(patch) {
+  const { error } = await supabase.from("sites").update(patch).eq("id", mySite.id);
   if (error) throw error;
   return getMySite();
 }
@@ -373,6 +374,9 @@ export async function uploadImage(file, folder) {
     cacheControl: "31536000",
     contentType: file.type,
   });
+  // SaaS: the upload policy refuses files once the plan's storage quota is full (schema v10).
+  if (error && isSaas && /row-level security/i.test(error.message))
+    throw new Error("kuota penyimpanan paket Anda penuh. Hapus file yang tidak dipakai di menu Database, atau tingkatkan paket.");
   if (error) throw error;
   return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
 }
@@ -421,6 +425,13 @@ export async function getStatus() {
     hasRow: !!data,
     error: error?.message || null,
   };
+}
+
+// SaaS: { used, quota } in bytes for the current site.
+export async function storageUsage() {
+  const { data, error } = await supabase.rpc("storage_usage", { p_site: mySite.id });
+  if (error) throw error;
+  return data[0];
 }
 
 export async function listMedia() {
@@ -473,7 +484,7 @@ export const EMAIL_RE = /^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/;
 // Bump together with cvcms_version() in public/setup.sql whenever the SQL changes.
 export const SCHEMA_VERSION = 2;
 // SaaS: bump together with cvcms_saas_version() in supabase/saas/schema.sql.
-export const SAAS_SCHEMA_VERSION = 9;
+export const SAAS_SCHEMA_VERSION = 10;
 
 // "ready" | "setup" (missing or outdated SQL) | "credentials" (bad URL/key) | "error" (network etc.)
 export async function checkSetup() {

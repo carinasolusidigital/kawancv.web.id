@@ -1,7 +1,7 @@
 import fs from "fs";
 import templates from "../data/templates";
 import { cvTemplates } from "../components/CvPage";
-import { AGENCY_SITES, INSTITUTION_SITES, FREE_CV_TEMPLATES, FREE_PORTFOLIO, FREE_TEMPLATES, PRICES, isPro, proViolations } from "./plans";
+import { AGENCY_SITES, INSTITUTION_SITES, FREE_CV_TEMPLATES, FREE_PORTFOLIO, FREE_TEMPLATES, PRICES, STORAGE_MB, isPro, proViolations } from "./plans";
 
 const sql = fs.readFileSync("supabase/saas/schema.sql", "utf8"); // vitest runs from the repo root
 const sqlArray = (fn) => {
@@ -13,6 +13,7 @@ test("free lists in plans.js match the SQL that enforces them, and name real tem
   expect(sqlArray("cvcms_free_templates")).toEqual(FREE_TEMPLATES);
   expect(sqlArray("cvcms_free_cv_templates")).toEqual(FREE_CV_TEMPLATES);
   expect(sql).toContain(`> ${FREE_PORTFOLIO} then`);
+  expect(sql).toContain(`then ${STORAGE_MB.free} when s.plan = 'business' then ${STORAGE_MB.business} else ${STORAGE_MB.pro} end`);
   FREE_TEMPLATES.forEach((id) => expect(templates.some((t) => t.id === id)).toBe(true));
   FREE_CV_TEMPLATES.forEach((id) => expect(cvTemplates.some((t) => t.id === id)).toBe(true));
 });

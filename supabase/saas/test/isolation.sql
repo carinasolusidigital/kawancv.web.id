@@ -658,6 +658,52 @@ select set_config('request.jwt.claims', '{"sub":"dddddddd-0000-0000-0000-0000000
 select t_ok((select owner_id from public.sites where slug = 'siswa-satu') = auth.uid(), 'the student now owns it');
 reset role;
 
+-- ---------- Beta readiness: storage quota, notification opt-out, reminders, metrics ----------
+reset role;
+update public.sites set plan = 'free', pro_until = null, status = 'active' where slug = 'andi';
+insert into storage.objects (bucket_id, name, metadata) values ('media', current_setting('t.site_a') || '/big.mp4', '{"size": 210000000}');
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select t_ok((select used = 210000000 and quota = 200 * 1048576 from public.storage_usage(current_setting('t.site_a')::uuid)), 'owner sees storage use and quota');
+do $$ begin
+  insert into storage.objects (bucket_id, name) values ('media', current_setting('t.site_a') || '/more.jpg');
+  raise exception 'FAIL: upload over quota';
+exception when insufficient_privilege then raise notice 'ok - uploads stop at the free 200 MB quota';
+end $$;
+reset role;
+update public.sites set plan = 'pro', pro_until = now() + interval '12 hours' where slug = 'andi';
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+insert into storage.objects (bucket_id, name) values ('media', current_setting('t.site_a') || '/more.jpg');
+select t_ok(true, 'Pro gets the larger quota');
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+select t_ok((select count(*) from public.storage_usage(current_setting('t.site_a')::uuid)) = 0, 'others cannot read a site''s storage use');
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+update public.sites set notify_email = false where slug = 'andi';
+select t_ok((select not notify_email from public.sites where slug = 'andi'), 'owner turns off message emails');
+do $$ begin
+  perform public.cvcms_due_reminders();
+  raise exception 'FAIL: user read reminders';
+exception when insufficient_privilege then raise notice 'ok - users cannot read the reminder queue';
+end $$;
+do $$ begin
+  perform public.admin_metrics();
+  raise exception 'FAIL: user read metrics';
+exception when insufficient_privilege then raise notice 'ok - metrics are for operators only';
+end $$;
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+select t_ok((select users >= 4 and sites >= 3 from public.admin_metrics()), 'operator reads metrics');
+reset role;
+update public.agencies set until = now() + interval '3 days' where user_id = 'eeeeeeee-0000-0000-0000-000000000005';
+set role service_role;
+select t_ok((select count(*) from public.cvcms_due_reminders() where kind = '1d' and subject = 'andi' and email = 'andi@contoh.com') = 1,
+  'Pro ending tomorrow is due for the 1-day reminder');
+select t_ok((select count(*) from public.cvcms_due_reminders() where kind = '7d' and key like 'agency:%') = 1, 'agency ending in 3 days is due for the 7-day reminder');
+select t_ok((select count(*) from public.cvcms_due_reminders() where subject like 'siswa-%' or subject = 'eka-klien') = 0, 'agency sites get no reminder of their own');
+insert into public.reminders_sent (key) select key from public.cvcms_due_reminders();
+select t_ok((select count(*) from public.cvcms_due_reminders()) = 0, 'a sent reminder is not sent again');
+reset role;
+
 -- ---------- Deleting a site removes its data ----------
 select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
 delete from public.sites where slug = 'budi';

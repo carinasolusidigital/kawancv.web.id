@@ -1,6 +1,7 @@
 {
   "buildCommand": "pnpm run build",
   "outputDirectory": "build",
+  "crons": [{ "path": "/api/cron", "schedule": "0 1 * * *" }],
   "rewrites": [
     {
       "source": "/admin(.*)",

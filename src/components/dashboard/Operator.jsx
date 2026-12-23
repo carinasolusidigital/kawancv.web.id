@@ -5,6 +5,7 @@ import { REPORT_REASONS } from "../../lib/content";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { siteUrl } from "../../lib/tenant";
 import { fmtDate } from "./ui";
+import { rupiah } from "../../lib/plans";
 
 // SaaS super-admin at /admin/operator. Every call is an RPC that refuses non-operators server-side.
 const reasonLabel = Object.fromEntries(REPORT_REASONS);
@@ -15,6 +16,7 @@ export default function Operator() {
   const [rows, setRows] = useState(null);
   const [reports, setReports] = useState(null);
   const [gallery, setGallery] = useState(null);
+  const [metrics, setMetrics] = useState(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
 
@@ -26,7 +28,8 @@ export default function Operator() {
   const load = useCallback(async (search = "") => {
     setErr("");
     try {
-      const [s, r, g] = await Promise.all([rpc("admin_sites", { p_search: search }), rpc("admin_reports"), rpc("admin_showcase")]);
+      const [s, r, g, m] = await Promise.all([rpc("admin_sites", { p_search: search }), rpc("admin_reports"), rpc("admin_showcase"), rpc("admin_metrics")]);
+      setMetrics(m[0]);
       setRows(s);
       setReports(r);
       setGallery(g);
@@ -58,6 +61,9 @@ export default function Operator() {
       <header className="operator-bar">
         <strong><i className="bi bi-shield-lock"></i> Operator KawanCV</strong>
         <div className="segmented" role="group" aria-label="Tampilan">
+          <button type="button" className={tab === "metrics" ? "active" : ""} aria-pressed={tab === "metrics"} onClick={() => setTab("metrics")}>
+            Ringkasan
+          </button>
           <button type="button" className={tab === "sites" ? "active" : ""} aria-pressed={tab === "sites"} onClick={() => setTab("sites")}>
             Akun & situs {rows && <small className="text-muted">{rows.length}</small>}
           </button>
@@ -148,6 +154,26 @@ export default function Operator() {
               </div>
             </div>
           ))}
+        </section>
+      )}
+
+      {metrics && tab === "metrics" && (
+        <section className="operator-body">
+          <div className="row g-3">
+            {[
+              ["Akun", metrics.users, `+${metrics.signups_7d} dalam 7 hari`],
+              ["Situs", metrics.sites, `${metrics.published} sudah terbit`],
+              ["Aktif 7 hari", metrics.active_7d, "situs yang diubah"],
+              ["Situs Pro", metrics.pro, `${metrics.agencies} akun Agensi/Institusi`],
+              ["Pendapatan 30 hari", rupiah(metrics.revenue_30d), "pembayaran lunas"],
+              ["Kunjungan 30 hari", metrics.visits_30d, `${metrics.cv_clicks_30d} klik unduh CV`],
+              ["Permintaan AI 30 hari", metrics.ai_requests_30d, ""],
+            ].map(([k, v, sub]) => (
+              <div key={k} className="col-6 col-md-3">
+                <div className="operator-report h-100"><small className="text-muted">{k}</small><div className="fs-4 fw-bold">{v}</div><small className="text-muted">{sub}</small></div>
+              </div>
+            ))}
+          </div>
         </section>
       )}
 
