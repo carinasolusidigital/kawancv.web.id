@@ -34,7 +34,7 @@ export async function handleMessageNotify({ secret, body = {} }, env, f = fetch)
       from: env.notifyFrom,
       to: [to],
       ...(EMAIL_RE.test(m.email || "") ? { reply_to: m.email } : {}),
-      subject: `Pesan baru dari ${name} di ${site.slug}.${root}`,
+      subject: `Pesan baru dari ${name} di ${root}/${site.slug}`,
       text:
         `${name} <${oneLine(m.email, 200)}> mengirim pesan lewat situs Anda:\n\n${String(m.message || "").slice(0, 5000)}\n\n` +
         `Balas email ini untuk menjawab langsung, atau buka https://app.${root}/admin\n`,

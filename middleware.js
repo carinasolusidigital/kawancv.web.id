@@ -3,7 +3,7 @@
 import { BOT_RE, injectMeta } from "./src/lib/seo.js";
 import { tenantKey } from "./src/lib/tenant.js";
 
-export const config = { matcher: "/" };
+export const config = { matcher: ["/", "/:slug"] }; // a site: own domain "/", or <root>/<slug>
 
 // Self-host: the single row. SaaS: the published site for this hostname (null = no site here).
 async function siteContent(url, key, request) {
@@ -11,7 +11,7 @@ async function siteContent(url, key, request) {
   const signal = AbortSignal.timeout(2500);
   if (process.env.VITE_EDITION === "saas") {
     const u = new URL(request.url);
-    const site = tenantKey(u.host, process.env.VITE_SAAS_ROOT_DOMAIN, u.search);
+    const site = tenantKey(u.host, process.env.VITE_SAAS_ROOT_DOMAIN, u.search, u.pathname);
     if (!site) return null;
     const rows = await fetch(`${url}/rest/v1/rpc/get_public_site`, { method: "POST", headers, body: JSON.stringify({ p_key: site }), signal }).then((r) => r.json());
     return rows?.[0]?.data || null;
@@ -31,7 +31,7 @@ export default async function middleware(request) {
       siteContent(url, key, request),
     ]);
     if (!content) return;
-    return new Response(injectMeta(page, content, origin), {
+    return new Response(injectMeta(page, content, origin, new URL(request.url).pathname), {
       headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=0, s-maxage=300" },
     });
   } catch {

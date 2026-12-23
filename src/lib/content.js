@@ -3,7 +3,8 @@ import defaultContent from "../data/defaultContent";
 import { fonts, resolveTemplate } from "../data/templates";
 import { safeUrl } from "../data/socials";
 import { isSaas, ROOT_DOMAIN } from "./edition";
-import { tenantKey } from "./tenant";
+import { siteBase, tenantKey } from "./tenant";
+import { isPro, isVideo } from "./plans";
 
 const TABLE = "site_content";
 const ROW_ID = 1;
@@ -279,7 +280,7 @@ export function publishState(site = mySite) {
 }
 
 async function loadPublicSaas() {
-  const key = tenantKey(window.location.host, ROOT_DOMAIN, window.location.search);
+  const key = tenantKey(window.location.host, ROOT_DOMAIN, window.location.search, window.location.pathname);
   if (!key) return NOT_FOUND;
   const cacheKey = `${CACHE_KEY}:${key}`;
   try {
@@ -368,6 +369,7 @@ export async function saveContent(content) {
 }
 
 export async function uploadImage(file, folder) {
+  if (isSaas && file.type.startsWith("video/") && !isPro(mySite)) throw new Error("video khusus paket Pro. Gunakan gambar atau PDF, atau tingkatkan paket.");
   const ext = file.name.split(".").pop().toLowerCase();
   const path = `${mediaRoot()}${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error } = await supabase.storage.from(BUCKET).upload(path, file, {
@@ -376,7 +378,7 @@ export async function uploadImage(file, folder) {
   });
   // SaaS: the upload policy refuses files once the plan's storage quota is full (schema v10).
   if (error && isSaas && /row-level security/i.test(error.message))
-    throw new Error("kuota penyimpanan paket Anda penuh. Hapus file yang tidak dipakai di menu Database, atau tingkatkan paket.");
+    throw new Error("ditolak paket Anda: kuota penyimpanan penuh atau video khusus Pro. Hapus file yang tidak dipakai di menu Database, atau tingkatkan paket.");
   if (error) throw error;
   return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
 }
@@ -395,16 +397,19 @@ export function applyLook(content, lang = "id") {
 }
 
 // Where "Unduh CV" points: the built-in printable page, or the owner's uploaded PDF (null = nothing to offer).
+// Home of the public site being viewed: "/andi" on <root>/andi, "/" on its own domain.
+export const siteHome = () => (isSaas && siteBase(window.location.host, ROOT_DOMAIN, window.location.pathname)) || "/";
+
 export function cvHref(settings = {}, lang = "id") {
   if (settings.cvSource === "upload") return safeUrl((lang === "en" && settings.cvFileEn) || settings.cvFile) || null;
-  return "/cv" + (lang === "en" ? "?lang=en" : "");
+  return siteHome().replace(/\/$/, "") + "/cv" + (lang === "en" ? "?lang=en" : "");
 }
 
 // Portfolio file kind, from the URL's extension (Supabase public URLs keep it).
 export function mediaKind(url = "") {
   const path = url.split(/[?#]/)[0].toLowerCase();
   if (path.endsWith(".pdf")) return "pdf";
-  if (/\.(mp4|webm|ogg|ogv|mov|m4v)$/.test(path)) return "video";
+  if (isVideo(path)) return "video";
   return "image";
 }
 
@@ -484,7 +489,7 @@ export const EMAIL_RE = /^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/;
 // Bump together with cvcms_version() in public/setup.sql whenever the SQL changes.
 export const SCHEMA_VERSION = 2;
 // SaaS: bump together with cvcms_saas_version() in supabase/saas/schema.sql.
-export const SAAS_SCHEMA_VERSION = 10;
+export const SAAS_SCHEMA_VERSION = 11;
 
 // "ready" | "setup" (missing or outdated SQL) | "credentials" (bad URL/key) | "error" (network etc.)
 export async function checkSetup() {
@@ -598,10 +603,13 @@ export function trackVisit() {
 }
 
 // Where the visitor came from: the referring site's host, or "langsung" (typed, bookmark, app without referrer).
-export function visitSource(referrer = document.referrer, here = location.hostname) {
+// base: "/andi" on <root>/andi, where a referrer elsewhere on the same host (the landing gallery) still counts.
+export function visitSource(referrer = document.referrer, here = location.hostname, base = siteHome().replace(/^\/$/, "")) {
   try {
-    const host = new URL(referrer).hostname.replace(/^www\./, "");
-    return host && host !== here.replace(/^www\./, "") ? host : "langsung";
+    const u = new URL(referrer);
+    const host = u.hostname.replace(/^www\./, "");
+    const own = host === here.replace(/^www\./, "") && (!base || u.pathname === base || u.pathname.startsWith(base + "/"));
+    return host && !own ? host : "langsung";
   } catch {
     return "langsung";
   }

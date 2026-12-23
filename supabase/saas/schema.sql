@@ -15,7 +15,7 @@ language sql immutable as $$
     'mail', 'email', 'smtp', 'imap', 'ftp', 'ns1', 'ns2', 'cdn', 'static', 'assets', 'media', 'storage', 'files', 'img',
     'blog', 'docs', 'help', 'bantuan', 'support', 'status', 'about', 'tentang', 'pricing', 'harga', 'operator',
     'syarat', 'privasi', 'terms', 'privacy', 'legal', 'security', 'abuse', 'lapor', 'report', 'webmaster', 'postmaster',
-    'cv', 'kawancv', 'kawan', 'carina', 'cvcms', 'official', 'resmi', 'test', 'demo', 'contoh', 'root', 'system', 'null',
+    'cv', 'sample', 'portofolio-img', 'undangan', 'sitemap', 'kawancv', 'kawan', 'carina', 'cvcms', 'official', 'resmi', 'test', 'demo', 'contoh', 'root', 'system', 'null',
     'bca', 'bri', 'bni', 'mandiri', 'btn', 'bsi', 'cimb', 'permata', 'danamon', 'paypal', 'gopay', 'ovo', 'shopeepay',
     'linkaja', 'shopee', 'tokopedia', 'bukalapak', 'lazada', 'google', 'facebook', 'instagram', 'whatsapp', 'tiktok',
     'apple', 'microsoft', 'linkedin', 'pajak', 'djp', 'bpjs', 'polri', 'kemnaker', 'pemerintah', 'gov'
@@ -168,6 +168,10 @@ create or replace function public.cvcms_free_cv_templates() returns text[]
 language sql immutable as $$ select array['ats', 'modern', 'sidebar'] $$;
 
 -- What in this content needs Pro. Empty = fine on the free plan.
+-- v11: video files (portfolio) are Pro only; same extensions as mediaKind() / VIDEO_EXT in src/lib/plans.js.
+create or replace function public.cvcms_is_video(p text) returns boolean
+language sql immutable as $$ select coalesce(p, '') ~* '\.(mp4|webm|ogg|ogv|mov|m4v)([?#].*)?$' $$;
+
 create or replace function public.cvcms_pro_violations(c jsonb) returns text[]
 language sql immutable as $$
   select array_remove(array[
@@ -175,6 +179,7 @@ language sql immutable as $$
     case when c #>> '{settings,cvTemplate}' is not null and not (c #>> '{settings,cvTemplate}' = any (public.cvcms_free_cv_templates())) then 'template CV ini' end,
     case when c #>> '{settings,cvSource}' = 'upload' then 'CV PDF unggahan' end,
     case when jsonb_typeof(c -> 'portfolio') = 'array' and jsonb_array_length(c -> 'portfolio') > 6 then 'lebih dari 6 item portofolio' end,
+    case when jsonb_typeof(c -> 'portfolio') = 'array' and exists (select 1 from jsonb_array_elements(c -> 'portfolio') e where public.cvcms_is_video(e ->> 'file')) then 'video di portofolio' end,
     case when (c #>> '{settings,bilingual}')::boolean is true then 'dua bahasa' end
   ], null)
 $$;
@@ -192,8 +197,11 @@ begin
     r := jsonb_set(r, '{settings,cvTemplate}', '"ats"');
   end if;
   if r #>> '{settings,cvSource}' = 'upload' then r := jsonb_set(r, '{settings,cvSource}', '"builtin"'); end if;
-  if jsonb_typeof(r -> 'portfolio') = 'array' and jsonb_array_length(r -> 'portfolio') > 6 then
-    r := jsonb_set(r, '{portfolio}', (select jsonb_agg(e order by i) from jsonb_array_elements(r -> 'portfolio') with ordinality t (e, i) where i <= 6));
+  -- free: no video items, and the first 6 of the rest
+  if jsonb_typeof(r -> 'portfolio') = 'array' then
+    r := jsonb_set(r, '{portfolio}', coalesce((select jsonb_agg(e order by i) from (
+      select e, i, row_number() over (order by i) n from jsonb_array_elements(r -> 'portfolio') with ordinality t (e, i)
+       where not public.cvcms_is_video(e ->> 'file')) x where n <= 6), '[]'::jsonb));
   end if;
   return r;
 end $$;
@@ -866,6 +874,12 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.cvcms_storage_quota(text), public.cvcms_storage_used(text), public.storage_usage(uuid) from public;
 grant execute on function public.cvcms_storage_quota(text), public.cvcms_storage_used(text), public.storage_usage(uuid) to authenticated;
+create or replace function public.cvcms_site_is_pro(p_site text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select public.cvcms_pro(s.plan, s.pro_until) from public.sites s where s.id::text = p_site), false)
+$$;
+revoke all on function public.cvcms_site_is_pro(text) from public;
+grant execute on function public.cvcms_site_is_pro(text) to authenticated;
 
 drop policy if exists "saas owner uploads" on storage.objects;
 -- v10: an upload is refused once the site's files reach its plan quota (the last file may overshoot by at most
@@ -873,7 +887,8 @@ drop policy if exists "saas owner uploads" on storage.objects;
 create policy "saas owner uploads" on storage.objects
   for insert to authenticated with check (
     bucket_id = 'media' and public.cvcms_owns_path(name)
-    and public.cvcms_storage_used(split_part(name, '/', 1)) < public.cvcms_storage_quota(split_part(name, '/', 1)));
+    and public.cvcms_storage_used(split_part(name, '/', 1)) < public.cvcms_storage_quota(split_part(name, '/', 1))
+    and (not public.cvcms_is_video(name) or public.cvcms_site_is_pro(split_part(name, '/', 1))));
 
 drop policy if exists "saas owner lists" on storage.objects;
 create policy "saas owner lists" on storage.objects
@@ -956,5 +971,5 @@ grant usage on schema public to service_role;
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 10 $$;
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 11 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

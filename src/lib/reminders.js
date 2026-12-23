@@ -9,7 +9,7 @@ const fmt = (d) => new Date(d).toLocaleDateString("id-ID", { day: "numeric", mon
 
 export function reminderEmail(r, root) {
   const plan = r.key.startsWith("agency:") ? `Paket ${r.subject}` : r.trial ? "Masa coba Pro" : "Pro";
-  const what = r.key.startsWith("agency:") ? "akun Anda" : `${r.subject}.${root}`;
+  const what = r.key.startsWith("agency:") ? "akun Anda" : `${root}/${r.subject}`;
   return {
     subject: `${plan} untuk ${what} berakhir ${when[r.kind]}`,
     text:

@@ -13,6 +13,7 @@ const compare = [
   ["Template situs", "6 pilihan", "Semua (22)"],
   ["Template CV", "3 pilihan", "Semua (12) + unggah PDF"],
   ["Item portofolio", `${FREE_PORTFOLIO}`, "Tanpa batas"],
+  ["Video di portofolio", "—", "Ya"],
   ["Domain sendiri", "—", "Ya"],
   ["Dua bahasa", "—", "Ya"],
   ["Statistik", `${FREE_STATS_DAYS} hari`, "365 hari"],
@@ -42,7 +43,7 @@ export default function BillingSettings({ notify, onChange }) {
   const openReceipt = async (p) => {
     const tab = window.open("", "_blank"); // opened before the await so popup blockers allow it
     const { data } = await supabase.auth.getUser();
-    const url = URL.createObjectURL(new Blob([receiptHtml(p, { email: data.user?.email, site: `${site.slug}.${ROOT_DOMAIN}` })], { type: "text/html" }));
+    const url = URL.createObjectURL(new Blob([receiptHtml(p, { email: data.user?.email, site: `${ROOT_DOMAIN}/${site.slug}` })], { type: "text/html" }));
     if (tab) tab.location = url;
     else window.location.assign(url);
   };

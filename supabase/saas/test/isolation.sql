@@ -676,6 +676,34 @@ set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
 insert into storage.objects (bucket_id, name) values ('media', current_setting('t.site_a') || '/more.jpg');
 select t_ok(true, 'Pro gets the larger quota');
+insert into storage.objects (bucket_id, name) values ('media', current_setting('t.site_a') || '/demo.mp4');
+select t_ok(true, 'Pro can upload video');
+reset role;
+delete from storage.objects where name like '%/big.mp4';
+update public.sites set plan = 'free', pro_until = null,
+  draft = '{"template":"developer","portfolio":[{"file":"https://x/a.jpg"},{"file":"https://x/b.MP4?v=1"}]}' where slug = 'andi';
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+do $$ begin
+  insert into storage.objects (bucket_id, name) values ('media', current_setting('t.site_a') || '/clip.webm');
+  raise exception 'FAIL: free plan uploaded a video';
+exception when insufficient_privilege then raise notice 'ok - free plan cannot upload video';
+end $$;
+insert into storage.objects (bucket_id, name) values ('media', current_setting('t.site_a') || '/photo.jpg');
+select t_ok(true, 'free plan still uploads images');
+do $$ begin
+  perform public.publish_site(current_setting('t.site_a')::uuid);
+  raise exception 'FAIL: free plan published a video';
+exception when sqlstate 'P0001' then
+  if sqlerrm not like '%video di portofolio%' then raise; end if;
+  raise notice 'ok - free plan cannot publish a portfolio video';
+end $$;
+select t_ok((select jsonb_array_length(public.cvcms_free_content(draft) -> 'portfolio') = 1 from public.sites where slug = 'andi'),
+  'expired Pro: video items are hidden from the public site');
+reset role;
+update public.sites set plan = 'pro', pro_until = now() + interval '12 hours' where slug = 'andi';
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
 select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
 select t_ok((select count(*) from public.storage_usage(current_setting('t.site_a')::uuid)) = 0, 'others cannot read a site''s storage use');
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);

@@ -45,7 +45,7 @@ export function LpFooter() {
 const features = [
   ["bi-window-stack", "22 template situs", "Untuk developer, guru, perawat, desainer, akuntan, dan banyak lagi. Ganti kapan saja."],
   ["bi-file-earmark-pdf", "CV PDF siap kirim", "12 template CV, termasuk format ramah ATS. Pengunjung bisa mengunduh langsung dari situs Anda."],
-  ["bi-globe2", "Alamat sendiri", `Gratis nama.${root}, atau hubungkan domain milik Anda (Pro).`],
+  ["bi-globe2", "Alamat sendiri", `Gratis ${root}/nama, atau hubungkan domain milik Anda (Pro).`],
   ["bi-envelope-paper", "Formulir kontak", "Perekrut bisa menghubungi Anda; pesan masuk ke dashboard."],
   ["bi-translate", "Dua bahasa", "Tampilkan isi dalam Bahasa Indonesia dan Inggris."],
   ["bi-graph-up", "Statistik kunjungan", "Lihat berapa orang yang membuka situs dan mengunduh CV Anda."],
@@ -56,7 +56,7 @@ const faqs = [
   ["Apakah benar gratis?", `Ya. Paket Gratis bisa dipakai selamanya. Pro menambah template, domain sendiri, dan fitur lain; bisa dicoba gratis ${TRIAL_DAYS} hari tanpa kartu.`],
   ["Bagaimana cara bayar Pro?", "Lewat Midtrans: QRIS, transfer bank (Virtual Account), atau e-wallet. Prabayar per bulan atau per tahun, tidak diperpanjang otomatis. Kalau Pro berakhir, situs tetap online dengan fitur Gratis dan isinya tidak dihapus."],
   ["Apakah saya perlu bisa coding?", "Tidak. Semua diisi lewat formulir di dashboard, lalu klik Terbitkan."],
-  ["Bisa pakai domain sendiri?", `Bisa, di paket Pro. Beli domain di penyedia mana pun, lalu hubungkan dari menu Domain. Tanpa domain pun situs Anda tetap online di nama.${root}.`],
+  ["Bisa pakai domain sendiri?", `Bisa, di paket Pro. Beli domain di penyedia mana pun, lalu hubungkan dari menu Domain. Tanpa domain pun situs Anda tetap online di ${root}/nama.`],
   ["Bagaimana dengan data saya?", "Isi situs adalah milik Anda. Anda bisa mengubah atau menghapus akun beserta semua datanya kapan saja dari dashboard. Lihat Kebijakan Privasi."],
   ["Apakah CV-nya lolos ATS?", "Template \"Klasik ATS\" dibuat satu kolom dengan teks asli (bukan gambar), sehingga mudah dibaca sistem ATS."],
 ];
@@ -78,7 +78,7 @@ function Showcase() {
               {/^https:\/\//.test(x.photo || "") ? <img src={x.photo} alt="" loading="lazy" /> : <span className="lp-site-initial">{(x.name || x.slug)[0].toUpperCase()}</span>}
               <b>{x.name || x.slug}</b>
               <span>{x.role}</span>
-              <small>{getTemplate(x.template).name} · {x.domain || `${x.slug}.${root}`}</small>
+              <small>{getTemplate(x.template).name} · {x.domain || `${root}/${x.slug}`}</small>
             </a>
           ))}
         </div>
@@ -105,7 +105,7 @@ export default function Landing() {
               <a href="#cara" className="lp-btn ghost">Lihat caranya</a>
             </div>
             <div className="lp-url" aria-hidden="true">
-              <i className="bi bi-lock-fill"></i> <span><b>nama-anda</b>.{root}</span>
+              <i className="bi bi-lock-fill"></i> <span>{root}/<b>nama-anda</b></span>
             </div>
           </div>
         </section>
@@ -129,7 +129,7 @@ export default function Landing() {
           <div className="lp-wrap">
             <h2>Tiga langkah</h2>
             <ol className="lp-steps">
-              <li><b>Pilih alamat</b><span>Misalnya andi.{root}</span></li>
+              <li><b>Pilih alamat</b><span>Misalnya {root}/andi</span></li>
               <li><b>Pilih template</b><span>Sesuai profesi Anda</span></li>
               <li><b>Isi profil dan terbitkan</b><span>Nama, foto, dan bio singkat. Sisanya bisa dilengkapi nanti.</span></li>
             </ol>
@@ -146,9 +146,9 @@ export default function Landing() {
                 <h3>Gratis</h3>
                 <div className="lp-price">Rp0</div>
                 <ul>
-                  <li><i className="bi bi-check2"></i> Situs di nama.{root}</li>
+                  <li><i className="bi bi-check2"></i> Situs di {root}/nama</li>
                   <li><i className="bi bi-check2"></i> 6 template situs, 3 template CV</li>
-                  <li><i className="bi bi-check2"></i> {FREE_PORTFOLIO} item portofolio</li>
+                  <li><i className="bi bi-check2"></i> {FREE_PORTFOLIO} item portofolio (gambar & PDF)</li>
                   <li><i className="bi bi-check2"></i> Formulir kontak, statistik 7 hari</li>
                 </ul>
                 <a href={`${appHref()}?daftar=1`} className="lp-btn ghost w-100">Mulai gratis</a>
@@ -160,7 +160,7 @@ export default function Landing() {
                 <ul>
                   <li><i className="bi bi-check2"></i> Semua 22 template situs dan 12 template CV</li>
                   <li><i className="bi bi-check2"></i> Domain sendiri</li>
-                  <li><i className="bi bi-check2"></i> Portofolio tanpa batas, unggah CV PDF</li>
+                  <li><i className="bi bi-check2"></i> Portofolio tanpa batas dengan video, unggah CV PDF</li>
                   <li><i className="bi bi-check2"></i> Dua bahasa, statistik 1 tahun</li>
                   <li><i className="bi bi-check2"></i> Notifikasi email pesan masuk</li>
                   <li><i className="bi bi-check2"></i> Tanpa tulisan "Dibuat dengan KawanCV"</li>

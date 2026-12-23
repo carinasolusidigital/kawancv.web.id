@@ -36,7 +36,7 @@ Environment variables:
 
 Variabel server dipakai fungsi di `api/` (domain sendiri, hapus akun, pembayaran, notifikasi, asisten AI). Jangan beri awalan `VITE_`/`REACT_APP_`, nanti ikut terkirim ke browser.
 
-Domains: tambahkan `kawancv.web.id`, `app.kawancv.web.id`, dan wildcard `*.kawancv.web.id`. Wildcard di Vercel mengharuskan nameserver domain diarahkan ke Vercel.
+Domains: tambahkan `kawancv.web.id` dan `app.kawancv.web.id`. Situs pengguna ada di `kawancv.web.id/<slug>`, jadi wildcard `*.kawancv.web.id` tidak diperlukan. Pasang wildcard hanya jika alamat lama `<slug>.kawancv.web.id` pernah dibagikan: aplikasi mengalihkannya ke `kawancv.web.id/<slug>`.
 
 ## 2b. Pembayaran Pro (Midtrans)
 1. Daftar di Midtrans dan selesaikan verifikasi bisnis untuk mode produksi. Mulai dengan sandbox (kunci berawalan `SB-`).
@@ -76,15 +76,15 @@ Cara kerja: prabayar. Setiap pesanan yang lunas menambah 1 bulan (Rp29.000) atau
 | Alamat | Isi |
 |---|---|
 | `app.kawancv.web.id/admin` | Daftar, masuk, dan dashboard pengguna |
-| `<slug>.kawancv.web.id` | Situs publik pengguna (versi yang sudah diterbitkan) |
-| `<slug>.kawancv.web.id/cv` | CV pengguna |
+| `kawancv.web.id/<slug>` | Situs publik pengguna (versi yang sudah diterbitkan) |
+| `kawancv.web.id/<slug>/cv` | CV pengguna |
 | `kawancv.web.id` | Halaman pemasaran (juga tampil di `app.kawancv.web.id/`) |
 | `/syarat`, `/privasi` | Syarat & Ketentuan dan Kebijakan Privasi (di domain mana pun) |
 | `app.kawancv.web.id/admin/operator` | Panel operator (khusus akun operator) |
 
 Domain sendiri: pengguna membuka menu **Domain** di dashboard, mengetik domainnya, lalu menambahkan catatan DNS yang ditampilkan (A `@` → IP Vercel dan CNAME `www` untuk domain utama; CNAME ke Vercel untuk subdomain; TXT bila Vercel meminta verifikasi). Tombol "Periksa lagi" menandai domain aktif setelah DNS benar; baru saat itu domain melayani situs. SSL dipasang otomatis oleh Vercel.
 
-Untuk mencoba tanpa domain: `http://localhost:3000/?site=<slug>` atau `http://<slug>.localhost:3000`.
+Untuk mencoba tanpa domain: `http://localhost:3000/<slug>` atau `http://localhost:3000/?site=<slug>`.
 
 ## 4. Operator
 Cara cepat: akun admin (operator) dan akun tester sekaligus, dengan password acak yang dicetak sekali:

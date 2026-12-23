@@ -8,7 +8,7 @@ const short = (s, n = 160) => {
 };
 
 // Inject title, description and Open Graph tags for link previews. `origin` makes relative image URLs absolute.
-export function injectMeta(html, content, origin) {
+export function injectMeta(html, content, origin, path = "/") {
   const p = (content && content.profile) || {};
   if (!p.name) return html;
   const title = esc(p.role ? `${p.name} — ${p.role}` : p.name);
@@ -19,7 +19,7 @@ export function injectMeta(html, content, origin) {
     `<meta property="og:type" content="profile" />`,
     `<meta property="og:title" content="${title}" />`,
     desc && `<meta property="og:description" content="${desc}" />`,
-    `<meta property="og:url" content="${esc(origin)}/" />`,
+    `<meta property="og:url" content="${esc(origin + path)}" />`,
     /^https?:\/\//.test(img) && `<meta property="og:image" content="${esc(img)}" />`,
     `<meta name="twitter:card" content="summary" />`,
   ].filter(Boolean).join("\n    ");

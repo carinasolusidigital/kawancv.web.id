@@ -12,7 +12,7 @@ Saat ini KawanCV adalah produk **self-host, single-tenant**:
 | Data | Satu baris `site_content` (`id = 1`) | Satu baris per situs, milik satu akun |
 | Akses tulis | RLS dicek ke satu email admin (`{{ADMIN_EMAIL}}`) | RLS dicek ke `auth.uid()` pemilik situs |
 | Instalasi | Pembeli membuat Supabase + Vercel sendiri, lalu menjalankan wizard SQL | Daftar → langsung punya situs, tanpa setup teknis |
-| Alamat situs | Domain milik pembeli | `nama.kawancv.web.id` (subdomain) + domain sendiri (paket berbayar) |
+| Alamat situs | Domain milik pembeli | `kawancv.web.id/nama` (path) + domain sendiri (paket berbayar) |
 | File | Folder `profile/`, `portfolio/`, dll. di satu bucket | Prefix per situs: `{site_id}/portfolio/...` |
 | Pesan, kunjungan, revisi | Tabel tanpa kolom pemilik | Semua punya `site_id` |
 | Pembayaran | Lisensi dijual sekali | Langganan bulanan/tahunan |
@@ -97,7 +97,7 @@ Tujuan: orang asing bisa daftar dan punya situs online dalam 5 menit.
 - [x] Halaman pemasaran di domain utama (fitur, cara kerja, harga, FAQ) — `src/components/Landing.jsx`. Belum ada galeri contoh situs (Fase 3)
 - [x] Daftar/masuk: email + password dan magic link (login Google dihapus)
 - [x] Onboarding 3 langkah: pilih alamat → pilih profesi/template → nama, foto, profesi, bio → terbit
-- [ ] Wildcard subdomain `*.kawancv.web.id` di Vercel (tugas operator: nameserver ke Vercel; kode sudah siap)
+- [x] ~~Wildcard subdomain~~ → situs pindah ke `kawancv.web.id/<slug>`; wildcard tidak diperlukan lagi
 - [x] Daftar slug terlarang (layanan, merek, bank, judi/porno/kasar)
 - [x] Rate limit formulir kontak di server (per IP dan per situs), juga untuk laporan
 - [x] Halaman Syarat & Ketentuan dan Kebijakan Privasi (mengacu UU PDP) — **perlu ditinjau ahli hukum sebelum beta**
@@ -120,10 +120,10 @@ Keputusan: Midtrans, Pro Rp29.000/bln atau Rp249.000/thn, batas Gratis sesuai ta
 - [x] Masa coba Pro 14 hari (sekali per situs)
 
 Catatan yang dibawa ke Fase 3:
-- Belum ada faktur PDF sendiri; bukti bayar dari email Midtrans dan Riwayat pembayaran di dashboard.
-- Belum ada email pengingat sebelum Pro berakhir (butuh cron, mis. Vercel Cron); dashboard sudah menampilkan "tinggal N hari".
-- Kuota penyimpanan (200 MB / 2 GB) belum ditegakkan; batas ukuran per file diatur di bucket Supabase.
-- Pemilik Pro belum bisa mematikan notifikasi email.
+- ~~Belum ada faktur PDF sendiri~~ → kuitansi cetak di Fase 5.
+- ~~Belum ada email pengingat sebelum Pro berakhir~~ → Fase 5.
+- ~~Kuota penyimpanan belum ditegakkan~~ → Fase 5.
+- ~~Pemilik Pro belum bisa mematikan notifikasi email~~ → Fase 5.
 
 ### Fase 3 — Pertumbuhan & retensi (berkelanjutan)
 Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Claude API/Supabase sungguhan):
@@ -148,6 +148,7 @@ Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Supabase/Midtrans sungguha
 - [x] Kuota penyimpanan per situs: Gratis 200 MB, Pro 2 GB, Agensi/Institusi 5 GB; bar pemakaian di menu Database, unggahan ditolak saat penuh
 - [x] Kuitansi pembayaran yang bisa dicetak (bukti bayar, bukan faktur pajak)
 - [x] Tab Ringkasan di panel operator: akun, situs, situs aktif, Pro, pendapatan 30 hari, kunjungan, klik CV, pemakaian AI
+- [x] Video di portofolio khusus Pro (skema v11): paket Gratis tidak bisa mengunggah atau menerbitkan video; saat Pro berakhir, item video disembunyikan dari situs publik (tidak dihapus)
 
 ## 5. Metrik yang dipantau
 
@@ -164,7 +165,7 @@ Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Supabase/Midtrans sungguha
 | Risiko | Mitigasi |
 |---|---|
 | Kebocoran data antar-tenant | RLS default deny, test isolasi otomatis di CI, review setiap migrasi |
-| Penyalahgunaan (phishing, spam, konten ilegal) di subdomain gratis | Slug terlarang, verifikasi email sebelum terbit, tombol laporkan, suspend dari super-admin |
+| Penyalahgunaan (phishing, spam, konten ilegal) di alamat gratis | Slug terlarang, verifikasi email sebelum terbit, tombol laporkan, suspend dari super-admin |
 | Biaya Storage/bandwidth membengkak dari akun gratis | Kuota per paket, kompresi gambar (sudah ada), batas video di paket Gratis |
 | Supabase/Vercel gratis tidak cukup | Rencanakan Supabase Pro dan Vercel Pro sejak peluncuran publik; hitung biaya per pengguna |
 | Pembeli lisensi self-host merasa ditinggalkan | Edisi self-host tetap dipelihara dari codebase yang sama |

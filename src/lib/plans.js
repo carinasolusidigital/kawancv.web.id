@@ -5,6 +5,9 @@ export const FREE_TEMPLATES = ["developer", "marketing", "designer", "education"
 export const FREE_CV_TEMPLATES = ["ats", "modern", "sidebar"];
 export const FREE_PORTFOLIO = 6;
 export const FREE_STATS_DAYS = 7;
+// Video file extensions (portfolio videos are Pro only); the SQL cvcms_is_video() uses the same list.
+export const VIDEO_EXT = "mp4|webm|ogg|ogv|mov|m4v";
+export const isVideo = (url = "") => new RegExp(`\\.(${VIDEO_EXT})$`).test(String(url).split(/[?#]/)[0].toLowerCase());
 export const PRICES = { month: 29000, year: 249000, "agency-month": 149000, "agency-year": 1490000, "institution-year": 2500000 };
 export const PERIOD_LABEL = { month: "1 bulan", year: "1 tahun", "agency-month": "1 bulan", "agency-year": "1 tahun", "institution-year": "1 tahun" };
 // Sites per account on these plans; the SQL (cvcms_apply_payment) sets the same numbers.
@@ -30,6 +33,7 @@ export function proViolations(c = {}) {
   if (s.cvTemplate && !FREE_CV_TEMPLATES.includes(s.cvTemplate)) out.push("template CV ini");
   if (s.cvSource === "upload") out.push("CV PDF unggahan");
   if ((c.portfolio || []).length > FREE_PORTFOLIO) out.push(`lebih dari ${FREE_PORTFOLIO} item portofolio`);
+  if ((c.portfolio || []).some((p) => isVideo(p?.file))) out.push("video di portofolio");
   if (s.bilingual) out.push("dua bahasa");
   return out;
 }

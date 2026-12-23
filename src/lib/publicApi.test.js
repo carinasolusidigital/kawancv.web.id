@@ -18,7 +18,7 @@ test("returns the public profile with the anon key, no phone or internal setting
   expect(r.status).toBe(200);
   expect(JSON.parse(calls[0].init.body)).toEqual({ p_key: "andi" });
   expect(calls[0].init.headers.Authorization).toBe("Bearer anon");
-  expect(r.json).toMatchObject({ slug: "andi", url: "https://andi.kawancv.web.id", cv_url: "https://andi.kawancv.web.id/cv", name: "Andi", photo: "", location: "Bandung" });
+  expect(r.json).toMatchObject({ slug: "andi", url: "https://kawancv.web.id/andi", cv_url: "https://kawancv.web.id/andi/cv", name: "Andi", photo: "", location: "Bandung" });
   expect(r.json.experience).toEqual([{ title: "Dev", place: "PT X", period: "2020", tasks: ["API"] }]);
   expect(JSON.stringify(r.json)).not.toMatch(/62811|cvTemplate|settings/);
 });

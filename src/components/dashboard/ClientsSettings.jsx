@@ -112,7 +112,7 @@ export default function ClientsSettings({ agency, notify, go, onOpen }) {
               {rows.length > left && <b className="text-danger"> Baris setelah ke-{left} akan ditolak.</b>}
             </p>
             <ul className="small text-muted">
-              {rows.slice(0, 5).map((r) => <li key={r.slug + r.name}>{r.name} → {r.slug}.{ROOT_DOMAIN}</li>)}
+              {rows.slice(0, 5).map((r) => <li key={r.slug + r.name}>{r.name} → {ROOT_DOMAIN}/{r.slug}</li>)}
               {rows.length > 5 && <li>dan {rows.length - 5} lainnya</li>}
             </ul>
             <Button className="btn-save me-2" disabled={!!busy || rows.length > 300} onClick={create}>

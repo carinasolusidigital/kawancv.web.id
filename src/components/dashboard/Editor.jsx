@@ -526,7 +526,7 @@ export default function Editor({ session, onAddSite }) {
                     type: "image",
                     folder: "portfolio",
                     accept: "image/*,video/mp4,video/webm,video/quicktime,application/pdf",
-                    hint: "Gambar maks. 15 MB (otomatis dikompres), video/PDF maks. 50 MB.",
+                    hint: `Gambar maks. 15 MB (otomatis dikompres), video/PDF maks. 50 MB.${isSaas ? " Video khusus paket Pro." : ""}`,
                     half: true,
                   },
                   { key: "cover", label: "Sampul (opsional, untuk video/PDF)", type: "image", folder: "portfolio", half: true },

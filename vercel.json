@@ -1,22 +1,15 @@
 {
   "buildCommand": "pnpm run build",
   "outputDirectory": "build",
-  "crons": [{ "path": "/api/cron", "schedule": "0 1 * * *" }],
+  "crons": [
+    {
+      "path": "/api/cron",
+      "schedule": "0 1 * * *"
+    }
+  ],
   "rewrites": [
     {
-      "source": "/admin(.*)",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/cv(.*)",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/syarat",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/privasi",
+      "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
   ]

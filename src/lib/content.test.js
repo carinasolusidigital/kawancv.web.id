@@ -72,4 +72,7 @@ test("visit source is the referring host, or langsung for none or the site itsel
   expect(visitSource("https://www.linkedin.com/feed/", "andi.kawancv.web.id")).toBe("linkedin.com");
   expect(visitSource("", "andi.kawancv.web.id")).toBe("langsung");
   expect(visitSource("https://andi.kawancv.web.id/cv", "andi.kawancv.web.id")).toBe("langsung");
+  expect(visitSource("https://kawancv.web.id/andi/cv", "kawancv.web.id", "/andi")).toBe("langsung");
+  expect(visitSource("https://kawancv.web.id/", "kawancv.web.id", "/andi")).toBe("kawancv.web.id"); // landing gallery
+  expect(visitSource("https://kawancv.web.id/andika", "kawancv.web.id", "/andi")).toBe("kawancv.web.id");
 });

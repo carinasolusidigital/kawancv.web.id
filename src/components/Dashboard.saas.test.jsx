@@ -39,7 +39,7 @@ vi.mock("../lib/supabase", () => {
       from: (t) => (t === "sites" ? sitesQuery() : anyQuery()),
       rpc: (name, args) => {
         rpcs.push(name);
-        if (name === "cvcms_saas_version") return ok(10);
+        if (name === "cvcms_saas_version") return ok(11);
         if (name === "publish_site") return ok("2026-01-02T00:00:00Z");
         if (name === "start_trial") {
           mySite = { ...mySite, plan: "pro", pro_until: new Date(Date.now() + 14 * 864e5).toISOString(), trial_used_at: new Date().toISOString() };
@@ -62,7 +62,7 @@ test("new SaaS user: address, template, profile, published, then the editor", as
   window.scrollTo = vi.fn();
   render(<Dashboard />);
   expect(await screen.findByRole("heading", { name: "Pilih alamat situs Anda" })).toBeInTheDocument();
-  expect(screen.getByText(".kawancv.web.id")).toBeInTheDocument();
+  expect(screen.getByText("kawancv.web.id/")).toBeInTheDocument();
 
   const input = screen.getByPlaceholderText("nama-anda");
   fireEvent.change(input, { target: { value: "Andi Pratama!" } });
@@ -93,7 +93,7 @@ test("new SaaS user: address, template, profile, published, then the editor", as
   expect(draft.profile).toMatchObject({ name: "Andi Pratama", role: "Guru Matematika", roles: ["Guru Matematika"] });
   expect(draft.contact.email).toBe("andi@contoh.com");
   expect(draft.experience).toEqual([]); // no demo placeholders go live
-  expect(screen.getByRole("link", { name: /andipratama\.kawancv\.web\.id/ })).toHaveAttribute("href", "https://andipratama.kawancv.web.id");
+  expect(screen.getByRole("link", { name: /kawancv\.web\.id\/andipratama/ })).toHaveAttribute("href", "https://kawancv.web.id/andipratama");
   expect(screen.getByRole("button", { name: /Terbitkan/ })).toBeDisabled(); // just published, nothing new
 
   // Free plan: Pro templates are marked, the domain needs Pro.
@@ -101,7 +101,7 @@ test("new SaaS user: address, template, profile, published, then the editor", as
   expect((await screen.findAllByText("Pro")).length).toBe(16); // 22 templates, 6 free
   fireEvent.click(screen.getAllByRole("button", { name: /^Domain/ })[0]); // sidebar (Overview also has a shortcut)
   expect(await screen.findByRole("heading", { name: "Alamat gratis" })).toBeInTheDocument();
-  expect(screen.getAllByRole("link", { name: "andipratama.kawancv.web.id" }).length).toBeGreaterThan(0);
+  expect(screen.getAllByRole("link", { name: "kawancv.web.id/andipratama" }).length).toBeGreaterThan(0);
   expect(screen.getByText("Domain sendiri khusus Pro")).toBeInTheDocument();
 
   // Plan menu: start the one-time trial -> Pro

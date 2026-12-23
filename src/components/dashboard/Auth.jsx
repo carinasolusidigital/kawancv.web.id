@@ -352,6 +352,7 @@ export function CreateSite({ onCreated, onCancel }) {
         <Form.Group className="field">
           <Form.Label>Alamat</Form.Label>
           <div className="slug-input">
+            <span id="slug-prefix" className="pe-0">{ROOT_DOMAIN || "domain-anda"}/</span>
             <Form.Control
               autoFocus
               required
@@ -359,9 +360,8 @@ export function CreateSite({ onCreated, onCancel }) {
               value={slug}
               maxLength={30}
               onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
-              aria-describedby="slug-suffix"
+              aria-describedby="slug-prefix"
             />
-            <span id="slug-suffix">.{ROOT_DOMAIN || "domain-anda"}</span>
           </div>
           <Form.Text muted>3–30 karakter: huruf kecil, angka, dan tanda hubung.</Form.Text>
         </Form.Group>

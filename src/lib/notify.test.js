@@ -22,7 +22,7 @@ test("Pro owner gets the message by email, reply goes to the visitor", async () 
   const { state, f } = world();
   const r = await handleMessageNotify({ secret: "s3cret", body: event() }, env, f);
   expect(r.json).toEqual({ sent: true });
-  expect(state.emails[0]).toMatchObject({ to: ["andi@contoh.com"], reply_to: "budi@contoh.com", subject: "Pesan baru dari Budi di andi.kawancv.web.id" });
+  expect(state.emails[0]).toMatchObject({ to: ["andi@contoh.com"], reply_to: "budi@contoh.com", subject: "Pesan baru dari Budi di kawancv.web.id/andi" });
   expect(state.emails[0].text).toContain("Halo");
   expect(state.log.filter((l) => l.host === "api.resend.com").every((l) => l.auth === "Bearer re_key")).toBe(true);
 });

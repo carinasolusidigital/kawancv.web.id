@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 
-import { AVATAR as Foto } from "../lib/content";
+import { AVATAR as Foto, siteHome } from "../lib/content";
 import { getSocial, safeUrl } from "../data/socials";
 import { anchors } from "./Home";
 
@@ -147,7 +147,7 @@ function Header({ content, template, ui, lang, onLang }) {
           <div className="profile">
             <img src={profile.photo || Foto} alt={profile.name} className="img-fluid rounded-circle" />
             <h1 className="text-light">
-              <a href="/">{profile.name}</a>
+              <a href={siteHome()}>{profile.name}</a>
             </h1>
             <p className="profile-role">{profile.role}</p>
             <div className="social-links">
