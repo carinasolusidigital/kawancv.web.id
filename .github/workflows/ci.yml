@@ -1,0 +1,48 @@
+# Every push and pull request: unit tests, the SaaS tenant-isolation tests on a throwaway Postgres,
+# both builds, and a check that no server secret name ends up in the browser bundle.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04 # ships PostgreSQL 16 binaries, which scripts/test-saas-db.sh uses
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the upgrade test reads schema.sql from main
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 7 # pnpm-lock.yaml is lockfile v5.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Database isolation tests
+        run: pnpm run test:db
+
+      - name: Database upgrade from main
+        if: github.event_name == 'pull_request'
+        run: |
+          git show origin/main:supabase/saas/schema.sql > "$RUNNER_TEMP/main.sql"
+          OLD_SCHEMA="$RUNNER_TEMP/main.sql" pnpm run test:db
+
+      - name: Build SaaS and self-host, scan for leaked secrets
+        env:
+          REACT_APP_SUPABASE_URL: https://ci.supabase.co
+          REACT_APP_SUPABASE_ANON_KEY: ci-dummy
+        run: |
+          for edition in saas self; do
+            rm -rf build
+            if [ "$edition" = saas ]; then VITE_EDITION=saas VITE_SAAS_ROOT_DOMAIN=kawancv.web.id pnpm run build; else pnpm run build; fi
+            if grep -rlE "SERVICE_ROLE|SAAS_VERCEL|MIDTRANS_SERVER|RESEND_API|NOTIFY_WEBHOOK|ANTHROPIC|CRON_SECRET|node:crypto|anthropic-ai|api.anthropic.com" build; then
+              echo "::error::Nama rahasia server ikut ke bundle browser ($edition)"; exit 1
+            fi
+          done

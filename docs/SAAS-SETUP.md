@@ -129,3 +129,42 @@ Perlindungan bawaan:
 - `pnpm test` — unit test, termasuk lapisan data mode SaaS dengan Supabase tiruan.
 - `pnpm run test:db` — test isolasi antar-tenant di Postgres lokal sementara (butuh `initdb`, `pg_ctl`, dan `psql`).
   Wajib lolos setiap kali `supabase/saas/schema.sql` diubah.
+- CI (`.github/workflows/ci.yml`) menjalankan keduanya, ditambah build kedua edisi dan pemindaian rahasia di bundle, di setiap push ke `main` dan setiap pull request. Pull request juga diuji upgrade skema dari versi di `main`.
+  Aktifkan di GitHub → Settings → Branches → aturan untuk `main` → **Require status checks to pass** → centang `test`, supaya perubahan yang gagal tidak bisa digabung.
+
+## 6. Daftar periksa peluncuran beta
+Centang semuanya sebelum mengundang pengguna pertama.
+
+**Akun dan biaya**
+- [ ] Vercel **Pro**: paket Hobby hanya untuk penggunaan non-komersial, sedangkan KawanCV menerima pembayaran.
+- [ ] Supabase **Pro** (backup harian, tanpa jeda proyek saat sepi). Proyek terpisah dari situs pribadi.
+- [ ] Ganti semua kunci yang pernah tersalin ke tempat lain (chat, catatan, tangkapan layar): Supabase secret key, lalu perbarui di Vercel.
+
+**Supabase**
+- [ ] Jalankan `supabase/saas/schema.sql` terbaru; dashboard tidak mau jalan bila versinya kurang.
+- [ ] Auth → URL Configuration sesuai bagian 1. Auth → SMTP: pakai SMTP sendiri (mis. Resend), karena email bawaan Supabase dibatasi beberapa per jam.
+- [ ] Storage bucket `media`: batas ukuran file 50 MB.
+- [ ] Database Webhook pesan masuk (bagian 2c).
+- [ ] Buat akun operator dengan `scripts/create-accounts.mjs` (bagian 4).
+
+**Vercel**
+- [ ] Semua variabel di bagian 2 terisi untuk Production, termasuk `CRON_SECRET`. Redeploy setelah mengubahnya.
+- [ ] Domain `kawancv.web.id` dan `app.kawancv.web.id` aktif dengan SSL.
+- [ ] Settings → Cron Jobs: `/api/cron` terdaftar. Jalankan sekali dengan tombol **Run** dan pastikan hasilnya `{"sent":…,"failed":0}`.
+
+**Pembayaran dan email**
+- [ ] Midtrans: kunci **Production** (bukan Sandbox), `MIDTRANS_PRODUCTION=true`, Notification URL dan Finish URL sesuai bagian 2b.
+- [ ] Resend: domain `kawancv.web.id` terverifikasi (SPF dan DKIM hijau).
+
+**Hukum**
+- [ ] Syarat & Ketentuan dan Kebijakan Privasi ditinjau ahli hukum (UU PDP), termasuk bagian AI, pembayaran, dan Agensi/Institusi.
+- [ ] Kotak surat `halo@kawancv.web.id` aktif dan dipantau.
+
+**Uji alur nyata (di produksi, dengan akun tester)**
+- [ ] Daftar → verifikasi email → pilih alamat → terbit → buka `kawancv.web.id/<slug>` dan `/<slug>/cv`.
+- [ ] Kirim pesan dari formulir kontak; email notifikasi masuk (situs Pro).
+- [ ] Bayar Pro 1 bulan dengan nominal asli; status menjadi Lunas, kuitansi bisa dicetak.
+- [ ] Hubungkan domain sendiri, tombol "Periksa lagi" menandainya aktif.
+- [ ] Bagikan tautan situs di WhatsApp: pratinjau menampilkan nama dan foto.
+- [ ] Akun Gratis: unggah video ditolak, unggahan melebihi 200 MB ditolak.
+- [ ] Panel operator: tab Ringkasan terisi, suspend dan aktifkan kembali situs tester.

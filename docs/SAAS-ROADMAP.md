@@ -150,6 +150,11 @@ Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Supabase/Midtrans sungguha
 - [x] Tab Ringkasan di panel operator: akun, situs, situs aktif, Pro, pendapatan 30 hari, kunjungan, klik CV, pemakaian AI
 - [x] Video di portofolio khusus Pro (skema v11): paket Gratis tidak bisa mengunggah atau menerbitkan video; saat Pro berakhir, item video disembunyikan dari situs publik (tidak dihapus)
 
+### Fase 6 — Peluncuran beta
+- [x] CI GitHub Actions: unit test, test isolasi database, upgrade skema dari `main` (PR), build kedua edisi, dan pemindaian rahasia di bundle
+- [x] Daftar periksa peluncuran beta di `docs/SAAS-SETUP.md` bagian 6
+- [ ] Centang daftar periksa itu (tugas pemilik produk), lalu undang pengguna beta pertama
+
 ## 5. Metrik yang dipantau
 
 | Tahap | Metrik |
@@ -164,7 +169,7 @@ Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Supabase/Midtrans sungguha
 
 | Risiko | Mitigasi |
 |---|---|
-| Kebocoran data antar-tenant | RLS default deny, test isolasi otomatis di CI, review setiap migrasi |
+| Kebocoran data antar-tenant | RLS default deny, test isolasi otomatis di CI (GitHub Actions, setiap push dan PR), review setiap migrasi |
 | Penyalahgunaan (phishing, spam, konten ilegal) di alamat gratis | Slug terlarang, verifikasi email sebelum terbit, tombol laporkan, suspend dari super-admin |
 | Biaya Storage/bandwidth membengkak dari akun gratis | Kuota per paket, kompresi gambar (sudah ada), batas video di paket Gratis |
 | Supabase/Vercel gratis tidak cukup | Rencanakan Supabase Pro dan Vercel Pro sejak peluncuran publik; hitung biaya per pengguna |
