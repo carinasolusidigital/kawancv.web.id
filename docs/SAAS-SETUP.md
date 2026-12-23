@@ -158,6 +158,14 @@ Perlindungan bawaan:
 ## 6. Daftar periksa peluncuran beta
 Centang semuanya sebelum mengundang pengguna pertama.
 
+Pemeriksaan otomatis (hanya membaca; memakai URL dan anon key publik, tanpa kunci rahasia):
+
+```sh
+REACT_APP_SUPABASE_URL=https://xxxx.supabase.co REACT_APP_SUPABASE_ANON_KEY=... npm run smoke -- <slug-tester>
+```
+
+Skrip ini memeriksa versi skema, wajib verifikasi email, tabel privat tertutup untuk publik, katalog paket, halaman utama, `/users`, `/admin`, `robots.txt`, `sitemap.xml`, situs dan API profil tester, variabel Vercel untuk pembayaran, AI, dan domain (HTTP 503 berarti belum diisi), serta tidak ada kunci rahasia di JavaScript browser. Pembayaran sungguhan, email, domain sendiri, cron, SMTP, dan kunci Midtrans Production tetap dicek manual di bawah.
+
 **Akun dan biaya**
 - [ ] Vercel **Pro**: paket Hobby hanya untuk penggunaan non-komersial, sedangkan KawanCV menerima pembayaran.
 - [ ] Supabase **Pro** (backup harian, tanpa jeda proyek saat sepi). Proyek terpisah dari situs pribadi.

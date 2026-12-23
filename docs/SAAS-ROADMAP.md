@@ -160,6 +160,7 @@ Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Supabase/Midtrans sungguha
 - [x] Pembayaran manual QRIS dan transfer bank (skema v14) di samping Midtrans: metode diatur admin (nama, bank, nomor rekening, pemilik, logo, gambar QRIS, biaya admin), pengguna mengunggah bukti, admin menyetujui atau menolak
 - [x] Harga sekali bayar, paket aktif selamanya (skema v15); pembeli bulanan/tahunan lama tetap sampai masa aktifnya habis. Panel admin selebar layar
 - [x] Paket dibedakan oleh fitur dan template, diatur admin per paket (skema v16); masa coba menjadi paket "Masa coba" yang bisa diatur; naik paket membayar selisih harga
+- [x] Skrip pemeriksaan produksi `npm run smoke` (hanya membaca) untuk bagian otomatis daftar periksa
 - [ ] Centang daftar periksa itu (tugas pemilik produk), lalu undang pengguna beta pertama
 
 ## 5. Metrik yang dipantau
