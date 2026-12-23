@@ -13,6 +13,7 @@ export const env = () => ({
   resendKey: process.env.RESEND_API_KEY,
   notifyFrom: process.env.NOTIFY_FROM,
   notifySecret: process.env.NOTIFY_WEBHOOK_SECRET,
+  anthropicKey: process.env.ANTHROPIC_API_KEY,
 });
 
 export function body(req) {

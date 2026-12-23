@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { AVATAR as Foto, currentSite, getVisits } from "../../lib/content";
+import { AVATAR as Foto, currentSite, getEvents, getVisits } from "../../lib/content";
 import { isSaas } from "../../lib/edition";
 import { FREE_STATS_DAYS, isPro } from "../../lib/plans";
 import { supabase } from "../../lib/supabase";
@@ -33,7 +33,39 @@ function Visits() {
           <span key={d.day} title={`${d.day}: ${d.count}`} style={{ height: `${(d.count / max) * 100}%` }}></span>
         ))}
       </div>
-      {isSaas && !year && <p className="text-muted small mt-2 mb-0">Paket Gratis menyimpan statistik {FREE_STATS_DAYS} hari terakhir. Pro: 1 tahun.</p>}
+      {isSaas && <Events pro={year} />}
+      {isSaas && !year && <p className="text-muted small mt-2 mb-0">Paket Gratis menyimpan statistik {FREE_STATS_DAYS} hari terakhir. Pro: 1 tahun dan sumber kunjungan.</p>}
+    </>
+  );
+}
+
+// SaaS: CV and contact clicks over 30 days; visit sources for Pro (RLS hides them on the free plan).
+function Events({ pro }) {
+  const [ev, setEv] = useState(null);
+  useEffect(() => {
+    getEvents(30).then(setEv, () => setEv(null));
+  }, []);
+  if (!ev) return null;
+  const top = Math.max(1, ...ev.sources.map(([, n]) => n));
+  return (
+    <>
+      <div className="visit-totals mt-3">
+        <span><strong>{ev.cv}</strong> klik Unduh CV (30 hari)</span>
+        <span><strong>{ev.contact}</strong> klik email/WhatsApp (30 hari)</span>
+      </div>
+      {pro && (
+        <div className="mt-2">
+          <p className="small fw-semibold mb-1">Sumber kunjungan (30 hari)</p>
+          {ev.sources.length === 0 && <p className="text-muted small mb-0">Belum ada data.</p>}
+          {ev.sources.map(([src, n]) => (
+            <div key={src} className="d-flex align-items-center gap-2 small">
+              <span style={{ width: 140 }} className="text-truncate">{src}</span>
+              <span className="bg-primary rounded" style={{ height: 8, width: `${(n / top) * 60}%`, minWidth: 4 }}></span>
+              <span>{n}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </>
   );
 }

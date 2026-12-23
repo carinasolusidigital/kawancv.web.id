@@ -8,6 +8,8 @@ export const FREE_STATS_DAYS = 7;
 export const PRICES = { month: 29000, year: 249000 };
 export const PERIOD_LABEL = { month: "1 bulan", year: "1 tahun" };
 export const TRIAL_DAYS = 14;
+// shortcut: flat daily AI allowance per site; move to per-plan credits if AI cost per user gets too high.
+export const AI_DAILY = { free: 3, pro: 30 };
 
 // plan "free" | "pro" | "business"; pro_until null on a paid plan = no end (set by the operator).
 export const isPro = (site) => ["pro", "business"].includes(site?.plan) && (!site.pro_until || new Date(site.pro_until) > new Date());

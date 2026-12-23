@@ -160,6 +160,9 @@ export async function checkout(period) {
   window.location.assign(redirect_url);
 }
 
+// AI assistant (api/ai.js holds the Claude key): improve, translate, ats or import.
+export const aiAssist = (task, body) => callApi("/api/ai", "POST", { task, ...body });
+
 export async function listPayments() {
   const { data, error } = await supabase
     .from("payments")
@@ -373,7 +376,7 @@ export const EMAIL_RE = /^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/;
 // Bump together with cvcms_version() in public/setup.sql whenever the SQL changes.
 export const SCHEMA_VERSION = 2;
 // SaaS: bump together with cvcms_saas_version() in supabase/saas/schema.sql.
-export const SAAS_SCHEMA_VERSION = 4;
+export const SAAS_SCHEMA_VERSION = 5;
 
 // "ready" | "setup" (missing or outdated SQL) | "credentials" (bad URL/key) | "error" (network etc.)
 export async function checkSetup() {
@@ -483,6 +486,41 @@ export function trackVisit() {
   }
   if (isSaas && !publicSiteId) return;
   supabase.rpc("track_visit", isSaas ? { p_site: publicSiteId } : undefined).then(() => {}, () => {});
+  if (isSaas) trackEvent("source", visitSource());
+}
+
+// Where the visitor came from: the referring site's host, or "langsung" (typed, bookmark, app without referrer).
+export function visitSource(referrer = document.referrer, here = location.hostname) {
+  try {
+    const host = new URL(referrer).hostname.replace(/^www\./, "");
+    return host && host !== here.replace(/^www\./, "") ? host : "langsung";
+  } catch {
+    return "langsung";
+  }
+}
+
+// SaaS: counts a CV download / contact click / visit source; best-effort like visits.
+export function trackEvent(kind, source = "") {
+  if (!isSaas || !supabase || !publicSiteId || isPreview()) return;
+  const key = import.meta.env.REACT_APP_SUPABASE_ANON_KEY;
+  // keepalive: the CV button navigates away right after the click, which would cancel a normal request.
+  fetch(`${import.meta.env.REACT_APP_SUPABASE_URL}/rest/v1/rpc/track_event`, {
+    method: "POST",
+    keepalive: true,
+    headers: { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json" },
+    body: JSON.stringify({ p_site: publicSiteId, p_kind: kind, p_source: source }),
+  }).catch(() => {});
+}
+
+// Owner's stats: CV and contact clicks, and (Pro) top visit sources, over the last `days`.
+export async function getEvents(days = 30) {
+  const since = new Date(Date.now() - (days - 1) * 864e5).toISOString().slice(0, 10);
+  const { data, error } = await bySite(supabase.from("site_events").select("kind,source,count")).gte("day", since);
+  if (error) throw error;
+  const sum = (kind) => data.filter((r) => r.kind === kind).reduce((n, r) => n + r.count, 0);
+  const sources = {};
+  data.filter((r) => r.kind === "source").forEach((r) => (sources[r.source] = (sources[r.source] || 0) + r.count));
+  return { cv: sum("cv"), contact: sum("contact"), sources: Object.entries(sources).sort((a, b) => b[1] - a[1]).slice(0, 8) };
 }
 
 export async function getVisits(days = 30) {

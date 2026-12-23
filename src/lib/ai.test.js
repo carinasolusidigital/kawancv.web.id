@@ -1,0 +1,67 @@
+import { AI_MODEL, handleAi } from "./ai";
+import { AI_DAILY } from "./plans";
+
+const env = { supabaseUrl: "https://sb.test", anonKey: "anon", serviceKey: "service", anthropicKey: "sk-ant" };
+const later = new Date(Date.now() + 864e5).toISOString();
+
+function world({ site = { id: "s1", status: "active", plan: "pro", pro_until: later }, left = true, out = { text: "Bio baru" }, stop = "end_turn" } = {}) {
+  const state = { takes: [], calls: [] };
+  const res = (status, json) => ({ ok: status < 300, status, json: async () => json });
+  const f = async (url, init = {}) => {
+    const u = new URL(url);
+    if (u.pathname === "/auth/v1/user") return init.headers.Authorization === "Bearer tok" ? res(200, { id: "u1" }) : res(401, {});
+    if (u.pathname === "/rest/v1/sites") return res(200, site ? [site] : []);
+    if (u.pathname === "/rest/v1/rpc/cvcms_ai_take") return state.takes.push(JSON.parse(init.body)), res(200, left);
+    throw new Error(`unexpected ${url}`);
+  };
+  const client = (key) => ({
+    beta: { messages: { parse: async (req) => (state.calls.push({ key, req }), { stop_reason: stop, parsed_output: out }) } },
+  });
+  return { state, run: (body, token = "tok") => handleAi({ token, body }, env, f, client) };
+}
+
+test("improve: Pro owner gets Claude's text, quota taken with the Pro limit", async () => {
+  const w = world();
+  const r = await w.run({ task: "improve", text: "saya suka coding", role: "Developer" });
+  expect(r).toEqual({ status: 200, json: { text: "Bio baru" } });
+  expect(w.state.takes).toEqual([{ p_site: "s1", p_limit: AI_DAILY.pro }]);
+  const { key, req } = w.state.calls[0];
+  expect(key).toBe("sk-ant");
+  expect(req).toMatchObject({ model: AI_MODEL, fallbacks: "default", betas: ["server-side-fallback-2026-07-01"] });
+  expect(req.output_config.format.type).toBe("json_schema");
+  expect(req.messages[0].content[0].text).toContain("saya suka coding");
+});
+
+test("free plan uses the small limit; quota reached gives 429 without calling Claude", async () => {
+  const free = world({ site: { id: "s1", status: "active", plan: "free", pro_until: null }, left: false });
+  const r = await free.run({ task: "improve", text: "halo" });
+  expect(r.status).toBe(429);
+  expect(r.json.error).toContain("Upgrade");
+  expect(free.state.takes[0].p_limit).toBe(AI_DAILY.free);
+  expect(free.state.calls).toEqual([]);
+});
+
+test("bad input, no session, suspended site and missing key are refused before Claude", async () => {
+  const w = world();
+  expect((await w.run({ task: "hack" })).status).toBe(400);
+  expect((await w.run({ task: "improve", text: "" })).status).toBe(400);
+  expect((await w.run({ task: "import", pdf: "bm90IGEgcGRm" })).status).toBe(400); // "not a pdf"
+  expect((await w.run({ task: "improve", text: "x" }, "bad")).status).toBe(401);
+  expect((await world({ site: { id: "s1", status: "suspended", plan: "pro" } }).run({ task: "improve", text: "x" })).status).toBe(403);
+  expect((await handleAi({ token: "tok", body: { task: "improve", text: "x" } }, { ...env, anthropicKey: "" })).status).toBe(503);
+  expect(w.state.calls).toEqual([]);
+});
+
+test("translate rejects a reply with the wrong number of items; refusal gives 422", async () => {
+  expect((await world({ out: { items: ["a"] } }).run({ task: "translate", items: ["satu", "dua"] })).status).toBe(502);
+  expect((await world({ out: { items: ["one", "two"] } }).run({ task: "translate", items: ["satu", "dua"] })).json).toEqual({ items: ["one", "two"] });
+  expect((await world({ stop: "refusal", out: null }).run({ task: "improve", text: "x" })).status).toBe(422);
+});
+
+test("import sends the PDF as a document block before the instructions", async () => {
+  const w = world({ out: { name: "Andi" } });
+  await w.run({ task: "import", pdf: "JVBERi0xLjQK" });
+  const [doc, text] = w.state.calls[0].req.messages[0].content;
+  expect(doc).toEqual({ type: "document", source: { type: "base64", media_type: "application/pdf", data: "JVBERi0xLjQK" } });
+  expect(text.type).toBe("text");
+});

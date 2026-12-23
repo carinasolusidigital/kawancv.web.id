@@ -1,4 +1,4 @@
-import { buildSetupSql, cvHref, mediaKind, parseBackup, readPreview, writePreview } from "./content";
+import { buildSetupSql, cvHref, mediaKind, parseBackup, readPreview, visitSource, writePreview } from "./content";
 
 test("mediaKind detects pdf, video and image from URL", () => {
   expect(mediaKind("https://x.supabase.co/storage/v1/object/public/media/portfolio/a.PDF")).toBe("pdf");
@@ -66,4 +66,10 @@ test("cvHref: built-in page, uploaded PDF, or nothing", () => {
   expect(cvHref({ cvSource: "upload", cvFile: "https://x/a.pdf", cvFileEn: "https://x/en.pdf" }, "en")).toBe("https://x/en.pdf");
   expect(cvHref({ cvSource: "upload", cvFile: "" })).toBeNull();
   expect(cvHref({ cvSource: "upload", cvFile: "javascript:alert(1)" })).toBeNull();
+});
+
+test("visit source is the referring host, or langsung for none or the site itself", () => {
+  expect(visitSource("https://www.linkedin.com/feed/", "andi.kawancv.web.id")).toBe("linkedin.com");
+  expect(visitSource("", "andi.kawancv.web.id")).toBe("langsung");
+  expect(visitSource("https://andi.kawancv.web.id/cv", "andi.kawancv.web.id")).toBe("langsung");
 });

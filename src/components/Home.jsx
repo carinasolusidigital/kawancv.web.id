@@ -1,7 +1,7 @@
 import Typed from "typed.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Modal } from "react-bootstrap";
-import { AVATAR, cvHref, mediaKind, submitMessage } from "../lib/content";
+import { AVATAR, cvHref, mediaKind, submitMessage, trackEvent } from "../lib/content";
 import { isSaas } from "../lib/edition";
 import SiteBadge from "./SiteBadge";
 import { heroBgCss, heroSettings } from "../data/templates";
@@ -408,14 +408,14 @@ export default function Home({ content, template, ui, lang }) {
             </div>
           </div>
           <div className="col-md-4 reveal">
-            <a className="contact-card" href={`mailto:${contact.email}`}>
+            <a className="contact-card" href={`mailto:${contact.email}`} onClick={() => trackEvent("contact")}>
               <i className="bi bi-envelope"></i>
               <h3>{ui.email}</h3>
               <p>{contact.email}</p>
             </a>
           </div>
           <div className="col-md-4 reveal">
-            <a className="contact-card" href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer">
+            <a className="contact-card" href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer" onClick={() => trackEvent("contact")}>
               <i className="bi bi-whatsapp"></i>
               <h3>{ui.whatsapp}</h3>
               <p>+{wa}</p>
@@ -458,7 +458,7 @@ export default function Home({ content, template, ui, lang }) {
                 {ui.contactMe}
               </a>
               {settings.cvButton && cvLink && (
-                <a href={cvLink} className="btn-ghost-modern" {...(cvExternal ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+                <a href={cvLink} className="btn-ghost-modern" onClick={() => trackEvent("cv")} {...(cvExternal ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
                   <i className="bi bi-download"></i> {ui.downloadCv}
                 </a>
               )}

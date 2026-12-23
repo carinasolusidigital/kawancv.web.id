@@ -474,6 +474,67 @@ $$;
 revoke all on function public.track_visit(uuid) from public;
 grant execute on function public.track_visit(uuid) to anon, authenticated;
 
+-- ---------- Events: CV downloads, contact clicks, visit sources (one row per site/day/kind/source) ----------
+
+create table if not exists public.site_events (
+  site_id uuid not null references public.sites (id) on delete cascade,
+  day date not null default current_date,
+  kind text not null check (kind in ('cv', 'contact', 'source')),
+  source text not null default '' check (char_length(source) <= 60),
+  count int not null default 0,
+  primary key (site_id, day, kind, source)
+);
+alter table public.site_events enable row level security;
+revoke all on public.site_events from anon, authenticated;
+grant select on public.site_events to authenticated;
+
+-- Same window as visits; where visitors come from is a Pro feature.
+drop policy if exists "owner reads own events" on public.site_events;
+create policy "owner reads own events" on public.site_events
+  for select to authenticated using (
+    public.cvcms_owns_site(site_id) and day > current_date - public.cvcms_stats_days(site_id)
+    and (kind <> 'source' or public.cvcms_stats_days(site_id) > 7)
+  );
+
+-- shortcut: like track_visit, anyone can bump these counters (no personal data); add a per-IP cap if inflated counts become a problem.
+create or replace function public.track_event(p_site uuid, p_kind text, p_source text default '') returns void
+language sql security definer set search_path = public as $$
+  insert into public.site_events (site_id, day, kind, source, count)
+  select p_site, current_date, p_kind, left(lower(coalesce(p_source, '')), 60), 1
+   where public.cvcms_site_active(p_site) and p_kind in ('cv', 'contact', 'source')
+  on conflict (site_id, day, kind, source) do update set count = public.site_events.count + 1;
+$$;
+revoke all on function public.track_event(uuid, text, text) from public;
+grant execute on function public.track_event(uuid, text, text) to anon, authenticated;
+
+-- ---------- AI assistant quota (api/ai.js, service key only) ----------
+
+create table if not exists public.ai_usage (
+  site_id uuid not null references public.sites (id) on delete cascade,
+  day date not null default current_date,
+  count int not null default 0,
+  primary key (site_id, day)
+);
+alter table public.ai_usage enable row level security;
+revoke all on public.ai_usage from anon, authenticated;
+
+-- Takes one AI request from today's allowance; false once the limit is reached.
+create or replace function public.cvcms_ai_take(p_site uuid, p_limit int) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  insert into public.ai_usage (site_id, day, count) values (p_site, current_date, 1)
+  on conflict (site_id, day) do update set count = public.ai_usage.count + 1
+  returning count into n;
+  if n > p_limit then
+    update public.ai_usage set count = p_limit where site_id = p_site and day = current_date;
+    return false;
+  end if;
+  return true;
+end $$;
+revoke all on function public.cvcms_ai_take(uuid, int) from public, anon, authenticated;
+grant execute on function public.cvcms_ai_take(uuid, int) to service_role;
+
 -- ---------- Storage (public bucket, writes limited to the owner's "<site id>/" folder) ----------
 
 insert into storage.buckets (id, name, public) values ('media', 'media', true) on conflict (id) do nothing;
@@ -497,5 +558,5 @@ create policy "saas owner deletes" on storage.objects
 
 -- ---------- Version (the app checks this; bump with SAAS_SCHEMA_VERSION in src/lib/content.js) ----------
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 4 $$;
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 5 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

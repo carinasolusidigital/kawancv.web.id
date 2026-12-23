@@ -1,0 +1,173 @@
+import React, { useState } from "react";
+import { Badge, Button, Form, Spinner } from "react-bootstrap";
+import { aiAssist, currentSite } from "../../lib/content";
+import { applyImport, applyTranslation, cvText, translatable } from "../../lib/aiContent";
+import { AI_DAILY, isPro } from "../../lib/plans";
+import { MB, Panel } from "./ui";
+
+// SaaS: Claude-powered helpers. Every result only changes the unsaved editor content; the owner reviews, then saves.
+const MAX_PDF = 3 * MB;
+
+const readBase64 = (file) =>
+  new Promise((ok, fail) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).split(",")[1]);
+    r.onerror = () => fail(new Error("File tidak dapat dibaca."));
+    r.readAsDataURL(file);
+  });
+
+export default function AiAssistant({ content, setContent, notify, go }) {
+  const pro = isPro(currentSite());
+  const [busy, setBusy] = useState("");
+  const [imported, setImported] = useState(null);
+  const [draft, setDraft] = useState(null); // { target: "about" | experience index, text }
+  const [exp, setExp] = useState(0);
+  const [job, setJob] = useState("");
+  const [ats, setAts] = useState(null);
+
+  const run = async (key, fn) => {
+    setBusy(key);
+    try {
+      await fn();
+    } catch (e) {
+      notify("danger", e.message);
+    }
+    setBusy("");
+  };
+  const spin = (key) => busy === key && <Spinner size="sm" className="me-1" />;
+  const experience = content.experience || [];
+
+  const importPdf = (file) =>
+    file &&
+    run("import", async () => {
+      if (file.type !== "application/pdf") throw new Error("Pilih file PDF.");
+      if (file.size > MAX_PDF) throw new Error("PDF maksimal 3 MB.");
+      setImported(await aiAssist("import", { pdf: await readBase64(file) }));
+    });
+
+  const improve = (target) =>
+    run("improve", async () => {
+      const text = target === "about" ? content.profile?.about || "" : (experience[target]?.tasks || []).join("\n");
+      if (!text.trim()) throw new Error(target === "about" ? "Tulis bio singkat dulu di menu Profil." : "Pengalaman ini belum punya deskripsi tugas.");
+      const res = await aiAssist("improve", { text, kind: target === "about" ? "bio" : "tasks", role: content.profile?.role || "" });
+      setDraft({ target, text: res.text });
+    });
+
+  const useDraft = () => {
+    if (draft.target === "about") setContent({ ...content, profile: { ...content.profile, about: draft.text } });
+    else {
+      const tasks = draft.text.split("\n").map((t) => t.replace(/^\s*[-•]\s*/, "").trim()).filter(Boolean);
+      setContent({ ...content, experience: experience.map((x, i) => (i === draft.target ? { ...x, tasks } : x)) });
+    }
+    setDraft(null);
+    notify("success", "Teks dipakai. Periksa, lalu Simpan.");
+  };
+
+  const translate = () =>
+    run("translate", async () => {
+      const slots = translatable(content);
+      if (!slots.length) throw new Error("Belum ada teks untuk diterjemahkan.");
+      const { items } = await aiAssist("translate", { items: slots.map((s) => s.text) });
+      setContent(applyTranslation(content, slots, items));
+      notify("success", `${slots.length} teks diterjemahkan dan versi Inggris dinyalakan. Periksa di tiap menu (tab EN), lalu Simpan.`);
+    });
+
+  const checkAts = () => run("ats", async () => setAts(await aiAssist("ats", { job, cv: cvText(content) })));
+
+  return (
+    <>
+      {!pro && (
+        <div className="trial-box mb-3">
+          <div>
+            <strong><i className="bi bi-stars"></i> Paket Gratis: {AI_DAILY.free} permintaan AI per hari</strong>
+            <small>Pro mendapat {AI_DAILY.pro} per hari, dan versi Inggris hasil terjemahan hanya tampil di situs Pro.</small>
+          </div>
+          <Button className="btn-save" onClick={() => go("plan")}>Lihat paket</Button>
+        </div>
+      )}
+
+      <Panel title="Impor dari PDF" desc="Unggah CV atau profil LinkedIn (di LinkedIn: Profil → Lainnya → Simpan ke PDF). AI mengisi nama, pengalaman, pendidikan, dan lainnya.">
+        <Form.Group controlId="ai-pdf">
+          <Form.Label className="visually-hidden">File PDF</Form.Label>
+          <Form.Control type="file" accept="application/pdf" disabled={!!busy} onChange={(e) => importPdf(e.target.files[0])} />
+        </Form.Group>
+        {busy === "import" && <p className="text-muted mt-2 mb-0">{spin("import")} Membaca PDF, biasanya 10–30 detik…</p>}
+        {imported && (
+          <div className="mt-3">
+            <p className="mb-2">
+              Terbaca: <b>{imported.name || "(tanpa nama)"}</b>
+              {imported.role && ` · ${imported.role}`} · {imported.experience.length} pengalaman · {imported.education.length} pendidikan · {imported.skills.length} keahlian ·{" "}
+              {imported.tools.length} tools · {imported.certificates.length} sertifikat · {imported.languages.length} bahasa
+            </p>
+            <p className="text-muted small">Bagian yang ada di PDF akan menggantikan isi sekarang. Foto, template, dan portofolio tidak berubah.</p>
+            <Button
+              className="btn-save me-2"
+              onClick={() => {
+                setContent(applyImport(content, imported));
+                setImported(null);
+                notify("success", "Isi CV diterapkan. Periksa tiap menu, lalu Simpan.");
+              }}
+            >
+              Terapkan ke isi situs
+            </Button>
+            <Button variant="light" onClick={() => setImported(null)}>Batal</Button>
+          </div>
+        )}
+      </Panel>
+
+      <Panel title="Perbaiki tulisan" desc="AI merapikan bahasa tanpa menambah fakta baru. Hasilnya bisa Anda sunting sebelum dipakai.">
+        <div className="d-flex flex-wrap gap-2 align-items-center">
+          <Button variant="outline-primary" disabled={!!busy} onClick={() => improve("about")}>
+            {spin("improve")}Perbaiki bio
+          </Button>
+          {experience.length > 0 && (
+            <>
+              <Form.Select aria-label="Pilih pengalaman" style={{ maxWidth: 280 }} value={exp} onChange={(e) => setExp(Number(e.target.value))}>
+                {experience.map((x, i) => (
+                  <option key={i} value={i}>{[x.title, x.place].filter(Boolean).join(" — ") || `Pengalaman ${i + 1}`}</option>
+                ))}
+              </Form.Select>
+              <Button variant="outline-primary" disabled={!!busy} onClick={() => improve(exp)}>Perbaiki deskripsi tugas</Button>
+            </>
+          )}
+        </div>
+        {draft && (
+          <Form.Group controlId="ai-draft" className="mt-3">
+            <Form.Label>Hasil {draft.target === "about" ? "bio" : "deskripsi tugas (satu per baris)"}</Form.Label>
+            <Form.Control as="textarea" rows={6} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
+            <div className="mt-2">
+              <Button className="btn-save me-2" onClick={useDraft}>Pakai teks ini</Button>
+              <Button variant="light" onClick={() => setDraft(null)}>Buang</Button>
+            </div>
+          </Form.Group>
+        )}
+      </Panel>
+
+      <Panel title="Terjemahkan ke Inggris" desc="Profil, keahlian, pendidikan, dan pengalaman diterjemahkan sekali klik ke versi Inggris situs. Terjemahan Inggris yang sudah ada akan diganti.">
+        <Button variant="outline-primary" disabled={!!busy} onClick={translate}>
+          {spin("translate")}Terjemahkan semua
+        </Button>
+      </Panel>
+
+      <Panel title="Cek kata kunci ATS" desc="Tempel teks lowongan kerja. AI membandingkannya dengan CV Anda dan memberi saran.">
+        <Form.Group controlId="ai-job">
+          <Form.Label>Teks lowongan</Form.Label>
+          <Form.Control as="textarea" rows={6} value={job} maxLength={10000} onChange={(e) => setJob(e.target.value)} />
+        </Form.Group>
+        <Button className="mt-2" variant="outline-primary" disabled={!!busy || job.trim().length < 30} onClick={checkAts}>
+          {spin("ats")}Cek CV saya
+        </Button>
+        {ats && (
+          <div className="mt-3">
+            <p className="mb-1 fw-semibold">Sudah ada di CV</p>
+            <div className="d-flex flex-wrap gap-1 mb-2">{ats.present.length ? ats.present.map((k) => <Badge key={k} bg="success">{k}</Badge>) : <span className="text-muted">—</span>}</div>
+            <p className="mb-1 fw-semibold">Belum ada</p>
+            <div className="d-flex flex-wrap gap-1 mb-2">{ats.missing.length ? ats.missing.map((k) => <Badge key={k} bg="warning" text="dark">{k}</Badge>) : <span className="text-muted">—</span>}</div>
+            <p className="mb-1 fw-semibold">Saran</p>
+            <ul className="mb-0">{ats.tips.map((t, i) => <li key={i}>{t}</li>)}</ul>
+          </div>
+        )}
+      </Panel>
+    </>
+  );
+}

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Button, Spinner } from "react-bootstrap";
 import { checkout, currentSite, listPayments, startTrial } from "../../lib/content";
-import { FREE_PORTFOLIO, FREE_STATS_DAYS, PERIOD_LABEL, PRICES, TRIAL_DAYS, isPro, rupiah } from "../../lib/plans";
+import { AI_DAILY, FREE_PORTFOLIO, FREE_STATS_DAYS, PERIOD_LABEL, PRICES, TRIAL_DAYS, isPro, rupiah } from "../../lib/plans";
 import { Panel, fmtDate } from "./ui";
 
 // SaaS: the site's plan, the one-time trial, paying for Pro (Midtrans) and the payment history.
@@ -13,6 +13,7 @@ const compare = [
   ["Dua bahasa", "—", "Ya"],
   ["Statistik", `${FREE_STATS_DAYS} hari`, "365 hari"],
   ["Notifikasi email pesan masuk", "—", "Ya"],
+  ["Asisten AI (tulis, terjemahkan, cek ATS, impor PDF)", `${AI_DAILY.free} per hari`, `${AI_DAILY.pro} per hari`],
   ['Tulisan "Dibuat dengan KawanCV"', "Tampil", "Bisa disembunyikan"],
 ];
 const statusLabel = { pending: "Menunggu pembayaran", paid: "Lunas", expired: "Kedaluwarsa", failed: "Gagal" };

@@ -31,8 +31,9 @@ Environment variables:
 | `RESEND_API_KEY` | Resend → API Keys (**rahasia**) |
 | `NOTIFY_FROM` | mis. `KawanCV <notifikasi@kawancv.web.id>` (domainnya harus terverifikasi di Resend) |
 | `NOTIFY_WEBHOOK_SECRET` | string acak panjang (**rahasia**), sama dengan header webhook di Supabase |
+| `ANTHROPIC_API_KEY` | Claude Console → API Keys (**rahasia**), untuk Asisten AI |
 
-Variabel server dipakai fungsi di `api/` (domain sendiri, hapus akun, pembayaran, notifikasi). Jangan beri awalan `VITE_`/`REACT_APP_`, nanti ikut terkirim ke browser.
+Variabel server dipakai fungsi di `api/` (domain sendiri, hapus akun, pembayaran, notifikasi, asisten AI). Jangan beri awalan `VITE_`/`REACT_APP_`, nanti ikut terkirim ke browser.
 
 Domains: tambahkan `kawancv.web.id`, `app.kawancv.web.id`, dan wildcard `*.kawancv.web.id`. Wildcard di Vercel mengharuskan nameserver domain diarahkan ke Vercel.
 
@@ -54,6 +55,12 @@ Cara kerja: prabayar. Setiap pesanan yang lunas menambah 1 bulan (Rp29.000) atau
    - Type **HTTP Request**, method POST, URL `https://app.kawancv.web.id/api/notify`
    - HTTP Headers: `Authorization` = `Bearer <NOTIFY_WEBHOOK_SECRET>`
 4. Email hanya dikirim untuk situs Pro. Reply-To diisi email pengunjung, jadi pemilik situs bisa langsung membalas.
+
+## 2d. Asisten AI (Claude)
+1. Buat API key di Claude Console (console.anthropic.com → API Keys), isi `ANTHROPIC_API_KEY` di Vercel, lalu redeploy.
+2. Jalankan ulang `supabase/saas/schema.sql` (versi 5: tabel `ai_usage` untuk kuota dan `site_events` untuk statistik klik).
+3. Kuota per situs per hari ada di `AI_DAILY` (`src/lib/plans.js`): Gratis 3, Pro 30. Model di `AI_MODEL` (`src/lib/ai.js`), sekarang `claude-opus-5-5`, dengan fallback sisi server bila permintaan ditolak filter keamanan.
+4. Pasang batas pengeluaran bulanan di Claude Console (Limits) sebagai pengaman biaya.
 
 ## 3. Alamat
 | Alamat | Isi |

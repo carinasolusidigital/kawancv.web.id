@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@supabase/supabase-js": "^2.121.0",
     "bootstrap": "^5.3.8",
     "bootstrap-icons": "^1.11.3",

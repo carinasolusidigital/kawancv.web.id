@@ -20,6 +20,7 @@ import DatabaseSettings from "./DatabaseSettings";
 import DomainSettings from "./DomainSettings";
 import AccountSettings from "./AccountSettings";
 import BillingSettings from "./BillingSettings";
+import AiAssistant from "./AiAssistant";
 
 export default function Editor({ session }) {
   const [content, setContent] = useState(null);
@@ -746,6 +747,8 @@ export default function Editor({ session }) {
           {active === "domain" && <DomainSettings notify={(variant, text) => setToast({ variant, text })} onChange={setSite} go={go} />}
 
           {active === "account" && <AccountSettings email={session.user.email} />}
+
+          {active === "ai" && <AiAssistant content={content} setContent={setContent} notify={(variant, text) => setToast({ variant, text })} go={go} />}
 
           {active === "plan" && <BillingSettings notify={(variant, text) => setToast({ variant, text })} onChange={setSite} />}
 

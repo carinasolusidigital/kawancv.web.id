@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -10,6 +11,6 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
-    setupFiles: "./src/setupTests.js",
+    setupFiles: fileURLToPath(new URL("./src/setupTests.js", import.meta.url)), // a relative path resolved against the parent repo when this one sat inside it,
   },
 });

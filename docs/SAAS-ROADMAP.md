@@ -126,10 +126,11 @@ Catatan yang dibawa ke Fase 3:
 - Pemilik Pro belum bisa mematikan notifikasi email.
 
 ### Fase 3 — Pertumbuhan & retensi (berkelanjutan)
-- [ ] **Asisten AI** (Claude API, `claude-sonnet-5-5`): menulis/memperbaiki bio dan deskripsi pengalaman, menerjemahkan isi ke Inggris sekali klik, saran kata kunci ATS untuk CV
-- [ ] Impor dari PDF CV / profil LinkedIn (ekstraksi ke kolom pengalaman dan pendidikan)
+Batch 1 ✅ selesai di kode (belum diuji dengan Claude API/Supabase sungguhan):
+- [x] **Asisten AI** (Claude API, `claude-opus-5-5`, `src/lib/ai.js` + menu Asisten AI): memperbaiki bio dan deskripsi pengalaman, menerjemahkan isi ke Inggris sekali klik, cek kata kunci ATS terhadap lowongan. Kuota harian per situs: Gratis 3, Pro 30
+- [x] Impor dari PDF CV / profil LinkedIn (ekstraksi ke profil, kontak, keahlian, tools, pengalaman, pendidikan, sertifikat, bahasa; pratinjau sebelum diterapkan)
 - [ ] CV yang disesuaikan per lowongan (salin CV, ubah urutan dan isi, unduh PDF)
-- [ ] Statistik lanjutan: sumber kunjungan, klik tombol Unduh CV, klik kontak
+- [x] Statistik lanjutan: klik Unduh CV dan klik email/WhatsApp (semua paket), sumber kunjungan (Pro)
 - [ ] Galeri "Contoh situs" (opt-in) sebagai etalase pemasaran
 - [ ] Program referral (gratis 1 bulan Pro per rujukan yang berlangganan)
 - [ ] Template baru setiap bulan

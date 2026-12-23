@@ -422,6 +422,39 @@ select public.cvcms_apply_payment('kcv-2', 'paid', 249000, '{}');
 select t_ok((select pro_until > now() + interval '1 year 27 days' from public.sites where slug = 'budi'), 'renewal extends from the current end');
 select t_ok(public.cvcms_apply_payment('kcv-2', 'expired', 249000, '{}') = 'already_paid', 'a late expiry cannot undo a payment');
 
+-- ---------- Events and AI quota ----------
+reset role;
+update public.sites set plan = 'free', pro_until = null where slug = 'budi';
+set role anon;
+select public.track_event(current_setting('t.site_b')::uuid, 'cv');
+select public.track_event(current_setting('t.site_b')::uuid, 'cv');
+select public.track_event(current_setting('t.site_b')::uuid, 'source', 'LinkedIn.com');
+select public.track_event(current_setting('t.site_b')::uuid, 'hack', 'x');
+reset role;
+select t_ok((select count from public.site_events where kind = 'cv') = 2, 'visitors count CV downloads');
+select t_ok((select source from public.site_events where kind = 'source') = 'linkedin.com', 'sources are stored lowercased');
+select t_ok((select count(*) from public.site_events where kind = 'hack') = 0, 'unknown event kinds are ignored');
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+select t_ok((select count(*) from public.site_events where kind = 'cv') = 1, 'owner reads CV clicks');
+select t_ok((select count(*) from public.site_events where kind = 'source') = 0, 'visit sources are hidden on the free plan');
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select t_ok((select count(*) from public.site_events) = 0, 'A cannot read B''s events');
+reset role;
+update public.sites set plan = 'pro', pro_until = now() + interval '1 day' where slug = 'budi';
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+select t_ok((select count(*) from public.site_events where kind = 'source') = 1, 'Pro sees visit sources');
+do $$ begin
+  perform public.cvcms_ai_take(current_setting('t.site_b')::uuid, 100);
+  raise exception 'FAIL: user took AI quota directly';
+exception when insufficient_privilege then raise notice 'ok - users cannot touch the AI quota';
+end $$;
+reset role;
+select t_ok(public.cvcms_ai_take(current_setting('t.site_b')::uuid, 2) and public.cvcms_ai_take(current_setting('t.site_b')::uuid, 2)
+  and not public.cvcms_ai_take(current_setting('t.site_b')::uuid, 2), 'AI quota stops at the daily limit');
+select t_ok((select count from public.ai_usage) = 2, 'refused requests do not grow the counter');
+
 -- ---------- Suspension (operator action) ----------
 
 reset role;
