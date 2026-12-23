@@ -6,6 +6,7 @@ import { CreateSite, EnvGuide, Login, SetupWizard } from "./dashboard/Auth";
 import Editor from "./dashboard/Editor";
 import Onboarding from "./dashboard/Onboarding";
 import Operator from "./dashboard/Operator";
+import { ask } from "./dashboard/dialog";
 
 export default function Dashboard() {
   const [session, setSession] = useState(undefined);
@@ -34,7 +35,7 @@ export default function Dashboard() {
     // ?undangan=<token>: a client opening an agency's invite link (after signing in or up).
     const invite = new URLSearchParams(window.location.search).get("undangan");
     const load = invite
-      ? acceptInvite(invite).catch((e) => getMySite().then((s) => (window.alert(e.message), s)))
+      ? acceptInvite(invite).catch((e) => getMySite().then((s) => ask(e.message, { alert: true }).then(() => s)))
       : getMySite();
     if (invite) window.history.replaceState(null, "", DASHBOARD);
     load.then(setSite, (e) => setSiteErr(e.message));

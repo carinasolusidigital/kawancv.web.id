@@ -1,5 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { MethodsTab, PaymentsTab, PricesTab } from "./OperatorConsole";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+// The app's confirm dialog (src/components/dashboard/dialog.jsx): press its main button.
+const confirmDialog = async (name = "Lanjutkan") => fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name }));
+
+import { FlagsTab, MethodsTab, PaymentsTab, PricesTab, UsersTab } from "./OperatorConsole";
 import { DEFAULT_PLANS, featuresOf } from "../../lib/plans";
 import templates from "../../data/templates";
 
@@ -55,8 +58,8 @@ test("prices tab adds a package with an id from its name, and hides one after co
   expect(await screen.findByText("Paket Agensi Besar ditambahkan.")).toBeInTheDocument();
   expect(calls[0].args).toMatchObject({ p_id: "agensi-besar", p_kind: "agency", p_price: 2900000, p_sites: 25, p_active: true });
 
-  window.confirm = () => true;
   fireEvent.click(screen.getAllByRole("button", { name: /Sembunyikan/ })[1]);
+  await confirmDialog();
   expect(await screen.findByText("Paket Institusi disembunyikan.")).toBeInTheDocument();
   expect(calls[1].args).toMatchObject({ p_id: "institution", p_kind: "institution", p_sites: 300, p_active: false });
 });
@@ -101,8 +104,8 @@ test("payment methods: add a bank account, then delete it after confirming", asy
 
   rerender(<MethodsTab rows={[{ id: "m1", ...saved[0] }]} save={async () => {}} remove={async (id) => removed.push(id)} />);
   expect(screen.getByText(/BCA · 1234567890 · a.n. PT Carina · biaya Rp2.500/)).toBeInTheDocument();
-  window.confirm = () => true;
   fireEvent.click(screen.getByRole("button", { name: /Hapus/ }));
+  await confirmDialog();
   expect(await screen.findByText("Metode Transfer BCA dihapus.")).toBeInTheDocument();
   expect(removed).toEqual(["m1"]);
 });
@@ -128,8 +131,8 @@ test("manual orders with a proof can be approved from the payments tab", async (
   render(<PaymentsTab rows={rows} rpc={async (n, a) => calls.push({ n, a })} onChanged={onChanged} />);
   fireEvent.click(screen.getByRole("button", { name: /Perlu dicek \(1\)/ }));
   expect(screen.getAllByRole("row")).toHaveLength(2);
-  window.confirm = () => true;
   fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
+  await confirmDialog("Setujui");
   await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
   expect(calls[0]).toEqual({ n: "admin_review_payment", a: { p_order: "m", p_ok: true, p_note: "" } });
 });
@@ -149,4 +152,36 @@ test("methods tab: switch Midtrans and a manual method on/off, warn when nothing
   expect(screen.queryByRole("alert")).toBeNull();
   rerender(<MethodsTab rows={[{ ...bank, active: false }]} save={async () => {}} remove={() => {}} midtrans={false} setMidtrans={setMidtrans} />);
   expect(screen.getByRole("alert")).toHaveTextContent("pengguna tidak bisa membeli paket");
+});
+
+test("users tab: admin makes a tester, gives a tester a free package; the admin role has no switch", async () => {
+  const calls = [];
+  const rpc = async (name, args) => calls.push({ name, args });
+  const onChanged = vi.fn();
+  const rows = [
+    { user_id: "u1", email: "andi@contoh.com", role: "", sites: 1, paid_sites: 0, paid_total: 0 },
+    { user_id: "u2", email: "tes@contoh.com", role: "tester", package: "trial", sites: 1, paid_sites: 0, paid_total: 0 },
+    { user_id: "u3", email: "op@contoh.com", role: "operator", sites: 0, paid_sites: 0, paid_total: 0 },
+  ];
+  render(<UsersTab rows={rows} rpc={rpc} plans={plans} onChanged={onChanged} onSearch={() => {}} />);
+  expect(screen.getByText("Admin")).toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: /Jadikan/ })).toHaveLength(2); // none for the admin
+  fireEvent.click(screen.getByRole("button", { name: "Jadikan tester" }));
+  await confirmDialog();
+  await vi.waitFor(() => expect(calls).toContainEqual({ name: "admin_set_role", args: { p_user: "u1", p_role: "tester" } }));
+  fireEvent.change(screen.getByLabelText("Paket tester tes@contoh.com"), { target: { value: "institution" } });
+  await vi.waitFor(() => expect(calls).toContainEqual({ name: "admin_grant_package", args: { p_user: "u2", p_plan: "institution" } }));
+  fireEvent.change(screen.getByLabelText("Paket tester tes@contoh.com"), { target: { value: "" } });
+  await vi.waitFor(() => expect(calls).toContainEqual({ name: "admin_grant_package", args: { p_user: "u2", p_plan: null } }));
+  expect(onChanged).toHaveBeenCalled();
+});
+
+test("features tab moves a feature from testers to everyone", async () => {
+  const calls = [];
+  const rpc = async (name, args) => calls.push({ name, args });
+  render(<FlagsTab rows={[{ key: "x-beta", name: "Fitur X", description: "", status: "testers" }]} rpc={rpc} onChanged={async () => {}} />);
+  expect(screen.getByRole("button", { name: "Tester saja" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Semua pengguna" }));
+  await confirmDialog();
+  await vi.waitFor(() => expect(calls).toEqual([{ name: "admin_set_flag", args: { p_key: "x-beta", p_status: "all" } }]));
 });

@@ -161,6 +161,8 @@ Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Supabase/Midtrans sungguha
 - [x] Harga sekali bayar, paket aktif selamanya (skema v15); pembeli bulanan/tahunan lama tetap sampai masa aktifnya habis. Panel admin selebar layar
 - [x] Paket dibedakan oleh fitur dan template, diatur admin per paket (skema v16); masa coba menjadi paket "Masa coba" yang bisa diatur; naik paket membayar selisih harga
 - [x] Saklar aktif per metode pembayaran termasuk Midtrans (skema v20), dan audit keamanan pembayaran: batas checkout Midtrans, bucket media tanpa SVG/HTML, pratinjau portofolio hanya http(s), kuitansi menyebut cara bayar
+- [x] Kelas akun admin/tester/pengguna dan rilis fitur bertahap lewat tab Fitur (skema v21): tester dapat paket tanpa bayar, tidak masuk statistik, galeri, dan sitemap
+- [x] Perbaikan audit (v21): hapus akun ikut menghapus bukti bayar, header anti-clickjacking, maksimal 20 bukti bayar per situs dan bukti hanya terbaca selama pesanan menunggu, kuota AI dikembalikan bila AI gagal dan kuota uji coba dihitung per akun (hari WIB), hak admin dicek juga di database, dialog konfirmasi aplikasi menggantikan dialog browser
 - [x] Skrip pemeriksaan produksi `npm run smoke` (hanya membaca) untuk bagian otomatis daftar periksa
 - [ ] Centang daftar periksa itu (tugas pemilik produk), lalu undang pengguna beta pertama
 

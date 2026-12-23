@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Form, Spinner } from "react-bootstrap";
 import { supabase } from "../../lib/supabase";
-import { AVATAR as Foto, countUnread, currentSite, getMySite, loadContent, publishSite, publishState, saveContent, updateSite, writePreview, getAgency, mySiteList, siteBrand, switchSite, siteFeatures, MEDIA_TYPES } from "../../lib/content";
+import { AVATAR as Foto, countUnread, currentSite, getMySite, loadContent, publishSite, publishState, saveContent, updateSite, writePreview, getAgency, mySiteList, siteBrand, switchSite, siteFeatures, MEDIA_TYPES, featureOn } from "../../lib/content";
 import { allowed, violations } from "../../lib/plans";
 import { DASHBOARD, isSaas, ROOT_DOMAIN } from "../../lib/edition";
 import { siteUrl } from "../../lib/tenant";
@@ -36,6 +36,8 @@ export default function Editor({ session, onAddSite }) {
   const [preview, setPreview] = useState(null); // null | { title, templateId? }
   const [presetGroup, setPresetGroup] = useState("all");
   const [tplGroup, setTplGroup] = useState("all");
+  // v21: templates still being tested show only to testers; the one a site already uses always shows.
+  const shownTpl = templates.filter((t) => featureOn(t.flag) || t.id === content?.template);
   const [editLang, setEditLang] = useState("id");
   const [unread, setUnread] = useState(0);
   const [site, setSite] = useState(currentSite); // SaaS only
@@ -306,15 +308,15 @@ export default function Editor({ session, onAddSite }) {
             <Panel desc="Template mengatur tata letak, font, warna awal, dan judul tiap bagian. Isi konten Anda tetap sama.">
               <div className="list-toolbar">
                 <div className="segmented" role="group" aria-label="Kategori template">
-                  {[{ value: "all", label: "Semua", ids: templates.map((t) => t.id) }, ...templateGroups].map((g) => (
+                  {[{ value: "all", label: "Semua", ids: shownTpl.map((t) => t.id) }, ...templateGroups].map((g) => (
                     <button key={g.value} type="button" className={tplGroup === g.value ? "active" : ""} aria-pressed={tplGroup === g.value} onClick={() => setTplGroup(g.value)}>
-                      {g.label} <small className="text-muted">{g.ids.length}</small>
+                      {g.label} <small className="text-muted">{g.ids.filter((id) => shownTpl.some((t) => t.id === id)).length}</small>
                     </button>
                   ))}
                 </div>
               </div>
               <div className="template-grid">
-                {templates.filter((t) => tplGroup === "all" || templateGroups.find((g) => g.value === tplGroup).ids.includes(t.id)).map((t) => {
+                {shownTpl.filter((t) => tplGroup === "all" || templateGroups.find((g) => g.value === tplGroup).ids.includes(t.id)).map((t) => {
                   const on = t.id === getTemplate(content.template).id;
                   return (
                     <div key={t.id} className={`template-card ${on ? "active" : ""}`}>

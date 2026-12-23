@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Button, Spinner } from "react-bootstrap";
 import { deleteMessage, listMessages, setMessageRead } from "../../lib/content";
 import { Panel, fmtDate } from "./ui";
+import { ask } from "./dialog";
 
 export default function Messages({ onUnread, notify }) {
   const [items, setItems] = useState(null);
@@ -26,7 +27,7 @@ export default function Messages({ onUnread, notify }) {
     }
   };
   const remove = async (m) => {
-    if (!window.confirm(`Hapus pesan dari ${m.name}?`)) return;
+    if (!(await ask(`Hapus pesan dari ${m.name}?`))) return;
     try {
       await deleteMessage(m.id);
       setItems(items.filter((x) => x.id !== m.id));

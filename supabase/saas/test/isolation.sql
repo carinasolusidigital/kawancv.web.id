@@ -11,6 +11,7 @@ grant execute on function t_ok(boolean, text) to public;
 insert into auth.users (id, email) values
   ('aaaaaaaa-0000-0000-0000-000000000001', 'andi@contoh.com'),
   ('bbbbbbbb-0000-0000-0000-000000000002', 'budi@contoh.com');
+insert into auth.users (id, email, raw_app_meta_data) values ('cccccccc-0000-0000-0000-000000000003', 'op@contoh.com', '{"role": "operator"}');
 
 -- ---------- Creating sites ----------
 set role authenticated;
@@ -323,7 +324,7 @@ do $$ begin
 exception when insufficient_privilege then raise notice 'ok - self-editable user_metadata does not grant operator';
 end $$;
 select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
-select t_ok((select count(*) from public.admin_sites()) = 2, 'operator lists every account');
+select t_ok((select count(*) from public.admin_sites()) = 3, 'operator lists every account (the operator''s own too)');
 select t_ok((select email from public.admin_sites('budi')) = 'budi@contoh.com', 'operator searches by slug');
 select t_ok((select open_reports from public.admin_sites('budi')) = 1, 'account list shows open reports');
 select t_ok((select reason from public.admin_reports()) = 'phishing', 'operator reads reports');
@@ -456,6 +457,16 @@ reset role;
 select t_ok(public.cvcms_ai_take(current_setting('t.site_b')::uuid, 2) and public.cvcms_ai_take(current_setting('t.site_b')::uuid, 2)
   and not public.cvcms_ai_take(current_setting('t.site_b')::uuid, 2), 'AI quota stops at the daily limit');
 select t_ok((select count from public.ai_usage) = 2, 'refused requests do not grow the counter');
+-- v21: the trial's quota follows the account (a re-created site starts from what was used), and failures are given back.
+update public.sites set plan = 'free', pro_until = null where slug = 'budi';
+delete from public.ai_usage where site_id = current_setting('t.site_b')::uuid;
+select t_ok(public.cvcms_ai_take(current_setting('t.site_b')::uuid, 2, true) and public.cvcms_ai_take(current_setting('t.site_b')::uuid, 2, true)
+  and not public.cvcms_ai_take(current_setting('t.site_b')::uuid, 2, true), 'trial quota used up');
+delete from public.ai_usage where site_id = current_setting('t.site_b')::uuid; -- what deleting the site does
+select t_ok(not public.cvcms_ai_take(current_setting('t.site_b')::uuid, 2, true), 'a re-created site does not reset the trial''s AI quota');
+select public.cvcms_ai_refund(current_setting('t.site_b')::uuid);
+select t_ok(public.cvcms_ai_take(current_setting('t.site_b')::uuid, 2, true), 'a failed AI request is given back');
+update public.sites set plan = 'pro', pro_until = now() + interval '1 day' where slug = 'budi';
 
 -- ---------- Showcase gallery ----------
 reset role;
@@ -482,6 +493,99 @@ exception when insufficient_privilege then raise notice 'ok - only operators app
 end $$;
 set role anon;
 select t_ok((select count(*) from public.list_showcase() where slug = 'andi') = 1, 'approved site is in the gallery');
+
+-- v21: testers. Only an operator sets the role; a tester's site leaves the gallery, sitemap and business figures.
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+do $$ begin
+  perform public.admin_set_role('bbbbbbbb-0000-0000-0000-000000000002', 'tester');
+  raise exception 'FAIL: user made themselves a tester';
+exception when insufficient_privilege then raise notice 'ok - only operators set roles';
+end $$;
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002","app_metadata":{"role":"operator"}}', false);
+do $$ begin
+  perform public.admin_metrics();
+  raise exception 'FAIL: an operator claim without the account role passed';
+exception when insufficient_privilege then raise notice 'ok - an operator token is not enough once the account is no operator';
+end $$;
+select t_ok(public.my_role() = '', 'an ordinary user has no role');
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+do $$ begin
+  perform public.admin_set_role('cccccccc-0000-0000-0000-000000000003', 'user');
+  raise exception 'FAIL: changed an operator''s role from the panel';
+exception when sqlstate 'P0001' then raise notice 'ok - the admin role is not changed from the panel';
+end $$;
+do $$ begin
+  perform public.admin_set_role('aaaaaaaa-0000-0000-0000-000000000001', 'operator');
+  raise exception 'FAIL: made someone an operator from the panel';
+exception when sqlstate 'P0001' then raise notice 'ok - nobody becomes an operator from the panel';
+end $$;
+select t_ok((select users from public.admin_metrics()) is not null, 'metrics before');
+create temp table t_m as select * from public.admin_metrics();
+select public.admin_set_role('aaaaaaaa-0000-0000-0000-000000000001', 'tester');
+select t_ok((select role from public.admin_users('andi')) = 'tester', 'operator makes an account a tester');
+select t_ok((select users = (select users from t_m) - 1 and sites = (select sites from t_m) - 1 from public.admin_metrics()),
+  'testers and their sites are not counted in business figures');
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select t_ok(public.my_role() = 'tester', 'a tester reads their role');
+select t_ok(not public.cvcms_flag_on('missing-flag'), 'an unknown flag is off');
+set role anon;
+select t_ok((select count(*) from public.list_showcase() where slug = 'andi') = 0
+  and not exists (select 1 from public.sitemap_sites() where slug = 'andi'), 'a tester''s site is out of the gallery and sitemap');
+select t_ok((select count(*) from public.feature_flags) >= 1, 'visitors read which features are released');
+do $$ begin
+  update public.feature_flags set status = 'all';
+  raise exception 'FAIL: anon changed a feature flag';
+exception when insufficient_privilege then raise notice 'ok - visitors cannot change feature flags';
+end $$;
+set role authenticated;
+reset role;
+insert into public.feature_flags (key, name, status) values ('t-beta', 'Uji', 'testers');
+set role authenticated;
+select t_ok(public.cvcms_flag_on('t-beta'), 'a feature for testers is on for a tester');
+do $$ begin
+  perform public.admin_set_flag('t-beta', 'all');
+  raise exception 'FAIL: user released a feature';
+exception when insufficient_privilege then raise notice 'ok - only operators release features';
+end $$;
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+select t_ok(not public.cvcms_flag_on('t-beta'), 'a feature for testers is off for an ordinary user');
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+select public.admin_set_flag('t-beta', 'all');
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+select t_ok(public.cvcms_flag_on('t-beta'), 'a released feature is on for everyone');
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+do $$ begin
+  perform public.admin_grant_package('bbbbbbbb-0000-0000-0000-000000000002', 'agency');
+  raise exception 'FAIL: gave a paying user a free package';
+exception when sqlstate 'P0001' then raise notice 'ok - free packages are for testers only';
+end $$;
+reset role;
+create temp table t_andi as select plan, pro_until, package from public.sites where slug = 'andi';
+set role authenticated;
+select public.admin_grant_package('aaaaaaaa-0000-0000-0000-000000000001', 'agency');
+reset role;
+select t_ok((select plan = 'business' from public.sites where slug = 'andi')
+  and (select max_sites = 10 and kind = 'agency' from public.agencies where user_id = 'aaaaaaaa-0000-0000-0000-000000000001'),
+  'a tester gets a package without paying');
+set role authenticated;
+select public.admin_grant_package('aaaaaaaa-0000-0000-0000-000000000001', null);
+reset role;
+select t_ok((select plan = 'free' from public.sites where slug = 'andi')
+  and not exists (select 1 from public.agencies where user_id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'the package is taken back');
+set role authenticated;
+select public.admin_grant_package('aaaaaaaa-0000-0000-0000-000000000001', 'agency');
+select public.admin_set_role('aaaaaaaa-0000-0000-0000-000000000001', 'user');
+select t_ok((select role from public.admin_users('andi')) = '', 'a tester becomes an ordinary user again');
+reset role;
+select t_ok(not exists (select 1 from public.agencies where user_id = 'aaaaaaaa-0000-0000-0000-000000000001'),
+  'and loses the package given for testing');
+set role authenticated;
+reset role;
+update public.sites s set plan = t.plan, pro_until = t.pro_until, package = t.package from t_andi t where s.slug = 'andi';
+delete from public.feature_flags where key = 't-beta';
+set role anon;
+select t_ok((select count(*) from public.list_showcase() where slug = 'andi') = 1, 'back in the gallery');
 
 -- ---------- Suspension (operator action) ----------
 
@@ -943,6 +1047,7 @@ exception when sqlstate 'P0001' then raise notice 'ok - a proof must be in the s
 end $$;
 select public.submit_payment_proof(current_setting('t.mo'), current_setting('t.site_a') || '/' || current_setting('t.mo') || '.jpg');
 select t_ok((select proof_at is not null from public.payments where order_id = current_setting('t.mo')), 'owner attaches the proof');
+select t_ok((select count(*) from storage.objects where bucket_id = 'payment-proofs') = 1, 'owner reads the proof while the order waits');
 select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
 select t_ok((select count(*) from storage.objects where bucket_id = 'payment-proofs') = 0, 'others cannot read the proof');
 select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
@@ -953,6 +1058,18 @@ reset role;
 select t_ok((select s.plan = 'pro' and s.pro_until is null and p.period = 'once' from public.sites s, public.payments p where s.slug = 'andi' and p.order_id = current_setting('t.mo')),
   'approving starts the package for good, like Midtrans does');
 set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select t_ok((select count(*) from storage.objects where bucket_id = 'payment-proofs') = 0, 'a reviewed proof is no longer readable by the site owner');
+insert into storage.objects (bucket_id, name) select 'payment-proofs', current_setting('t.site_a') || '/p' || g || '.jpg' from generate_series(1, 19) g;
+do $$ begin
+  insert into storage.objects (bucket_id, name) values ('payment-proofs', current_setting('t.site_a') || '/p21.jpg');
+  raise exception 'FAIL: uploaded a 21st proof';
+exception when insufficient_privilege then raise notice 'ok - at most 20 payment proofs per site';
+end $$;
+reset role;
+delete from storage.objects where bucket_id = 'payment-proofs' and name ~ '/p[0-9]+\.jpg$';
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
 do $$ begin
   perform public.admin_review_payment(current_setting('t.mo'), false, 'x');
   raise exception 'FAIL: reviewed twice';

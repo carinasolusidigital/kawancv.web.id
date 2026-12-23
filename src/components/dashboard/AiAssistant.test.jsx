@@ -1,4 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+// The app's confirm dialog (src/components/dashboard/dialog.jsx): press its main button.
+const confirmDialog = async (name = "Lanjutkan") => fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name }));
+
 import AiAssistant from "./AiAssistant";
 import * as content from "../../lib/content";
 
@@ -20,7 +23,6 @@ const site = { profile: { name: "Andi", role: "Guru", about: "Bio" }, skills: []
 
 test("a tailored CV is saved under the job's first line, reopened as the CV preview, and deleted", async () => {
   window.open = vi.fn();
-  window.confirm = () => true;
   const notify = vi.fn();
   render(<AiAssistant content={site} setContent={() => {}} notify={notify} go={() => {}} />);
   fireEvent.change(screen.getByLabelText("Teks lowongan"), { target: { value: "Guru Matematika SMA Harapan\nDicari guru berpengalaman mengajar aljabar." } });
@@ -37,6 +39,7 @@ test("a tailored CV is saved under the job's first line, reopened as the CV prev
   expect(window.open).toHaveBeenCalledWith("/cv?preview=1", "_blank", "noopener");
 
   fireEvent.click(screen.getByRole("button", { name: "Hapus CV Guru Matematika SMA Harapan" }));
+  await confirmDialog();
   await waitFor(() => expect(screen.queryByText("CV tersimpan")).toBeNull());
   expect(content.deleteCv).toHaveBeenCalledWith(1);
 });

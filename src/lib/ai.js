@@ -138,6 +138,9 @@ export async function handleAi({ token, body = {}, site: siteId }, env, f = fetc
     return reply(429, { error: monthly ? `Kuota ${limit} permintaan AI bulan ini sudah terpakai. Pilih paket yang lebih lengkap di menu Paket.` : `Batas ${limit} permintaan AI hari ini tercapai. Coba lagi besok.` });
   }
 
+  // v21: a request the AI couldn't answer is given back to the quota.
+  const refund = () => sb("/rest/v1/rpc/cvcms_ai_refund", { method: "POST", body: JSON.stringify({ p_site: site.id }) }).catch(() => {});
+  const failed = async (status, error) => (await refund(), reply(status, { error }));
   try {
     const res = await makeClient(env.anthropicKey).beta.messages.parse({
       model: AI_MODEL,
@@ -148,14 +151,15 @@ export async function handleAi({ token, body = {}, site: siteId }, env, f = fetc
       output_config: { effort: task.effort, format: betaJSONSchemaOutputFormat(task.schema) },
       messages: [{ role: "user", content: task.content(body) }],
     });
-    if (res.stop_reason === "refusal") return reply(422, { error: "AI tidak dapat memproses teks ini." });
+    if (res.stop_reason === "refusal") return failed(422, "AI tidak dapat memproses teks ini.");
     const out = res.parsed_output;
-    if (!out || (task.valid && !task.valid(out, body))) return reply(502, { error: "Jawaban AI tidak lengkap. Coba lagi." });
+    if (!out || (task.valid && !task.valid(out, body))) return failed(502, "Jawaban AI tidak lengkap. Coba lagi.");
     return reply(200, out);
   } catch (e) {
-    if (e instanceof Anthropic.RateLimitError) return reply(503, { error: "Layanan AI sedang sibuk. Coba lagi sebentar." });
-    if (e instanceof Anthropic.BadRequestError) return reply(400, { error: "File atau teks tidak dapat dibaca AI." });
-    if (e instanceof Anthropic.APIError) return reply(502, { error: "Layanan AI sedang bermasalah. Coba lagi nanti." });
+    if (e instanceof Anthropic.RateLimitError) return failed(503, "Layanan AI sedang sibuk. Coba lagi sebentar.");
+    if (e instanceof Anthropic.BadRequestError) return failed(400, "File atau teks tidak dapat dibaca AI.");
+    if (e instanceof Anthropic.APIError) return failed(502, "Layanan AI sedang bermasalah. Coba lagi nanti.");
+    await refund();
     throw e;
   }
 }

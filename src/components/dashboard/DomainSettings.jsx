@@ -5,6 +5,7 @@ import { normalizeDomain } from "../../lib/domains";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { siteUrl } from "../../lib/tenant";
 import { CopyButton, Panel } from "./ui";
+import { ask } from "./dialog";
 
 // SaaS: the free <slug>.<root> address, and connecting the user's own domain (api/domain.js does the work).
 export default function DomainSettings({ notify, onChange, go }) {
@@ -46,7 +47,7 @@ export default function DomainSettings({ notify, onChange, go }) {
     }
   };
   const disconnect = async () => {
-    if (!window.confirm(`Lepas domain ${info.domain}? Situs tetap bisa dibuka di ${free.replace("https://", "")}.`)) return;
+    if (!(await ask(`Lepas domain ${info.domain}? Situs tetap bisa dibuka di ${free.replace("https://", "")}.`))) return;
     if (await run("DELETE")) notify("success", "Domain dilepas.");
   };
 

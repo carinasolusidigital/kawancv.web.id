@@ -179,6 +179,17 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.sites where id = p_site and owner_id = auth.uid()) or public.cvcms_is_editor(p_site)
 $$;
 
+-- v21: account classes. auth.users.raw_app_meta_data ->> 'role': 'operator' (admin, set only by the server
+-- script), 'tester' (set by an admin in the panel), or none (an ordinary user). Read from auth.users, not the
+-- JWT, so a change applies at once.
+create or replace function public.cvcms_user_role(p_user uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce((select u.raw_app_meta_data ->> 'role' from auth.users u where u.id = p_user), '')
+$$;
+create or replace function public.cvcms_is_tester_user(p_user uuid) returns boolean
+language sql stable security definer set search_path = public as $$ select public.cvcms_user_role(p_user) = 'tester' $$;
+revoke all on function public.cvcms_user_role(uuid), public.cvcms_is_tester_user(uuid) from public, anon, authenticated;
+
 -- Storage paths start with the site id: "<site uuid>/portfolio/file.jpg".
 create or replace function public.cvcms_owns_path(p_name text) returns boolean
 language sql stable security definer set search_path = public as $$
@@ -383,6 +394,7 @@ language sql stable security definer set search_path = public as $$
          s.published_at
     from public.sites s
    where s.status = 'active' and s.published is not null and public.cvcms_live(s.plan, s.pro_until, s.trial_until)
+     and not public.cvcms_is_tester_user(s.owner_id) -- v21: test sites stay out of search engines
    order by s.published_at desc, s.slug
 $$;
 revoke all on function public.sitemap_sites() from public;
@@ -514,9 +526,11 @@ create trigger site_reports_rate_limit before insert on public.site_reports
 --   update auth.users set raw_app_meta_data = raw_app_meta_data || '{"role":"operator"}' where email = '...';
 -- app_metadata can't be changed by users themselves, unlike user_metadata.
 
+-- v21: the token says operator AND the account still is one, so a removed operator loses access at once,
+-- not when their token expires.
 create or replace function public.cvcms_is_operator() returns boolean
-language sql stable as $$
-  select coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'operator'
+language sql stable security definer set search_path = public as $$
+  select coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'operator' and public.cvcms_user_role(auth.uid()) = 'operator'
 $$;
 
 create or replace function public.cvcms_require_operator() returns void
@@ -738,20 +752,51 @@ revoke all on public.ai_usage from anon, authenticated;
 
 -- Takes one AI request from today's allowance (p_month: this calendar month's); false once the limit is reached.
 drop function if exists public.cvcms_ai_take(uuid, int); -- v12 added p_month
+-- v21: the trial's quota is also counted per account (ai_owner_usage outlives the site), so deleting and
+-- re-creating a site doesn't hand out a fresh quota. Days are Jakarta days (users' midnight, not UTC's).
+create table if not exists public.ai_owner_usage (
+  owner_id uuid not null references auth.users (id) on delete cascade,
+  day date not null,
+  count int not null default 0,
+  primary key (owner_id, day)
+);
+alter table public.ai_owner_usage enable row level security;
+revoke all on public.ai_owner_usage from anon, authenticated;
+create or replace function public.cvcms_today() returns date
+language sql stable as $$ select (now() at time zone 'Asia/Jakarta')::date $$;
+
 create or replace function public.cvcms_ai_take(p_site uuid, p_limit int, p_month boolean default false) returns boolean
 language plpgsql security definer set search_path = public as $$
-declare n int;
+declare
+  n int;
+  o uuid := (select owner_id from public.sites where id = p_site);
+  trial boolean := public.cvcms_site_package(p_site) = 'trial';
+  d0 date := case when p_month then date_trunc('month', public.cvcms_today())::date else public.cvcms_today() end;
 begin
-  perform pg_advisory_xact_lock(hashtext('ai:' || p_site)); -- two requests at once can't both take the last one
-  select coalesce(sum(count), 0) into n from public.ai_usage
-   where site_id = p_site and day >= case when p_month then date_trunc('month', current_date)::date else current_date end;
+  perform pg_advisory_xact_lock(hashtext('ai:' || case when trial then o::text else p_site::text end)); -- two requests at once can't both take the last one
+  select coalesce(sum(count), 0) into n from public.ai_usage where site_id = p_site and day >= d0;
+  if trial then
+    n := greatest(n, (select coalesce(sum(count), 0) from public.ai_owner_usage where owner_id = o and day >= d0));
+  end if;
   if n >= p_limit then return false; end if;
-  insert into public.ai_usage (site_id, day, count) values (p_site, current_date, 1)
+  insert into public.ai_usage (site_id, day, count) values (p_site, public.cvcms_today(), 1)
   on conflict (site_id, day) do update set count = public.ai_usage.count + 1;
+  if trial then
+    insert into public.ai_owner_usage (owner_id, day, count) values (o, public.cvcms_today(), 1)
+    on conflict (owner_id, day) do update set count = public.ai_owner_usage.count + 1;
+  end if;
   return true;
 end $$;
-revoke all on function public.cvcms_ai_take(uuid, int, boolean) from public, anon, authenticated;
-grant execute on function public.cvcms_ai_take(uuid, int, boolean) to service_role;
+-- v21: the server gives the request back when the AI failed (busy, declined, incomplete answer).
+create or replace function public.cvcms_ai_refund(p_site uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.ai_usage set count = greatest(count - 1, 0) where site_id = p_site and day = public.cvcms_today();
+  update public.ai_owner_usage set count = greatest(count - 1, 0)
+   where owner_id = (select owner_id from public.sites where id = p_site) and day = public.cvcms_today();
+end $$;
+revoke all on function public.cvcms_ai_take(uuid, int, boolean), public.cvcms_ai_refund(uuid) from public, anon, authenticated;
+grant execute on function public.cvcms_ai_take(uuid, int, boolean), public.cvcms_ai_refund(uuid) to service_role;
 
 -- ---------- v6: showcase gallery (owner opts in, operator approves) ----------
 
@@ -769,6 +814,7 @@ language sql stable security definer set search_path = public as $$
     from public.sites s
    where s.showcase and s.showcase_ok and s.status = 'active' and s.published is not null
      and public.cvcms_live(s.plan, s.pro_until, s.trial_until)
+     and not public.cvcms_is_tester_user(s.owner_id) -- v21: and out of the gallery
    order by s.published_at desc
    limit 24
 $$;
@@ -1058,18 +1104,23 @@ returns table (users bigint, signups_7d bigint, sites bigint, published bigint, 
 language plpgsql stable security definer set search_path = public as $$
 begin
   perform public.cvcms_require_operator();
-  return query select
-    (select count(*) from auth.users),
-    (select count(*) from auth.users where created_at > now() - interval '7 days'),
-    (select count(*) from public.sites),
-    (select count(*) from public.sites x where x.published is not null),
-    (select count(*) from public.sites x where x.updated_at > now() - interval '7 days'),
-    (select count(*) from public.sites x where public.cvcms_pro(x.plan, x.pro_until) and x.plan <> 'free'),
-    (select count(*) from public.agencies a where a.until > now()),
-    (select coalesce(sum(p.amount), 0)::bigint from public.payments p where p.status = 'paid' and p.paid_at > now() - interval '30 days'),
-    (select coalesce(sum(e.count), 0)::bigint from public.site_events e where e.kind = 'cv' and e.day > current_date - 30),
-    (select coalesce(sum(v.count), 0)::bigint from public.site_visits v where v.day > current_date - 30),
-    (select coalesce(sum(q.count), 0)::bigint from public.ai_usage q where q.day > current_date - 30);
+  -- v21: tester accounts and their sites are left out of every business figure.
+  return query with
+    u as (select * from auth.users au where public.cvcms_user_role(au.id) not in ('tester', 'operator')),
+    s as (select * from public.sites st where not public.cvcms_is_tester_user(st.owner_id))
+  select
+    (select count(*) from u),
+    (select count(*) from u where u.created_at > now() - interval '7 days'),
+    (select count(*) from s),
+    (select count(*) from s x where x.published is not null),
+    (select count(*) from s x where x.updated_at > now() - interval '7 days'),
+    (select count(*) from s x where public.cvcms_pro(x.plan, x.pro_until) and x.plan <> 'free'),
+    (select count(*) from public.agencies a where a.until > now() and not public.cvcms_is_tester_user(a.user_id)),
+    (select coalesce(sum(p.amount), 0)::bigint from public.payments p where p.status = 'paid' and p.paid_at > now() - interval '30 days'
+        and (p.site_id is null or p.site_id in (select s.id from s))),
+    (select coalesce(sum(e.count), 0)::bigint from public.site_events e where e.kind = 'cv' and e.day > current_date - 30 and e.site_id in (select s.id from s)),
+    (select coalesce(sum(v.count), 0)::bigint from public.site_visits v where v.day > current_date - 30 and v.site_id in (select s.id from s)),
+    (select coalesce(sum(q.count), 0)::bigint from public.ai_usage q where q.day > current_date - 30 and q.site_id in (select s.id from s));
 end $$;
 revoke all on function public.admin_metrics() from public;
 grant execute on function public.admin_metrics() to authenticated;
@@ -1194,9 +1245,10 @@ revoke all on function public.cvcms_site_credit(uuid), public.cvcms_quote(uuid, 
 grant execute on function public.cvcms_quote(uuid, text) to service_role;
 
 -- Every account with its sites, Pro sites, total paid and Agency/Institution end.
+drop function if exists public.admin_users(text); -- v21: + role
 create or replace function public.admin_users(p_search text default '')
 returns table (user_id uuid, email text, signed_up_at timestamptz, last_sign_in_at timestamptz,
-               sites bigint, paid_sites bigint, paid_total bigint, agency_until timestamptz)
+               sites bigint, paid_sites bigint, paid_total bigint, agency_until timestamptz, role text, package text)
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
 begin
@@ -1207,7 +1259,9 @@ begin
            (select count(*) from public.sites s where s.owner_id = u.id and public.cvcms_pro(s.plan, s.pro_until)),
            (select coalesce(sum(p.amount), 0)::bigint from public.payments p join public.sites s on s.id = p.site_id
              where s.owner_id = u.id and p.status = 'paid'),
-           (select a.until from public.agencies a where a.user_id = u.id)
+           (select a.until from public.agencies a where a.user_id = u.id),
+           coalesce(u.raw_app_meta_data ->> 'role', ''),
+           (select public.cvcms_site_package(s.id) from public.sites s where s.owner_id = u.id order by s.created_at limit 1)
       from auth.users u
      where coalesce(p_search, '') = '' or u.email ilike '%' || p_search || '%'
      order by u.created_at desc
@@ -1248,6 +1302,7 @@ begin
            count(*) filter (where p.status = 'pending')
       from public.payments p
      where coalesce(p.paid_at, p.created_at) >= date_trunc('month', now()) - interval '11 months'
+       and not exists (select 1 from public.sites s where s.id = p.site_id and public.cvcms_is_tester_user(s.owner_id)) -- v21
      group by 1 order by 1 desc;
 end $$;
 revoke all on function public.admin_save_plan(text, text, text, text, int, int, boolean, int, jsonb), public.admin_users(text),
@@ -1343,16 +1398,31 @@ grant execute on function public.create_manual_order(uuid, text, text, uuid), pu
   public.admin_review_payment(text, boolean, text) to authenticated;
 
 -- Proofs are private (they show bank details): the owner and operators read them, nobody changes them.
+create or replace function public.cvcms_proof_count(p_site text) returns int
+language sql stable security definer set search_path = public, storage as $$
+  select count(*)::int from storage.objects o where o.bucket_id = 'payment-proofs' and split_part(o.name, '/', 1) = p_site
+$$;
+-- A proof not yet attached to an order (just uploaded) counts as pending too.
+create or replace function public.cvcms_proof_pending(p_path text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select not exists (select 1 from public.payments p where p.proof_path = p_path and p.status <> 'pending')
+$$;
+revoke all on function public.cvcms_proof_count(text), public.cvcms_proof_pending(text) from public, anon;
+grant execute on function public.cvcms_proof_count(text), public.cvcms_proof_pending(text) to authenticated;
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('payment-proofs', 'payment-proofs', false, 5242880, array['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
 on conflict (id) do nothing;
 drop policy if exists "owner uploads payment proof" on storage.objects;
 create policy "owner uploads payment proof" on storage.objects for insert to authenticated with check (
-  bucket_id = 'payment-proofs' and exists (select 1 from public.sites s where s.id::text = split_part(name, '/', 1) and s.owner_id = auth.uid()));
+  bucket_id = 'payment-proofs' and exists (select 1 from public.sites s where s.id::text = split_part(name, '/', 1) and s.owner_id = auth.uid())
+  and public.cvcms_proof_count(split_part(name, '/', 1)) < 20); -- v21: proofs are small and few; no storage flood
 drop policy if exists "owner and operator read payment proof" on storage.objects;
+-- v21: the owner reads a proof only while its order waits (after a site changes hands, the new owner
+-- can't open the old owner's bank transfers); operators read all.
 create policy "owner and operator read payment proof" on storage.objects for select to authenticated using (
   bucket_id = 'payment-proofs' and (public.cvcms_is_operator()
-    or exists (select 1 from public.sites s where s.id::text = split_part(name, '/', 1) and s.owner_id = auth.uid())));
+    or (exists (select 1 from public.sites s where s.id::text = split_part(name, '/', 1) and s.owner_id = auth.uid())
+        and public.cvcms_proof_pending(name))));
 -- Bank logos and QRIS images: public, in media/_payment/, written by operators only.
 drop policy if exists "operator manages payment images" on storage.objects;
 create policy "operator manages payment images" on storage.objects for all to authenticated
@@ -1413,6 +1483,95 @@ update storage.buckets set allowed_mime_types = array['image/jpeg', 'image/png',
   'video/mp4', 'video/webm', 'video/quicktime', 'video/ogg', 'video/x-m4v', 'application/pdf']
  where id = 'media';
 
+-- ---------- v21: testers and features released to testers first ----------
+-- The signed-in user's class: 'operator', 'tester' or '' (dashboard shows features by it).
+create or replace function public.my_role() returns text
+language sql stable security definer set search_path = public as $$ select public.cvcms_user_role(auth.uid()) $$;
+revoke all on function public.my_role() from public, anon;
+grant execute on function public.my_role() to authenticated;
+
+-- Admin makes an account a tester or an ordinary user again. Never touches an operator (that stays server-only).
+create or replace function public.admin_set_role(p_user uuid, p_role text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.cvcms_require_operator();
+  if p_role not in ('tester', 'user') then raise exception 'Peran tidak dikenal.' using errcode = 'P0001'; end if;
+  if public.cvcms_user_role(p_user) = 'operator' then raise exception 'Peran admin hanya diubah lewat skrip server.' using errcode = 'P0001'; end if;
+  -- A tester going back to ordinary user loses the packages given for testing, unless they ever paid.
+  if p_role = 'user' and public.cvcms_is_tester_user(p_user)
+     and not exists (select 1 from public.payments p join public.sites s on s.id = p.site_id where s.owner_id = p_user and p.status = 'paid') then
+    delete from public.agencies where user_id = p_user;
+    update public.sites set plan = 'free', pro_until = null, package = null where owner_id = p_user;
+  end if;
+  update auth.users set raw_app_meta_data = case when p_role = 'tester' then coalesce(raw_app_meta_data, '{}') || '{"role": "tester"}'
+                                                 else coalesce(raw_app_meta_data, '{}') - 'role' end
+   where id = p_user;
+  if not found then raise exception 'Akun tidak ditemukan.' using errcode = 'P0001'; end if;
+end $$;
+
+-- A tester gets any package without paying (p_plan null = back to the trial). Testers only: real users pay.
+create or replace function public.admin_grant_package(p_user uuid, p_plan text) returns void
+language plpgsql security definer set search_path = public as $$
+declare c public.plan_catalog;
+begin
+  perform public.cvcms_require_operator();
+  if not public.cvcms_is_tester_user(p_user) then raise exception 'Paket gratis hanya untuk akun tester.' using errcode = 'P0001'; end if;
+  if p_plan is null then
+    delete from public.agencies where user_id = p_user;
+    update public.sites set plan = 'free', pro_until = null, package = null where owner_id = p_user;
+    return;
+  end if;
+  select * into c from public.plan_catalog where id = p_plan and kind <> 'trial';
+  if not found then raise exception 'Paket tidak ditemukan.' using errcode = 'P0001'; end if;
+  if c.kind = 'pro' then
+    delete from public.agencies where user_id = p_user;
+    update public.sites set plan = 'pro', pro_until = null, package = c.id where owner_id = p_user;
+  else
+    insert into public.agencies (user_id, until, max_sites, kind, package) values (p_user, '9999-12-31', coalesce(c.max_sites, case when c.kind = 'institution' then 300 else 10 end), c.kind, c.id)
+    on conflict (user_id) do update set until = excluded.until, max_sites = excluded.max_sites, kind = excluded.kind, package = excluded.package;
+    update public.sites set plan = 'business', pro_until = '9999-12-31', package = null where owner_id = p_user;
+  end if;
+end $$;
+
+-- Features released step by step: off -> testers (and admins) -> all. Rows are added by schema.sql together
+-- with the code that checks them (featureOn in src/lib/content.js); the admin only moves the status.
+create table if not exists public.feature_flags (
+  key text primary key check (key ~ '^[a-z0-9][a-z0-9-]{1,39}$'),
+  name text not null check (length(name) between 1 and 80),
+  description text not null default '' check (length(description) <= 300),
+  status text not null default 'testers' check (status in ('off', 'testers', 'all')),
+  updated_at timestamptz not null default now()
+);
+insert into public.feature_flags (key, name, description, status) values
+  ('templates-2026-12', 'Template Desember 2026', 'Kecantikan/MUA, Konsultan/Freelancer, Teknisi/Otomotif, Perbankan/Customer Service.', 'all')
+on conflict (key) do nothing;
+alter table public.feature_flags enable row level security;
+-- Readable by visitors too: the landing page counts only released templates. Nothing secret in it.
+-- shortcut: flags only hide things in the dashboard; publish_site doesn't check them, so a draft edited through
+-- the API can still use a feature in testing. Check cvcms_flag_on in cvcms_violations once a paid feature ships this way.
+revoke all on public.feature_flags from anon, authenticated;
+grant select on public.feature_flags to anon, authenticated;
+drop policy if exists "signed-in users read feature flags" on public.feature_flags;
+drop policy if exists "anyone reads feature flags" on public.feature_flags;
+create policy "anyone reads feature flags" on public.feature_flags for select using (true);
+create or replace function public.admin_set_flag(p_key text, p_status text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.cvcms_require_operator();
+  update public.feature_flags set status = p_status, updated_at = now() where key = p_key;
+  if not found then raise exception 'Fitur tidak ditemukan.' using errcode = 'P0001'; end if;
+end $$;
+-- For SQL that gates a feature: on for everyone, or for testers and admins while it is being tested.
+create or replace function public.cvcms_flag_on(p_key text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select f.status = 'all' or (f.status = 'testers' and public.cvcms_user_role(auth.uid()) in ('tester', 'operator'))
+                     from public.feature_flags f where f.key = p_key), false)
+$$;
+revoke all on function public.admin_set_role(uuid, text), public.admin_grant_package(uuid, text), public.admin_set_flag(text, text),
+  public.cvcms_flag_on(text) from public, anon;
+grant execute on function public.admin_set_role(uuid, text), public.admin_grant_package(uuid, text), public.admin_set_flag(text, text),
+  public.cvcms_flag_on(text) to authenticated;
+
 -- ---------- Server access (api/*, scripts/create-accounts.mjs) ----------
 -- The serverless functions use the secret (service_role) key. Newer Supabase projects no longer grant
 -- service_role access to new tables by default, so grant it here; RLS doesn't apply to it (BYPASSRLS).
@@ -1420,5 +1579,5 @@ grant usage on schema public to service_role;
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 20 $$;
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 21 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

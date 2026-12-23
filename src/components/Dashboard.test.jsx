@@ -1,4 +1,7 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+// The app's confirm dialog (src/components/dashboard/dialog.jsx): press its main button.
+const confirmDialog = async (name = "Lanjutkan") => fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name }));
+
 import { clean, ListEditor } from "./dashboard/ui";
 
 test("clean drops blank lines but keeps other values", () => {
@@ -9,7 +12,7 @@ test("clean drops blank lines but keeps other values", () => {
   });
 });
 
-test("ListEditor adds, moves and removes items", () => {
+test("ListEditor adds, moves and removes items", async () => {
   let items = [{ title: "A" }, { title: "B" }];
   const onChange = (v) => (items = v);
   const ui = () => (
@@ -26,7 +29,8 @@ test("ListEditor adds, moves and removes items", () => {
   expect(items[0].title).toBe("Baru");
 
   rerender(ui());
-  window.confirm = () => true;
   fireEvent.click(screen.getAllByLabelText("Hapus")[0]);
+  await confirmDialog();
+  await waitFor(() => expect(items.length).toBe(2));
   expect(items.map((i) => i.title)).toEqual(["B", "A"]);
 });

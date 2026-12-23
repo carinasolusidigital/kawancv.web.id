@@ -3,7 +3,7 @@ import { handleDeleteAccount } from "./account";
 const env = { supabaseUrl: "https://sb.test", anonKey: "anon", serviceKey: "service", vercelToken: "vt", vercelProject: "prj_1" };
 
 // Fake Supabase (auth, rest, storage, admin) + Vercel. Files live in a nested tree under the site id.
-function world({ customDomain = null, files = ["s1/profile/a.jpg", "s1/cv/cv.pdf", "s1/portfolio/x/y.png"], adminFails = false } = {}) {
+function world({ customDomain = null, files = ["media/s1/profile/a.jpg", "media/s1/cv/cv.pdf", "media/s1/portfolio/x/y.png", "payment-proofs/s1/kcv-1.jpg"], adminFails = false } = {}) {
   const state = { files: new Set(files), userDeleted: false, onVercel: new Set(customDomain ? [customDomain] : []), log: [] };
   const site = { id: "s1", slug: "andi", custom_domain: customDomain, domain_verified_at: null, status: "active" };
   const res = (status, json) => ({ ok: status < 300, status, json: async () => json });
@@ -15,17 +15,18 @@ function world({ customDomain = null, files = ["s1/profile/a.jpg", "s1/cv/cv.pdf
     if (u.pathname === "/auth/v1/user") return init.headers.Authorization === "Bearer good" ? res(200, { id: "u1" }) : res(401, {});
     if (u.pathname === "/rest/v1/sites" && method === "GET") return res(200, [{ owner_id: "u1", ...site }]);
     if (u.pathname === "/rest/v1/sites" && method === "PATCH") return res(204, null);
-    if (u.pathname === "/storage/v1/object/list/media") {
+    if (u.pathname.startsWith("/storage/v1/object/list/")) {
+      const pre = `${u.pathname.split("/").pop()}/${body.prefix}/`;
       const kids = new Map();
       for (const p of state.files) {
-        if (!p.startsWith(body.prefix + "/")) continue;
-        const [head, ...rest] = p.slice(body.prefix.length + 1).split("/");
+        if (!p.startsWith(pre)) continue;
+        const [head, ...rest] = p.slice(pre.length).split("/");
         kids.set(head, rest.length ? null : "file-id");
       }
       return res(200, [...kids].map(([name, id]) => ({ name, id })));
     }
-    if (u.pathname === "/storage/v1/object/media" && method === "DELETE") {
-      body.prefixes.forEach((p) => state.files.delete(p));
+    if (u.pathname.startsWith("/storage/v1/object/") && method === "DELETE") {
+      body.prefixes.forEach((p) => state.files.delete(`${u.pathname.split("/").pop()}/${p}`));
       return res(200, []);
     }
     if (u.pathname === "/auth/v1/admin/users/u1" && method === "DELETE") {
@@ -49,7 +50,7 @@ test("needs a valid session and configured server", async () => {
   expect((await handleDeleteAccount({ token: "good" }, { ...env, serviceKey: "" }, f)).status).toBe(503);
 });
 
-test("deletes every file (nested folders too), then the user", async () => {
+test("deletes every file (nested folders too) and payment proofs, then the user", async () => {
   const { state, f } = world();
   const r = await handleDeleteAccount({ token: "good" }, env, f);
   expect(r.status).toBe(200);

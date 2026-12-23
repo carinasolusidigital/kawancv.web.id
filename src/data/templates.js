@@ -349,6 +349,7 @@ const templates = [
   }),
   define({
     id: "beauty",
+    flag: "templates-2026-12", // v21: released through the admin panel's Fitur tab
     name: "Kecantikan / MUA",
     icon: "bi-brush",
     desc: "Lembut dan anggun, foto besar, huruf serif, warna mawar dan emas.",
@@ -364,6 +365,7 @@ const templates = [
   }),
   define({
     id: "consultant",
+    flag: "templates-2026-12", // v21: released through the admin panel's Fitur tab
     name: "Konsultan / Freelancer",
     icon: "bi-briefcase",
     desc: "Bersih dan profesional, banyak ruang kosong, aksen hijau tua yang tenang.",
@@ -379,6 +381,7 @@ const templates = [
   }),
   define({
     id: "technician",
+    flag: "templates-2026-12", // v21: released through the admin panel's Fitur tab
     name: "Teknisi / Otomotif",
     icon: "bi-wrench-adjustable",
     desc: "Sidebar gelap, aksen kuning tegas, sudut tajam dan praktis.",
@@ -394,6 +397,7 @@ const templates = [
   }),
   define({
     id: "banking",
+    flag: "templates-2026-12", // v21: released through the admin panel's Fitur tab
     name: "Perbankan / Customer Service",
     icon: "bi-headset",
     desc: "Rapi dan ramah, navbar atas, biru korporat dengan aksen emas.",

@@ -25,7 +25,8 @@ export async function handleCheckout({ token, body = {}, origin, site: siteId },
   // Each checkout calls Midtrans and leaves a pending row: at most 5 unpaid ones per site in an hour.
   const since = new Date(Date.now() - 3600e3).toISOString();
   const open = await sb(`/rest/v1/payments?site_id=eq.${site.id}&method=eq.midtrans&status=eq.pending&created_at=gte.${since}&select=order_id`);
-  if (!open.ok || (await open.json()).length >= 5) return reply(429, { error: "Terlalu banyak pesanan yang belum dibayar. Selesaikan salah satunya atau coba lagi nanti." });
+  if (!open.ok) return reply(502, { error: "Gagal memeriksa pesanan. Coba lagi." });
+  if ((await open.json()).length >= 5) return reply(429, { error: "Terlalu banyak pesanan yang belum dibayar. Selesaikan salah satunya atau coba lagi nanti." });
 
   // v16: the price after the upgrade credit, from the SQL (cvcms_quote): a lower or equal package is refused.
   const q = await sb("/rest/v1/rpc/cvcms_quote", { method: "POST", body: JSON.stringify({ p_site: site.id, p_plan: planId }) });

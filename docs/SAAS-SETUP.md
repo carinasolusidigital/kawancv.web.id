@@ -63,6 +63,8 @@ Begitu ada satu metode aktif, tombol harga di menu **Paket** membuka pilihan car
 
 Metode yang aktif (skema v20): di panel admin, tab **Metode bayar**, setiap metode punya saklar **Aktif**, termasuk Midtrans. Metode yang dimatikan tidak tampil di menu Paket dan pesanan baru lewat metode itu ditolak server; pesanan yang sudah dibuat tetap diproses. Bila semua metode mati, panel memberi peringatan dan pengguna tidak bisa membeli paket. Checkout Midtrans dibatasi 5 pesanan belum dibayar per situs per jam.
 
+Kelas akun (skema v21): **Admin** (operator, hanya lewat `scripts/create-accounts.mjs`), **Tester**, dan **Pengguna**. Di tab **Pengguna**, admin menjadikan akun tester atau mengembalikannya jadi pengguna biasa, dan memberi tester paket apa pun tanpa bayar. Tester mendapat semua fitur pengguna, ditambah fitur yang masih diuji. Situs tester tidak tampil di galeri dan sitemap, dan tidak dihitung di statistik bisnis. Di tab **Fitur**, setiap fitur punya status Mati, Tester saja, atau Semua pengguna. Fitur baru didaftarkan di `feature_flags` lewat `schema.sql`, lalu dicek di kode dengan `featureOn(key)`.
+
 ## 2c. Notifikasi email pesan masuk (Pro, Resend)
 1. Resend → Domains: tambahkan dan verifikasi `kawancv.web.id`, dengan catatan DNS dari Resend. Buat API key.
 2. Isi `RESEND_API_KEY`, `NOTIFY_FROM`, `NOTIFY_WEBHOOK_SECRET` di Vercel, lalu redeploy.

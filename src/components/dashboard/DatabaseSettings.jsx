@@ -4,6 +4,7 @@ import { currentSite, siteFeatures, deleteMedia, getStatus, listMedia, listRevis
 import { isSaas } from "../../lib/edition";
 import defaultContent from "../../data/defaultContent";
 import { MediaPreview, Panel, fmtDate, fmtSize } from "./ui";
+import { ask } from "./dialog";
 
 export default function DatabaseSettings({ content, saved, dirty, setContent, notify }) {
   const [status, setStatus] = useState(null);
@@ -57,7 +58,7 @@ export default function DatabaseSettings({ content, saved, dirty, setContent, no
     if (!file) return;
     try {
       const data = parseBackup(await file.text());
-      if (dirty && !window.confirm("Perubahan yang belum disimpan akan diganti isi backup. Lanjutkan?")) return;
+      if (dirty && !(await ask("Perubahan yang belum disimpan akan diganti isi backup. Lanjutkan?"))) return;
       setContent(data);
       notify("success", "Backup dimuat ke editor. Periksa lalu klik Simpan untuk menerapkan.");
     } catch (e) {
@@ -66,7 +67,7 @@ export default function DatabaseSettings({ content, saved, dirty, setContent, no
   };
 
   const remove = async (paths) => {
-    if (!paths.length || !window.confirm(`Hapus ${paths.length} file secara permanen dari Storage?`)) return;
+    if (!paths.length || !(await ask(`Hapus ${paths.length} file secara permanen dari Storage?`))) return;
     setBusy(true);
     try {
       await deleteMedia(paths);
@@ -119,7 +120,7 @@ export default function DatabaseSettings({ content, saved, dirty, setContent, no
             type="button"
             className="db-action"
             style={{ "--c": "#ef4444" }}
-            onClick={() => window.confirm("Ganti seluruh konten di editor dengan data awal? (Belum disimpan sampai Anda klik Simpan)") && setContent(defaultContent)}
+            onClick={() => ask("Ganti seluruh konten di editor dengan data awal? (Belum disimpan sampai Anda klik Simpan)").then((y) => y && setContent(defaultContent))}
           >
             <span className="stat-icon"><i className="bi bi-arrow-counterclockwise"></i></span>
             <span><strong>Reset ke data awal</strong><small>Dimuat ke editor, belum disimpan</small></span>
@@ -216,8 +217,8 @@ export default function DatabaseSettings({ content, saved, dirty, setContent, no
                 <Button
                   size="sm"
                   variant="light"
-                  onClick={() => {
-                    if (dirty && !window.confirm("Perubahan yang belum disimpan akan diganti. Lanjutkan?")) return;
+                  onClick={async () => {
+                    if (dirty && !(await ask("Perubahan yang belum disimpan akan diganti. Lanjutkan?"))) return;
                     setContent(mergeContent(r.data));
                     notify("success", "Versi lama dimuat ke editor. Tekan Simpan untuk memakainya.");
                   }}

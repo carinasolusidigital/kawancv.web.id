@@ -5,7 +5,7 @@ const env = { supabaseUrl: "https://sb.test", anonKey: "anon", serviceKey: "serv
 const later = new Date(Date.now() + 864e5).toISOString();
 
 function world({ site = { id: "s1", status: "active", plan: "pro", pro_until: later }, left = true, out = { text: "Bio baru" }, stop = "end_turn", editor = false } = {}) {
-  const state = { takes: [], calls: [], editor };
+  const state = { takes: [], calls: [], editor, refunds: 0 };
   const res = (status, json) => ({ ok: status < 300, status, json: async () => json });
   const f = async (url, init = {}) => {
     const u = new URL(url);
@@ -14,6 +14,7 @@ function world({ site = { id: "s1", status: "active", plan: "pro", pro_until: la
     if (u.pathname === "/rest/v1/site_editors") return res(200, state.editor ? [{ site_id: "s9" }] : []);
     if (u.pathname === "/rest/v1/rpc/cvcms_site_features") return res(200, isPro(site) ? DEFAULT_PLANS.pro.features : TRIAL_FEATURES);
     if (u.pathname === "/rest/v1/rpc/cvcms_ai_take") return state.takes.push(JSON.parse(init.body)), res(200, left);
+    if (u.pathname === "/rest/v1/rpc/cvcms_ai_refund") return state.refunds++, res(204, null);
     throw new Error(`unexpected ${url}`);
   };
   const client = (key) => ({
@@ -83,4 +84,13 @@ test("site switcher: an invited editor may use AI on that site, a stranger may n
   const stranger = world({ site });
   expect((await stranger.run({ task: "improve", text: "x" }, "tok", "s9")).status).toBe(404);
   expect(stranger.state.calls).toEqual([]);
+});
+
+test("a request the AI could not answer is given back to the quota; a good one is not", async () => {
+  const declined = world({ stop: "refusal" });
+  expect((await declined.run({ task: "improve", text: "halo" })).status).toBe(422);
+  expect(declined.state.refunds).toBe(1);
+  const ok = world();
+  await ok.run({ task: "improve", text: "halo" });
+  expect(ok.state.refunds).toBe(0);
 });

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Button, Spinner } from "react-bootstrap";
-import { AVATAR, EMAIL_RE, mergeContent, planCatalog, publishSite, saveContent } from "../../lib/content";
+import { AVATAR, EMAIL_RE, featureOn, mergeContent, planCatalog, publishSite, saveContent } from "../../lib/content";
 import templates, { templateGroups } from "../../data/templates";
 import { TRIAL_FEATURES, allowed } from "../../lib/plans";
 import ThemeMockup from "./ThemeMockup";
@@ -20,7 +20,7 @@ export default function Onboarding({ email, onDone }) {
   useEffect(() => {
     planCatalog().then((list) => setTrialTpl(list.find((x) => x.id === "trial")?.features.templates ?? TRIAL_FEATURES.templates), () => {});
   }, []);
-  const ids = templateGroups.find((g) => g.value === group).ids.filter((id) => allowed(trialTpl, id));
+  const ids = templateGroups.find((g) => g.value === group).ids.filter((id) => allowed(trialTpl, id) && featureOn(templates.find((t) => t.id === id)?.flag));
   const more = Array.isArray(trialTpl) ? templates.length - trialTpl.length : 0;
   const ready = profile.name.trim() && profile.role.trim() && EMAIL_RE.test(profile.email.trim());
 

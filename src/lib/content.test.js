@@ -1,4 +1,4 @@
-import { buildSetupSql, cvHref, mediaKind, parseBackup, readPreview, visitSource, writePreview } from "./content";
+import { buildSetupSql, cvHref, featureOn, mediaKind, parseBackup, readPreview, visitSource, writePreview } from "./content";
 
 test("mediaKind detects pdf, video and image from URL", () => {
   expect(mediaKind("https://x.supabase.co/storage/v1/object/public/media/portfolio/a.PDF")).toBe("pdf");
@@ -75,4 +75,16 @@ test("visit source is the referring host, or langsung for none or the site itsel
   expect(visitSource("https://kawancv.web.id/andi/cv", "kawancv.web.id", "/andi")).toBe("langsung");
   expect(visitSource("https://kawancv.web.id/", "kawancv.web.id", "/andi")).toBe("kawancv.web.id"); // landing gallery
   expect(visitSource("https://kawancv.web.id/andika", "kawancv.web.id", "/andi")).toBe("kawancv.web.id");
+});
+
+test("featureOn: released for all, testers and admins only while testing, unknown keys stay on", () => {
+  const flags = { a: "all", t: "testers", o: "off" };
+  const as = (role) => ({ role, flags });
+  expect(featureOn("a", as(""))).toBe(true);
+  expect(featureOn("t", as(""))).toBe(false);
+  expect(featureOn("t", as("tester"))).toBe(true);
+  expect(featureOn("t", as("operator"))).toBe(true);
+  expect(featureOn("o", as("tester"))).toBe(false);
+  expect(featureOn("missing", as(""))).toBe(true);
+  expect(featureOn(undefined, as(""))).toBe(true);
 });

@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Button, Spinner } from "react-bootstrap";
-import { checkout, currentSite, getAgency, listPayments, midtransEnabled, paymentMethods, planCatalog } from "../../lib/content";
+import { checkout, currentSite, getAgency, listPayments, midtransEnabled, paymentMethods, planCatalog, shownTemplateCount } from "../../lib/content";
 import PayModal from "./ManualPay";
-import templates from "../../data/templates";
 import { cvTemplates } from "../CvPage";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { receiptHtml } from "../../lib/receipt";
@@ -12,11 +11,12 @@ import { Panel, fmtDate } from "./ui";
 
 // SaaS: the site's package, the 30-day trial, buying or upgrading a package (paid once; an upgrade pays the
 // difference, the SQL cvcms_quote has the final word) and the payment history.
-const counts = { templates: templates.length, cvTemplates: cvTemplates.length };
+// v21: templates still in testing are not counted for ordinary users.
+const counts = () => ({ templates: shownTemplateCount(), cvTemplates: cvTemplates.length });
 // One comparison cell: a template count, a limit, a yes/no or a number.
 function cell(f, key, type) {
-  if (key === "templates") return Array.isArray(f.templates) ? f.templates.length : `Semua (${counts.templates})`;
-  if (key === "cv_templates") return Array.isArray(f.cv_templates) ? f.cv_templates.length : `Semua (${counts.cvTemplates})`;
+  if (key === "templates") return Array.isArray(f.templates) ? f.templates.length : `Semua (${counts().templates})`;
+  if (key === "cv_templates") return Array.isArray(f.cv_templates) ? f.cv_templates.length : `Semua (${counts().cvTemplates})`;
   if (type === "limit") return f[key] == null ? "Tanpa batas" : f[key];
   if (type === "bool") return f[key] ? <i className="bi bi-check-lg text-success" aria-label="Ya"></i> : "—";
   if (key === "ai_quota") return `${f.ai_quota} per ${f.ai_per === "day" ? "hari" : "bulan"}`;
@@ -139,7 +139,7 @@ export default function BillingSettings({ notify, onChange }) {
                   {plan.kind === "institution" ? `${rupiah(Math.round(plan.price / plan.max_sites))}/siswa · ` : ""}sekali bayar, aktif selamanya
                 </small>
                 <ul className="pkg-features">
-                  {featureLines(plan.features, { sites: plan.max_sites, ...counts }).map((l) => <li key={l}><i className="bi bi-check2"></i> {l}</li>)}
+                  {featureLines(plan.features, { sites: plan.max_sites, ...counts() }).map((l) => <li key={l}><i className="bi bi-check2"></i> {l}</li>)}
                 </ul>
                 <Button className="btn-save w-100 mt-auto" onClick={() => buy(plan)} disabled={!!busy}>
                   {busy === plan.id ? <Spinner size="sm" /> : credit ? "Naik ke paket ini" : "Beli paket ini"}

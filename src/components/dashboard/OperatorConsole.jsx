@@ -7,6 +7,7 @@ import { DEFAULT_PLANS, FEATURE_FIELDS, PLAN_KINDS, catalogFrom, featuresOf, isF
 import templates from "../../data/templates";
 import { cvTemplates } from "../CvPage";
 import { fmtDate } from "./ui";
+import { ask } from "./dialog";
 
 // Operator panel tabs for the business side: users, orders/payments, income, and the plan catalog.
 // Every RPC behind them refuses non-operators server-side (schema.sql, admin_*).
@@ -42,21 +43,60 @@ export function RevenueTable({ rows }) {
   );
 }
 
-export function UsersTab({ rows, onSearch }) {
+const ROLE_LABEL = { operator: "Admin", tester: "Tester" };
+
+// v21: admin makes an account a tester (tests features before release, gets packages without paying,
+// stays out of the figures and the gallery) or an ordinary user again. The admin role itself is script-only.
+export function UsersTab({ rows, onSearch, rpc, plans = [], onChanged }) {
   const [q, setQ] = useState("");
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const run = async (id, name, args) => {
+    setBusy(id);
+    setErr("");
+    try {
+      await rpc(name, args);
+      await onChanged();
+    } catch (e) {
+      setErr(e.message);
+    }
+    setBusy("");
+  };
+  const setRole = async (u, role) => {
+    const msg = role === "tester"
+      ? `Jadikan ${u.email} tester? Akun ini melihat fitur yang sedang diuji, dan situsnya keluar dari statistik, galeri, dan sitemap.`
+      : `Jadikan ${u.email} pengguna biasa? Paket gratis dari masa uji ikut dicabut, kecuali akun ini pernah membayar.`;
+    if (await ask(msg)) run(u.user_id, "admin_set_role", { p_user: u.user_id, p_role: role });
+  };
   return (
     <section className="operator-body">
       <Form onSubmit={(e) => { e.preventDefault(); onSearch(q); }} className="d-flex gap-2 mb-3">
         <Form.Control placeholder="Cari email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Cari pengguna" />
         <Button type="submit" variant="light" aria-label="Cari"><i className="bi bi-search"></i></Button>
       </Form>
+      {err && <p className="text-danger small" role="alert">{err}</p>}
       <div className="table-responsive">
         <table className="table align-middle">
-          <thead><tr><th>Email</th><th>Daftar</th><th>Terakhir masuk</th><th>Situs</th><th>Situs Pro</th><th>Total bayar</th><th>Agensi/Institusi</th></tr></thead>
+          <thead><tr><th>Email</th><th>Peran</th><th>Daftar</th><th>Terakhir masuk</th><th>Situs</th><th>Situs Pro</th><th>Total bayar</th><th>Agensi/Institusi</th></tr></thead>
           <tbody>
             {rows.map((u) => (
               <tr key={u.user_id}>
                 <td><span className="op-avatar" aria-hidden="true">{(u.email || "?")[0].toUpperCase()}</span>{u.email}</td>
+                <td className="small">
+                  <span className={`domain-badge ${u.role === "tester" ? "wait" : u.role === "operator" ? "ok" : ""}`}>{ROLE_LABEL[u.role] || "Pengguna"}</span>
+                  {u.role !== "operator" && (
+                    <Button size="sm" variant="link" disabled={busy === u.user_id} onClick={() => setRole(u, u.role === "tester" ? "user" : "tester")}>
+                      {u.role === "tester" ? "Jadikan pengguna" : "Jadikan tester"}
+                    </Button>
+                  )}
+                  {u.role === "tester" && (
+                    <Form.Select size="sm" aria-label={`Paket tester ${u.email}`} value={u.package && u.package !== "trial" ? u.package : ""} disabled={busy === u.user_id}
+                      onChange={(e) => run(u.user_id, "admin_grant_package", { p_user: u.user_id, p_plan: e.target.value || null })}>
+                      <option value="">Uji coba (tanpa paket)</option>
+                      {plans.filter((p) => p.kind !== "trial").map((p) => <option key={p.id} value={p.id}>{p.name}, gratis</option>)}
+                    </Form.Select>
+                  )}
+                </td>
                 <td className="small">{fmtDate(u.signed_up_at)}</td>
                 <td className="small">{u.last_sign_in_at ? fmtDate(u.last_sign_in_at) : "—"}</td>
                 <td>{u.sites}</td>
@@ -74,15 +114,56 @@ export function UsersTab({ rows, onSearch }) {
   );
 }
 
+const FLAG_STATES = [["off", "Mati"], ["testers", "Tester saja"], ["all", "Semua pengguna"]];
+
+// v21: features released step by step. A feature shows to testers (and admins) first, then to everyone.
+export function FlagsTab({ rows, rpc, onChanged }) {
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const set = async (f, status) => {
+    if (status === "all" && !(await ask(`Rilis "${f.name}" ke semua pengguna?`))) return;
+    setBusy(f.key);
+    setErr("");
+    try {
+      await rpc("admin_set_flag", { p_key: f.key, p_status: status });
+      await onChanged();
+    } catch (e) {
+      setErr(e.message);
+    }
+    setBusy("");
+  };
+  return (
+    <section className="operator-body">
+      {err && <p className="text-danger small" role="alert">{err}</p>}
+      {rows.map((f) => (
+        <div key={f.key} className="d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 border-bottom">
+          <div>
+            <strong>{f.name}</strong>
+            {f.description && <div className="small text-muted">{f.description}</div>}
+          </div>
+          <div className="segmented" role="group" aria-label={`Status ${f.name}`}>
+            {FLAG_STATES.map(([v, label]) => (
+              <button key={v} type="button" className={f.status === v ? "active" : ""} aria-pressed={f.status === v} disabled={busy === f.key} onClick={() => f.status !== v && set(f, v)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      {rows.length === 0 && <Empty icon="bi-toggles" text="Belum ada fitur yang bisa diatur." />}
+    </section>
+  );
+}
+
 const needsReview = (p) => p.method === "manual" && p.status === "pending" && !!p.proof_at;
 
 export function PaymentsTab({ rows, plans = catalogFrom(), rpc, onChanged }) {
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const review = async (p, ok) => {
-    const note = ok ? "" : window.prompt(`Tolak pembayaran ${p.order_id}? Tulis alasannya (dilihat pengguna):`, "Bukti tidak sesuai atau dana belum masuk.");
+    const note = ok ? "" : await ask(`Tolak pembayaran ${p.order_id}? Tulis alasannya (dilihat pengguna):`, { input: "Bukti tidak sesuai atau dana belum masuk.", ok: "Tolak" });
     if (!ok && note === null) return;
-    if (ok && !window.confirm(`Setujui ${p.order_id} sebesar ${rupiah(p.amount)}? Paket langsung aktif.`)) return;
+    if (ok && !(await ask(`Setujui ${p.order_id} sebesar ${rupiah(p.amount)}? Paket langsung aktif.`, { ok: "Setujui" }))) return;
     setBusy(p.order_id);
     setErr("");
     try {
@@ -327,7 +408,7 @@ export function PricesTab({ rows, rpc, onSaved }) {
     onSaved();
   };
   const toggle = async (p) => {
-    if (p.active && !window.confirm(`Sembunyikan paket ${p.name}? Paket tidak bisa dibeli lagi. Pembeli lama tetap aktif sampai masa berlakunya habis.`)) return;
+    if (p.active && !(await ask(`Sembunyikan paket ${p.name}? Paket tidak bisa dibeli lagi. Pembeli lama tetap aktif sampai masa berlakunya habis.`))) return;
     setBusy(p.id);
     setMsg(null);
     try {
@@ -517,7 +598,7 @@ export function MethodsTab({ rows, save, remove, midtrans = true, setMidtrans })
   };
   const anyOn = midtrans || rows.some((m) => m.active);
   const del = async (m) => {
-    if (!window.confirm(`Hapus metode ${m.name}? Pesanan yang sudah dibuat tetap menyimpan nama metodenya.`)) return;
+    if (!(await ask(`Hapus metode ${m.name}? Pesanan yang sudah dibuat tetap menyimpan nama metodenya.`))) return;
     setBusy(m.id);
     try {
       await remove(m.id);

@@ -1,6 +1,6 @@
 import { supabase } from "./supabase";
 import defaultContent from "../data/defaultContent";
-import { fonts, resolveTemplate } from "../data/templates";
+import templates, { fonts, resolveTemplate } from "../data/templates";
 import { safeUrl } from "../data/socials";
 import { DASHBOARD, isSaas, ROOT_DOMAIN } from "./edition";
 import { canonicalUrl, siteBase, tenantKey } from "./tenant";
@@ -78,6 +78,7 @@ export const mySiteList = () => mySites;
 // Refreshes the user's sites and returns the one being edited (kept, else the last picked, else the oldest),
 // or null if they have none yet.
 export async function getMySite() {
+  const roleLoad = isSaas ? loadAccess() : null;
   const { data, error } = await supabase
     .from("sites")
     .select("id,owner_id,slug,custom_domain,domain_verified_at,plan,pro_until,trial_used_at,trial_until,status,published_at,updated_at,showcase,showcase_ok,notify_email")
@@ -93,7 +94,27 @@ export async function getMySite() {
   }
   mySite = data.find((x) => x.id === want) || data[0] || null;
   if (mySite) mySite = { ...mySite, ...(await sitePlan(mySite)) };
+  await roleLoad;
   return mySite;
+}
+
+// v21: the account's class ('operator', 'tester' or '') and features released to testers first.
+let access = { role: "", flags: {} };
+export async function loadAccess() {
+  try {
+    const [r, f] = await Promise.all([supabase.rpc("my_role"), supabase.from("feature_flags").select("key,status")]);
+    access = { role: (!r.error && r.data) || "", flags: Object.fromEntries(((!f.error && f.data) || []).map((x) => [x.key, x.status])) };
+  } catch {
+    // older schema: no roles, every feature as released
+  }
+}
+export const userRole = () => access.role;
+// Templates the signed-in user (or a visitor, after loadAccess) may see.
+export const shownTemplateCount = () => templates.filter((t) => featureOn(t.flag)).length;
+// A feature without a flag row is on, so released features never vanish when the table is missing.
+export function featureOn(key, a = access) {
+  const s = a.flags[key];
+  return s === undefined || s === "all" || (s === "testers" && (a.role === "tester" || a.role === "operator"));
 }
 
 // v16: { package, lifetime, credit, features } of a site (what its package allows; the SQL enforces it).
@@ -561,7 +582,7 @@ export const EMAIL_RE = /^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/;
 // Bump together with cvcms_version() in public/setup.sql whenever the SQL changes.
 export const SCHEMA_VERSION = 2;
 // SaaS: bump together with cvcms_saas_version() in supabase/saas/schema.sql.
-export const SAAS_SCHEMA_VERSION = 20;
+export const SAAS_SCHEMA_VERSION = 21;
 
 // "ready" | "setup" (missing or outdated SQL) | "credentials" (bad URL/key) | "error" (network etc.)
 export async function checkSetup() {

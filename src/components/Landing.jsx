@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { ROOT_DOMAIN } from "../lib/edition";
-import { listShowcase, planCatalog } from "../lib/content";
+import { listShowcase, loadAccess, planCatalog, shownTemplateCount } from "../lib/content";
 import { dashboardUrl, siteUrl } from "../lib/tenant";
 import templates, { getTemplate } from "../data/templates";
 import { cvTemplates } from "./CvPage";
@@ -43,8 +43,8 @@ export function LpFooter() {
   );
 }
 
-const features = [
-  ["bi-window-stack", `${templates.length} template situs`, "Untuk developer, guru, perawat, desainer, akuntan, teknisi, MUA, dan banyak lagi. Ganti kapan saja."],
+const featureList = (nTpl) => [
+  ["bi-window-stack", `${nTpl} template situs`, "Untuk developer, guru, perawat, desainer, akuntan, teknisi, MUA, dan banyak lagi. Ganti kapan saja."],
   ["bi-file-earmark-pdf", "CV PDF siap kirim", "12 template CV, termasuk format ramah ATS. Pengunjung bisa mengunduh langsung dari situs Anda."],
   ["bi-globe2", "Alamat sendiri", `Alamat ${root}/nama, atau hubungkan domain milik Anda (Pro).`],
   ["bi-envelope-paper", "Formulir kontak", "Perekrut bisa menghubungi Anda; pesan masuk ke dashboard."],
@@ -90,13 +90,15 @@ function Showcase() {
 
 export default function Landing() {
   const [catalog, setCatalog] = useState(catalogFrom);
+  const [nTpl, setNTpl] = useState(templates.length); // v21: released templates only, once the flags are read
   const offered = catalog.filter((x) => x.active && x.kind !== "trial");
   const trial = catalog.find((x) => x.kind === "trial");
-  const lines = (x) => featureLines(x.features, { sites: x.max_sites, templates: templates.length, cvTemplates: cvTemplates.length });
+  const lines = (x) => featureLines(x.features, { sites: x.max_sites, templates: nTpl, cvTemplates: cvTemplates.length });
   const price = (x) => <>{rupiah(x.price)}<small> sekali bayar</small></>;
   useEffect(() => {
     document.title = "KawanCV — Situs CV dan portofolio online";
     planCatalog().then(setCatalog);
+    loadAccess().then(() => setNTpl(shownTemplateCount()));
   }, []);
   return (
     <div className="lp">
@@ -121,7 +123,7 @@ export default function Landing() {
           <div className="lp-wrap">
             <h2>Semua yang dibutuhkan pencari kerja</h2>
             <div className="lp-grid">
-              {features.map(([icon, title, text]) => (
+              {featureList(nTpl).map(([icon, title, text]) => (
                 <div key={title} className="lp-card">
                   <i className={`bi ${icon}`}></i>
                   <h3>{title}</h3>

@@ -3,7 +3,8 @@
 import { handleDomain } from "./domains.js";
 import { reply, supabaseAdmin } from "./server.js";
 
-const BUCKET = "media";
+// Site files, and payment proofs (bank details): both go with the account.
+const BUCKETS = ["media", "payment-proofs"];
 
 export async function handleDeleteAccount({ token }, env, f = fetch) {
   if (!env.serviceKey || !env.supabaseUrl) return reply(503, { error: "Hapus akun belum dikonfigurasi oleh operator." });
@@ -17,23 +18,25 @@ export async function handleDeleteAccount({ token }, env, f = fetch) {
     if (site.custom_domain && env.vercelToken && env.vercelProject) await handleDomain({ method: "DELETE", token, site: site.id }, env, f);
 
     // Every file under "<site id>/" (folders come back with id null).
-    const files = [];
-    const walk = async (prefix) => {
-      for (let offset = 0; ; offset += 1000) {
-        const res = await sb(`/storage/v1/object/list/${BUCKET}`, { method: "POST", body: JSON.stringify({ prefix, limit: 1000, offset }) });
-        if (!res.ok) throw new Error(`storage list ${res.status}`);
-        const items = await res.json();
-        for (const it of items) {
-          if (it.id === null) await walk(`${prefix}/${it.name}`);
-          else files.push(`${prefix}/${it.name}`);
+    for (const BUCKET of BUCKETS) {
+      const files = [];
+      const walk = async (prefix) => {
+        for (let offset = 0; ; offset += 1000) {
+          const res = await sb(`/storage/v1/object/list/${BUCKET}`, { method: "POST", body: JSON.stringify({ prefix, limit: 1000, offset }) });
+          if (!res.ok) throw new Error(`storage list ${res.status}`);
+          const items = await res.json();
+          for (const it of items) {
+            if (it.id === null) await walk(`${prefix}/${it.name}`);
+            else files.push(`${prefix}/${it.name}`);
+          }
+          if (items.length < 1000) return;
         }
-        if (items.length < 1000) return;
+      };
+      await walk(site.id);
+      for (let i = 0; i < files.length; i += 1000) {
+        const res = await sb(`/storage/v1/object/${BUCKET}`, { method: "DELETE", body: JSON.stringify({ prefixes: files.slice(i, i + 1000) }) });
+        if (!res.ok) throw new Error(`storage delete ${res.status}`);
       }
-    };
-    await walk(site.id);
-    for (let i = 0; i < files.length; i += 1000) {
-      const res = await sb(`/storage/v1/object/${BUCKET}`, { method: "DELETE", body: JSON.stringify({ prefixes: files.slice(i, i + 1000) }) });
-      if (!res.ok) throw new Error(`storage delete ${res.status}`);
     }
   }
 

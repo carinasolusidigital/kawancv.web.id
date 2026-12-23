@@ -3,6 +3,7 @@ import { Badge, Button, Form, Spinner } from "react-bootstrap";
 import { aiAssist, currentSite, deleteCv, listCvs, saveCv, siteFeatures, writePreview } from "../../lib/content";
 import { applyImport, applyTailor, applyTranslation, cvText, tailorInput, translatable } from "../../lib/aiContent";
 import { MB, Panel, fmtDate } from "./ui";
+import { ask } from "./dialog";
 
 // SaaS: Claude-powered helpers. Every result only changes the unsaved editor content; the owner reviews, then saves.
 const MAX_PDF = 3 * MB;
@@ -96,11 +97,11 @@ export default function AiAssistant({ content, setContent, notify, go }) {
       notify("success", "CV disimpan. Buka lagi kapan saja dari daftar CV tersimpan.");
     });
   const dropCv = (cv) =>
-    window.confirm(`Hapus CV "${cv.title}"?`) &&
+    ask(`Hapus CV "${cv.title}"?`).then((y) => y &&
     run(`del-${cv.id}`, async () => {
       await deleteCv(cv.id);
       setCvs((list) => list.filter((x) => x.id !== cv.id));
-    });
+    }));
 
   return (
     <>

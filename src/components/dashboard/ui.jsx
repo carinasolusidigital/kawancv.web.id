@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useId, useRef, useState } from "react";
 import { Button, Form, Spinner } from "react-bootstrap";
 import { IMAGE_TYPES, compressImage, mediaKind, uploadImage } from "../../lib/content";
+import { ask } from "./dialog";
 
 export const MB = 1024 * 1024;
 export function accepts(accept, type) {
@@ -220,7 +221,7 @@ export function ListEditor({ items, onChange, fields, newItem, summary, thumb, t
   const [query, setQuery] = useState("");
   const [openIndex, setOpenIndex] = useState(null);
   const update = (i, v) => onChange(items.map((it, j) => (j === i ? v : it)));
-  const remove = (i) => window.confirm("Hapus item ini?") && onChange(items.filter((_, j) => j !== i));
+  const remove = (i) => ask("Hapus item ini?").then((y) => y && onChange(items.filter((_, j) => j !== i)));
   const move = (i, d) => {
     const next = [...items];
     [next[i], next[i + d]] = [next[i + d], next[i]];
