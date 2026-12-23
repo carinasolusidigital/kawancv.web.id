@@ -11,7 +11,7 @@
 create or replace function public.cvcms_slug_reserved(s text) returns boolean
 language sql immutable as $$
   select s = any (array[
-    'www', 'app', 'api', 'admin', 'dashboard', 'auth', 'login', 'signin', 'signup', 'daftar', 'masuk', 'billing',
+    'www', 'app', 'api', 'admin', 'users', 'user', 'dashboard', 'auth', 'login', 'signin', 'signup', 'daftar', 'masuk', 'billing',
     'mail', 'email', 'smtp', 'imap', 'ftp', 'ns1', 'ns2', 'cdn', 'static', 'assets', 'media', 'storage', 'files', 'img',
     'blog', 'docs', 'help', 'bantuan', 'support', 'status', 'about', 'tentang', 'pricing', 'harga', 'operator',
     'syarat', 'privasi', 'terms', 'privacy', 'legal', 'security', 'abuse', 'lapor', 'report', 'webmaster', 'postmaster',
@@ -45,6 +45,29 @@ alter table public.sites add column if not exists domain_verified_at timestamptz
 -- v4: paid period end (null on a paid plan = no end, set by the operator) and the one-time Pro trial.
 alter table public.sites add column if not exists pro_until timestamptz;
 alter table public.sites add column if not exists trial_used_at timestamptz;
+-- v12: no free-forever plan. Each account gets one 30-day trial with the free features; after that the site
+-- is not public until it's on Pro (content is kept). Sites that exist when v12 runs get 30 days from then.
+alter table public.sites add column if not exists trial_until timestamptz not null default now() + interval '30 days';
+create table if not exists public.trial_starts (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  started_at timestamptz not null default now()
+);
+alter table public.trial_starts enable row level security;
+revoke all on public.trial_starts from anon, authenticated;
+insert into public.trial_starts (user_id) select distinct owner_id from public.sites on conflict do nothing;
+
+-- The trial runs per account: a second (or re-created) site doesn't restart it.
+create or replace function public.cvcms_trial_site() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare t timestamptz;
+begin
+  insert into public.trial_starts (user_id) values (new.owner_id) on conflict do nothing;
+  select started_at + interval '30 days' into t from public.trial_starts where user_id = new.owner_id;
+  new.trial_until := t;
+  return new;
+end $$;
+drop trigger if exists sites_trial on public.sites;
+create trigger sites_trial before insert on public.sites for each row execute function public.cvcms_trial_site();
 
 -- v7: Agency plan (one subscription, up to 10 sites, all Pro) and client editors invited by link.
 create table if not exists public.agencies (
@@ -137,10 +160,12 @@ create trigger sites_touch_draft before update on public.sites
   for each row execute function public.cvcms_touch_draft();
 
 -- Helpers for policies that must look at sites the caller can't select (visitors, other tenants).
+-- Active = not suspended and publicly visible (v12: on Pro or in the trial). plpgsql: cvcms_live is defined below.
 create or replace function public.cvcms_site_active(p_site uuid) returns boolean
-language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.sites where id = p_site and status = 'active')
-$$;
+language plpgsql stable security definer set search_path = public as $$
+begin
+  return exists (select 1 from public.sites where id = p_site and status = 'active' and public.cvcms_live(plan, pro_until, trial_until));
+end $$;
 
 -- "Owns" = may work on the site's content: the owner or an invited editor. Owner-only checks use owner_id.
 create or replace function public.cvcms_owns_site(p_site uuid) returns boolean
@@ -161,6 +186,10 @@ $$;
 
 create or replace function public.cvcms_pro(p_plan text, p_until timestamptz) returns boolean
 language sql stable as $$ select p_plan <> 'free' and (p_until is null or p_until > now()) $$;
+
+-- Public = on Pro, or still in the trial.
+create or replace function public.cvcms_live(p_plan text, p_pro_until timestamptz, p_trial_until timestamptz) returns boolean
+language sql stable as $$ select public.cvcms_pro(p_plan, p_pro_until) or coalesce(p_trial_until > now(), false) $$;
 
 create or replace function public.cvcms_free_templates() returns text[]
 language sql immutable as $$ select array['developer', 'marketing', 'designer', 'education', 'health', 'student'] $$;
@@ -229,20 +258,8 @@ begin
   return t;
 end $$;
 
--- One 14-day Pro trial per site.
-create or replace function public.start_trial(p_site uuid) returns timestamptz
-language plpgsql security definer set search_path = public as $$
-declare t timestamptz;
-begin
-  update public.sites set plan = 'pro', pro_until = now() + interval '14 days', trial_used_at = now()
-   where id = p_site and owner_id = auth.uid() and status = 'active'
-     and trial_used_at is null and not public.cvcms_pro(plan, pro_until)
-  returning pro_until into t;
-  if t is null then
-    raise exception 'Masa coba sudah pernah dipakai.' using errcode = 'P0001';
-  end if;
-  return t;
-end $$;
+-- v12: the 14-day Pro trial is replaced by the 30-day trial above (trial_until).
+drop function if exists public.start_trial(uuid);
 
 -- What visitors get: the published content of an active site, by slug or custom domain.
 create or replace function public.get_public_site(p_key text)
@@ -253,20 +270,37 @@ language sql stable security definer set search_path = public as $$
          || coalesce((select jsonb_build_object('_brand', jsonb_build_object('name', a.brand_name, 'url', a.brand_url))
                         from public.agencies a
                        where a.user_id = s.owner_id and a.until > now() and coalesce(a.brand_name, '') <> ''), '{}'::jsonb)
+         -- v12: the active custom domain, for the canonical URL (null = <root>/<slug>)
+         || jsonb_build_object('_domain', case when s.custom_domain is not null and s.domain_verified_at is not null
+                                                 and public.cvcms_pro(s.plan, s.pro_until) then s.custom_domain end)
   from public.sites s
-  where s.status = 'active' and s.published is not null
+  where s.status = 'active' and s.published is not null and public.cvcms_live(s.plan, s.pro_until, s.trial_until)
     and (s.slug = lower(p_key)
       or (s.custom_domain = lower(p_key) and s.domain_verified_at is not null and public.cvcms_pro(s.plan, s.pro_until)))
   limit 1
 $$;
 
 revoke all on function public.cvcms_site_active(uuid), public.cvcms_owns_site(uuid), public.cvcms_owns_path(text),
-  public.publish_site(uuid), public.get_public_site(text), public.start_trial(uuid) from public;
-grant execute on function public.start_trial(uuid) to authenticated;
+  public.publish_site(uuid), public.get_public_site(text) from public;
 grant execute on function public.cvcms_site_active(uuid), public.cvcms_owns_site(uuid), public.cvcms_owns_path(text)
   to anon, authenticated;
 grant execute on function public.publish_site(uuid) to authenticated;
 grant execute on function public.get_public_site(text) to anon, authenticated;
+
+-- v12: every published site, for sitemap.xml (api/seo.js). Only what the public sites already show.
+create or replace function public.sitemap_sites()
+returns table (slug text, domain text, published_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select s.slug,
+         case when s.custom_domain is not null and s.domain_verified_at is not null and public.cvcms_pro(s.plan, s.pro_until)
+              then s.custom_domain end,
+         s.published_at
+    from public.sites s
+   where s.status = 'active' and s.published is not null and public.cvcms_live(s.plan, s.pro_until, s.trial_until)
+   order by s.published_at desc, s.slug
+$$;
+revoke all on function public.sitemap_sites() from public;
+grant execute on function public.sitemap_sites() to anon, authenticated;
 
 -- ---------- Revisions (snapshot of the previous published version, 30 per site) ----------
 
@@ -292,7 +326,8 @@ begin
     insert into public.site_revisions (site_id, data, created_at) values (old.id, old.published, coalesce(old.published_at, now()));
     delete from public.site_revisions
      where site_id = old.id
-       and id not in (select r.id from public.site_revisions r where r.site_id = old.id order by r.id desc limit 30);
+       and id not in (select r.id from public.site_revisions r where r.site_id = old.id order by r.id desc
+                       limit case when public.cvcms_pro(old.plan, old.pro_until) then 30 else 5 end); -- REVISIONS in plans.js
   end if;
   return new;
 end $$;
@@ -600,22 +635,22 @@ create table if not exists public.ai_usage (
 alter table public.ai_usage enable row level security;
 revoke all on public.ai_usage from anon, authenticated;
 
--- Takes one AI request from today's allowance; false once the limit is reached.
-create or replace function public.cvcms_ai_take(p_site uuid, p_limit int) returns boolean
+-- Takes one AI request from today's allowance (p_month: this calendar month's); false once the limit is reached.
+drop function if exists public.cvcms_ai_take(uuid, int); -- v12 added p_month
+create or replace function public.cvcms_ai_take(p_site uuid, p_limit int, p_month boolean default false) returns boolean
 language plpgsql security definer set search_path = public as $$
 declare n int;
 begin
+  perform pg_advisory_xact_lock(hashtext('ai:' || p_site)); -- two requests at once can't both take the last one
+  select coalesce(sum(count), 0) into n from public.ai_usage
+   where site_id = p_site and day >= case when p_month then date_trunc('month', current_date)::date else current_date end;
+  if n >= p_limit then return false; end if;
   insert into public.ai_usage (site_id, day, count) values (p_site, current_date, 1)
-  on conflict (site_id, day) do update set count = public.ai_usage.count + 1
-  returning count into n;
-  if n > p_limit then
-    update public.ai_usage set count = p_limit where site_id = p_site and day = current_date;
-    return false;
-  end if;
+  on conflict (site_id, day) do update set count = public.ai_usage.count + 1;
   return true;
 end $$;
-revoke all on function public.cvcms_ai_take(uuid, int) from public, anon, authenticated;
-grant execute on function public.cvcms_ai_take(uuid, int) to service_role;
+revoke all on function public.cvcms_ai_take(uuid, int, boolean) from public, anon, authenticated;
+grant execute on function public.cvcms_ai_take(uuid, int, boolean) to service_role;
 
 -- ---------- v6: showcase gallery (owner opts in, operator approves) ----------
 
@@ -632,6 +667,7 @@ language sql stable security definer set search_path = public as $$
          s.published #>> '{profile,name}', s.published #>> '{profile,role}', s.published #>> '{profile,photo}', s.published ->> 'template'
     from public.sites s
    where s.showcase and s.showcase_ok and s.status = 'active' and s.published is not null
+     and public.cvcms_live(s.plan, s.pro_until, s.trial_until)
    order by s.published_at desc
    limit 24
 $$;
@@ -856,10 +892,10 @@ grant execute on function public.bulk_create_sites(jsonb), public.my_sites_overv
 
 insert into storage.buckets (id, name, public) values ('media', 'media', true) on conflict (id) do nothing;
 
--- Storage quota per site (same as STORAGE_MB in src/lib/plans.js): free 200 MB, Pro 2 GB, Agency/Institution 5 GB.
+-- Storage quota per site (same as STORAGE_MB in src/lib/plans.js): free 50 MB, Pro 2 GB, Agency/Institution 5 GB.
 create or replace function public.cvcms_storage_quota(p_site text) returns bigint
 language sql stable security definer set search_path = public as $$
-  select (case when not public.cvcms_pro(s.plan, s.pro_until) then 200 when s.plan = 'business' then 5120 else 2048 end)::bigint * 1048576
+  select (case when not public.cvcms_pro(s.plan, s.pro_until) then 50 when s.plan = 'business' then 5120 else 2048 end)::bigint * 1048576
     from public.sites s where s.id::text = p_site
 $$;
 create or replace function public.cvcms_storage_used(p_site text) returns bigint
@@ -935,6 +971,13 @@ language sql stable security definer set search_path = public as $$
       from public.agencies a join auth.users u on u.id = a.user_id
      cross join (values ('7d', interval '7 days', interval '1 day'), ('1d', interval '1 day', interval '0 days')) k(kind, hi, lo)
      where a.until > now() + k.lo and a.until <= now() + k.hi
+    union all
+    -- v12: the 30-day trial ending (sites not on Pro); after it the site is no longer public.
+    select 'trial:' || s.id || ':' || k.kind || ':' || s.trial_until::date, u.email::text, k.kind, s.trial_until, s.slug, true
+      from public.sites s join auth.users u on u.id = s.owner_id
+     cross join (values ('7d', interval '7 days', interval '1 day'), ('1d', interval '1 day', interval '0 days')) k(kind, hi, lo)
+     where s.status = 'active' and not public.cvcms_pro(s.plan, s.pro_until)
+       and s.trial_until > now() + k.lo and s.trial_until <= now() + k.hi
   )
   select * from due where not exists (select 1 from public.reminders_sent r where r.key = due.key)
 $$;
@@ -964,6 +1007,102 @@ end $$;
 revoke all on function public.admin_metrics() from public;
 grant execute on function public.admin_metrics() to authenticated;
 
+-- ---------- v12: operator console — plan catalog, users, payments, revenue ----------
+
+-- Package names, descriptions and prices, edited by the operator. api/billing.js charges these; the seeds
+-- match DEFAULT_PLANS / PRICES in src/lib/plans.js (the fallback when this table can't be read).
+create table if not exists public.plan_catalog (
+  id text primary key check (id in ('pro', 'agency', 'institution')),
+  name text not null check (length(name) between 1 and 40),
+  description text not null default '' check (length(description) <= 300),
+  price_month int check (price_month is null or price_month >= 1000),
+  price_year int not null check (price_year >= 1000),
+  updated_at timestamptz not null default now()
+);
+insert into public.plan_catalog (id, name, description, price_month, price_year) values
+  ('pro', 'Pro', 'Semua template, domain sendiri, dua bahasa, dan statistik 1 tahun.', 29000, 249000),
+  ('agency', 'Agensi', 'Hingga 10 situs Pro dalam satu akun, undang klien sebagai editor.', 149000, 1490000),
+  ('institution', 'Institusi', '300 situs siswa, impor daftar siswa dari CSV, dan merek institusi.', null, 2500000)
+on conflict (id) do nothing;
+alter table public.plan_catalog enable row level security;
+revoke all on public.plan_catalog from anon, authenticated;
+grant select on public.plan_catalog to anon, authenticated;
+drop policy if exists "anyone reads the plan catalog" on public.plan_catalog;
+create policy "anyone reads the plan catalog" on public.plan_catalog for select using (true);
+
+create or replace function public.admin_set_plan(p_id text, p_name text, p_description text, p_month int, p_year int)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform public.cvcms_require_operator();
+  if p_id in ('pro', 'agency') and p_month is null then
+    raise exception 'Harga bulanan wajib diisi untuk paket ini.' using errcode = 'P0001';
+  end if;
+  update public.plan_catalog
+     set name = btrim(p_name), description = btrim(coalesce(p_description, '')),
+         price_month = case when p_id = 'institution' then null else p_month end, price_year = p_year, updated_at = now()
+   where id = p_id;
+  if not found then raise exception 'Paket tidak dikenal.' using errcode = 'P0001'; end if;
+end $$;
+
+-- Every account with its sites, Pro sites, total paid and Agency/Institution end.
+create or replace function public.admin_users(p_search text default '')
+returns table (user_id uuid, email text, signed_up_at timestamptz, last_sign_in_at timestamptz,
+               sites bigint, paid_sites bigint, paid_total bigint, agency_until timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+#variable_conflict use_column
+begin
+  perform public.cvcms_require_operator();
+  return query
+    select u.id, u.email::text, u.created_at, u.last_sign_in_at,
+           (select count(*) from public.sites s where s.owner_id = u.id),
+           (select count(*) from public.sites s where s.owner_id = u.id and public.cvcms_pro(s.plan, s.pro_until)),
+           (select coalesce(sum(p.amount), 0)::bigint from public.payments p join public.sites s on s.id = p.site_id
+             where s.owner_id = u.id and p.status = 'paid'),
+           (select a.until from public.agencies a where a.user_id = u.id)
+      from auth.users u
+     where coalesce(p_search, '') = '' or u.email ilike '%' || p_search || '%'
+     order by u.created_at desc
+     limit 500;
+end $$;
+
+-- Orders (every payment row, newest first); p_status '' = all.
+create or replace function public.admin_payments(p_status text default '')
+returns table (order_id text, created_at timestamptz, paid_at timestamptz, period text, amount int, status text, email text, slug text)
+language plpgsql stable security definer set search_path = public as $$
+#variable_conflict use_column
+begin
+  perform public.cvcms_require_operator();
+  return query
+    select p.order_id, p.created_at, p.paid_at, p.period, p.amount, p.status, u.email::text, s.slug
+      from public.payments p
+      left join public.sites s on s.id = p.site_id
+      left join auth.users u on u.id = s.owner_id
+     where coalesce(p_status, '') = '' or p.status = p_status
+     order by p.created_at desc
+     limit 500;
+end $$;
+
+-- Income per month, last 12 months (paid orders by payment date; pending by order date).
+create or replace function public.admin_revenue()
+returns table (month date, paid bigint, revenue bigint, pending bigint)
+language plpgsql stable security definer set search_path = public as $$
+#variable_conflict use_column
+begin
+  perform public.cvcms_require_operator();
+  return query
+    select date_trunc('month', coalesce(p.paid_at, p.created_at))::date,
+           count(*) filter (where p.status = 'paid'),
+           coalesce(sum(p.amount) filter (where p.status = 'paid'), 0)::bigint,
+           count(*) filter (where p.status = 'pending')
+      from public.payments p
+     where coalesce(p.paid_at, p.created_at) >= date_trunc('month', now()) - interval '11 months'
+     group by 1 order by 1 desc;
+end $$;
+revoke all on function public.admin_set_plan(text, text, text, int, int), public.admin_users(text),
+  public.admin_payments(text), public.admin_revenue() from public;
+grant execute on function public.admin_set_plan(text, text, text, int, int), public.admin_users(text),
+  public.admin_payments(text), public.admin_revenue() to authenticated;
+
 -- ---------- Server access (api/*, scripts/create-accounts.mjs) ----------
 -- The serverless functions use the secret (service_role) key. Newer Supabase projects no longer grant
 -- service_role access to new tables by default, so grant it here; RLS doesn't apply to it (BYPASSRLS).
@@ -971,5 +1110,5 @@ grant usage on schema public to service_role;
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 11 $$;
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 12 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { acceptInvite, checkSetup, getMySite } from "../lib/content";
-import { isSaas } from "../lib/edition";
+import { DASHBOARD, isSaas } from "../lib/edition";
 import { CreateSite, EnvGuide, Login, SetupWizard } from "./dashboard/Auth";
 import Editor from "./dashboard/Editor";
 import Onboarding from "./dashboard/Onboarding";
@@ -36,7 +36,7 @@ export default function Dashboard() {
     const load = invite
       ? acceptInvite(invite).catch((e) => getMySite().then((s) => (window.alert(e.message), s)))
       : getMySite();
-    if (invite) window.history.replaceState(null, "", "/admin");
+    if (invite) window.history.replaceState(null, "", DASHBOARD);
     load.then(setSite, (e) => setSiteErr(e.message));
   }, [userId]);
 
@@ -44,8 +44,9 @@ export default function Dashboard() {
   if (!setup || session === undefined) return <div className="page-loader"><span></span></div>;
   if (isSaas && wizard) return <ServiceDown message={setup.error} />;
   if (wizard) return <SetupWizard initial={setup} onDone={() => setWizard(false)} />;
-  if (!session) return <Login allowSignup={isSaas} />;
-  if (isSaas && window.location.pathname.startsWith("/admin/operator")) return <Operator />;
+  const operator = isSaas && window.location.pathname.startsWith("/admin"); // SaaS /admin = operator panel
+  if (!session) return <Login allowSignup={isSaas && !operator} />;
+  if (operator) return <Operator />;
   if (isSaas) {
     if (siteErr) return <ServiceDown message={siteErr} />;
     if (site === undefined) return <div className="page-loader"><span></span></div>;

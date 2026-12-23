@@ -27,8 +27,8 @@ const terms = [
     "Domain sendiri tetap milik Anda dan menjadi tanggung jawab Anda di penyedia domain. Domain yang tidak pernah diverifikasi dapat kami lepaskan.",
   ]],
   ["Paket dan pembayaran", [
-    "Paket Gratis dapat dipakai tanpa batas waktu dengan batasan fitur yang tertera di halaman harga. Paket Pro dibayar di muka per bulan atau per tahun lewat Midtrans dan tidak diperpanjang otomatis. Masa coba Pro diberikan satu kali per situs.",
-    "Saat masa Pro berakhir, situs tetap online dengan fitur Gratis. Isi Anda tidak dihapus, dan fitur Pro aktif lagi setelah Anda memperpanjang. Domain sendiri tidak menampilkan situs selama Pro tidak aktif.",
+    "Setiap akun mendapat satu masa coba gratis 30 hari sejak situs pertama dibuat, dengan batasan fitur yang tertera di halaman harga. Membuat ulang situs atau situs berikutnya tidak memulai masa coba baru. Paket Pro dibayar di muka per bulan atau per tahun lewat Midtrans dan tidak diperpanjang otomatis.",
+    "Setelah masa coba berakhir, atau saat masa Pro berakhir, situs tidak dapat dibuka publik sampai Anda membayar Pro. Kami mengirim email pengingat 7 hari dan 1 hari sebelumnya. Isi Anda tidak dihapus, dashboard tetap bisa dipakai, dan situs langsung tampil lagi setelah pembayaran. Domain sendiri hanya menampilkan situs selama Pro aktif.",
     "Pembayaran yang sudah berhasil tidak dapat dikembalikan, kecuali terjadi kesalahan tagihan atau layanan tidak dapat kami sediakan. Hubungi kami untuk pengajuan.",
     "Perubahan harga diumumkan lebih dulu dan tidak berlaku untuk masa yang sudah dibayar. Layanan diberikan apa adanya, tanpa jaminan ketersediaan 100%.",
     "Paket Agensi: satu akun dapat mengelola hingga 10 situs dan mengundang klien sebagai editor. Pemilik akun bertanggung jawab atas isi semua situsnya dan atas izin dari orang yang datanya ditampilkan. Editor dapat mengubah dan menerbitkan situs yang diundangkan, dan aksesnya dapat dicabut pemilik kapan saja.",

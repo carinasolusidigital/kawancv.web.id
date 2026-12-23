@@ -1,7 +1,7 @@
 import fs from "fs";
 import templates from "../data/templates";
 import { cvTemplates } from "../components/CvPage";
-import { AGENCY_SITES, INSTITUTION_SITES, FREE_CV_TEMPLATES, FREE_PORTFOLIO, FREE_TEMPLATES, PRICES, STORAGE_MB, VIDEO_EXT, isPro, isVideo, proViolations } from "./plans";
+import { AGENCY_SITES, INSTITUTION_SITES, FREE_CV_TEMPLATES, FREE_PORTFOLIO, FREE_TEMPLATES, PRICES, REVISIONS, DEFAULT_PLANS, catalogFrom, planName, STORAGE_MB, VIDEO_EXT, isPro, isVideo, proViolations } from "./plans";
 
 const sql = fs.readFileSync("supabase/saas/schema.sql", "utf8"); // vitest runs from the repo root
 const sqlArray = (fn) => {
@@ -14,6 +14,7 @@ test("free lists in plans.js match the SQL that enforces them, and name real tem
   expect(sqlArray("cvcms_free_cv_templates")).toEqual(FREE_CV_TEMPLATES);
   expect(sql).toContain(`> ${FREE_PORTFOLIO} then`);
   expect(sql).toContain(`'\\.(${VIDEO_EXT})([?#].*)?$'`);
+  expect(sql).toContain(`then ${REVISIONS.pro} else ${REVISIONS.free} end); -- REVISIONS`);
   expect(sql).toContain(`then ${STORAGE_MB.free} when s.plan = 'business' then ${STORAGE_MB.business} else ${STORAGE_MB.pro} end`);
   FREE_TEMPLATES.forEach((id) => expect(templates.some((t) => t.id === id)).toBe(true));
   FREE_CV_TEMPLATES.forEach((id) => expect(cvTemplates.some((t) => t.id === id)).toBe(true));
@@ -34,6 +35,19 @@ test("isPro", () => {
   expect(isPro({ plan: "pro", pro_until: null })).toBe(true); // operator, no end
   expect(isPro(null)).toBe(false);
   expect(isPro({})).toBe(false); // missing plan is never Pro
+});
+
+test("plan catalog seeds in the SQL match the JS defaults; rows override them", () => {
+  const { plans, prices } = catalogFrom([]);
+  expect(prices).toEqual(PRICES);
+  expect(sql).toContain(`('pro', '${DEFAULT_PLANS.pro.name}', '${DEFAULT_PLANS.pro.description}', ${PRICES.month}, ${PRICES.year})`);
+  expect(sql).toContain(`('agency', '${DEFAULT_PLANS.agency.name}', '${DEFAULT_PLANS.agency.description}', ${PRICES["agency-month"]}, ${PRICES["agency-year"]})`);
+  expect(sql).toContain(`('institution', '${DEFAULT_PLANS.institution.name}', '${DEFAULT_PLANS.institution.description}', null, ${PRICES["institution-year"]})`);
+  expect(plans.agency.name).toBe("Agensi");
+  const c = catalogFrom([{ id: "pro", name: "Premium", description: "", price_month: 39000, price_year: 349000 }, { id: "institution", name: "", price_month: null, price_year: 3000000 }]);
+  expect(c.prices).toMatchObject({ month: 39000, year: 349000, "agency-month": PRICES["agency-month"], "institution-year": 3000000 });
+  expect([c.plans.pro, c.plans.institution.name]).toEqual([{ name: "Premium", description: "" }, "Institusi"]);
+  expect(planName("year", c.plans)).toBe("Premium");
 });
 
 test("proViolations lists what needs Pro", () => {

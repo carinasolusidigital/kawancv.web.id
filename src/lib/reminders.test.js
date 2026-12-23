@@ -38,9 +38,16 @@ test("a failed email is not recorded, so tomorrow's run retries it", async () =>
   expect(w.state.recorded).toEqual(["agency:u2:7d:2027-01-08"]);
 });
 
+test("trial ending: the email says the site goes offline, content kept", () => {
+  const m = reminderEmail({ key: "trial:s3:7d:2027-01-08", kind: "7d", ends_at: "2027-01-08T00:00:00Z", subject: "citra", trial: true }, "kawancv.web.id");
+  expect(m.subject).toBe("Masa coba gratis untuk kawancv.web.id/citra berakhir dalam 7 hari");
+  expect(m.text).toContain("tidak bisa dibuka publik");
+});
+
 test("email text names the date and what happens after", () => {
   const m = reminderEmail({ ...due[0], trial: false }, "kawancv.web.id");
   expect(m.subject).toBe("Pro untuk kawancv.web.id/andi berakhir besok");
   expect(m.text).toContain("2 Januari 2027");
   expect(m.text).toContain("tidak dihapus");
+  expect(m.text).toContain("tidak bisa dibuka publik");
 });

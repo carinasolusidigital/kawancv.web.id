@@ -2,7 +2,7 @@
 // (payment notification). Prepaid: each paid order adds a month or a year of Pro.
 // env: { supabaseUrl, anonKey, serviceKey, midtransServerKey, midtransProduction }
 import { createHash, timingSafeEqual } from "node:crypto";
-import { PERIOD_LABEL, PRICES, planName } from "./plans.js";
+import { PERIOD_LABEL, PRICES, catalogFrom, planName } from "./plans.js";
 import { reply, supabaseAdmin } from "./server.js";
 
 const snapUrl = (env) => `https://app${env.midtransProduction ? "" : ".sandbox"}.midtrans.com/snap/v1/transactions`;
@@ -17,9 +17,12 @@ export async function handleCheckout({ token, body = {}, origin, site: siteId },
   if (!PRICES[period]) return reply(400, { error: "Pilih paket bulanan atau tahunan." });
   const site = await findSite(user, siteId, "id,slug,status");
   if (!site) return reply(404, { error: "Buat situs terlebih dahulu." });
-  if (site.status !== "active") return reply(403, { error: "Situs sedang dinonaktifkan." });
+  if (site.status === "suspended") return reply(403, { error: "Situs sedang dinonaktifkan." });
 
-  const amount = PRICES[period];
+  // Prices and names as the operator set them (plan_catalog); plans.js defaults if the table can't be read.
+  const cat = await sb("/rest/v1/plan_catalog?select=id,name,price_month,price_year");
+  const { plans, prices } = catalogFrom(cat.ok ? await cat.json() : []);
+  const amount = prices[period];
   const orderId = `kcv-${site.id.slice(0, 8)}-${Date.now().toString(36)}`;
   const saved = await sb("/rest/v1/payments", {
     method: "POST",
@@ -33,9 +36,9 @@ export async function handleCheckout({ token, body = {}, origin, site: siteId },
     headers: { Authorization: "Basic " + btoa(env.midtransServerKey + ":"), Accept: "application/json", "content-type": "application/json" },
     body: JSON.stringify({
       transaction_details: { order_id: orderId, gross_amount: amount },
-      item_details: [{ id: `pro-${period}`, price: amount, quantity: 1, name: `KawanCV ${planName(period)} ${PERIOD_LABEL[period]}` }],
+      item_details: [{ id: `pro-${period}`, price: amount, quantity: 1, name: `KawanCV ${planName(period, plans)} ${PERIOD_LABEL[period]}`.slice(0, 50) }],
       customer_details: { email: user.email },
-      callbacks: { finish: `${origin}/admin?bayar=selesai` },
+      callbacks: { finish: `${origin}/users?bayar=selesai` },
     }),
   });
   if (!snap.ok) return reply(502, { error: "Midtrans tidak dapat dihubungi. Coba lagi." });

@@ -1,5 +1,5 @@
 // Logic behind scripts/create-accounts.mjs (kept apart so tests can import it without running the CLI).
-// Admin: app_metadata.role = "operator" (panel /admin/operator).
+// Admin: app_metadata.role = "operator" (panel /admin).
 // Tester: an ordinary user with one site and a year of the Agency plan, so every Pro/Agency feature can be tried.
 // Passwords are random and printed once; running again resets them. Nothing is written to disk.
 import { randomBytes } from "node:crypto";

@@ -3,7 +3,7 @@
 // env: { supabaseUrl, anonKey, serviceKey, anthropicKey }; the Claude client is injected so tests can fake it.
 import Anthropic from "@anthropic-ai/sdk";
 import { betaJSONSchemaOutputFormat } from "@anthropic-ai/sdk/helpers/beta/json-schema";
-import { AI_DAILY, isPro } from "./plans.js";
+import { AI_PER, AI_QUOTA, isPro } from "./plans.js";
 import { reply, supabaseAdmin } from "./server.js";
 
 export const AI_MODEL = "claude-opus-5-5";
@@ -129,12 +129,13 @@ export async function handleAi({ token, body = {}, site: siteId }, env, f = fetc
   if (!user) return reply(401, { error: "Sesi berakhir. Silakan masuk lagi." });
   const site = await findSite(user, siteId, "id,status,plan,pro_until", true);
   if (!site) return reply(404, { error: "Buat situs terlebih dahulu." });
-  if (site.status !== "active") return reply(403, { error: "Situs sedang dinonaktifkan." });
-  const limit = isPro(site) ? AI_DAILY.pro : AI_DAILY.free;
-  const take = await sb("/rest/v1/rpc/cvcms_ai_take", { method: "POST", body: JSON.stringify({ p_site: site.id, p_limit: limit }) });
+  if (site.status === "suspended") return reply(403, { error: "Situs sedang dinonaktifkan." });
+  const pro = isPro(site);
+  const limit = pro ? AI_QUOTA.pro : AI_QUOTA.free;
+  const take = await sb("/rest/v1/rpc/cvcms_ai_take", { method: "POST", body: JSON.stringify({ p_site: site.id, p_limit: limit, p_month: !pro }) });
   if (!take.ok) return reply(502, { error: "Coba lagi sebentar." });
   if (!(await take.json())) {
-    return reply(429, { error: isPro(site) ? `Batas ${limit} permintaan AI hari ini tercapai. Coba lagi besok.` : `Paket Gratis: ${limit} permintaan AI per hari. Upgrade ke Pro untuk ${AI_DAILY.pro} per hari.` });
+    return reply(429, { error: pro ? `Batas ${limit} permintaan AI hari ini tercapai. Coba lagi besok.` : `Masa coba: ${limit} permintaan AI per ${AI_PER.free} sudah terpakai. Upgrade ke Pro untuk ${AI_QUOTA.pro} per ${AI_PER.pro}.` });
   }
 
   try {

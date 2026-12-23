@@ -216,6 +216,9 @@ reset role;
 update public.sites set plan = 'pro', pro_until = now() + interval '1 day' where slug = 'andi';
 set role anon;
 select t_ok((select count(*) from public.get_public_site('andi.com')) = 1, 'verified custom domain resolves to the site on Pro');
+select t_ok((select data ->> '_domain' from public.get_public_site('andi')) = 'andi.com', 'public data names the active domain (canonical URL)');
+select t_ok((select domain from public.sitemap_sites() where slug = 'andi') = 'andi.com'
+  and not exists (select 1 from public.sitemap_sites() where slug = 'budi'), 'sitemap lists published sites only, with their active domain');
 reset role;
 update public.sites set custom_domain = 'andi.net' where slug = 'andi';
 select t_ok((select domain_verified_at is null from public.sites where slug = 'andi'), 'changing the domain clears its verification');
@@ -355,19 +358,18 @@ do $$ begin
   raise exception 'FAIL: owner set own pro_until';
 exception when insufficient_privilege then raise notice 'ok - owners cannot extend Pro themselves';
 end $$;
-select t_ok(public.start_trial(current_setting('t.site_b')::uuid) > now() + interval '13 days', 'owner starts a 14-day Pro trial');
-select t_ok(public.publish_site(current_setting('t.site_b')::uuid) is not null, 'Pro (trial) publishes Pro features');
 do $$ begin
-  perform public.start_trial(current_setting('t.site_b')::uuid);
-  raise exception 'FAIL: second trial';
-exception when raise_exception then raise notice 'ok - only one trial per site';
+  update public.sites set trial_until = now() + interval '10 years' where id = current_setting('t.site_b')::uuid;
+  raise exception 'FAIL: owner extended own trial';
+exception when insufficient_privilege then raise notice 'ok - owners cannot extend their trial';
 end $$;
-select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
-do $$ begin
-  perform public.start_trial(current_setting('t.site_b')::uuid);
-  raise exception 'FAIL: trial on someone else''s site';
-exception when raise_exception then raise notice 'ok - cannot start a trial on another site';
-end $$;
+select t_ok((select trial_until between now() + interval '29 days' and now() + interval '31 days' from public.sites where slug = 'budi'),
+  'a new site gets a 30-day trial');
+reset role;
+update public.sites set plan = 'pro', pro_until = now() + interval '1 month' where slug = 'budi';
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+select t_ok(public.publish_site(current_setting('t.site_b')::uuid) is not null, 'Pro publishes Pro features');
 
 -- Pro ends: the published Pro content is shown with free features only
 reset role;
@@ -664,11 +666,11 @@ update public.sites set plan = 'free', pro_until = null, status = 'active' where
 insert into storage.objects (bucket_id, name, metadata) values ('media', current_setting('t.site_a') || '/big.mp4', '{"size": 210000000}');
 set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
-select t_ok((select used = 210000000 and quota = 200 * 1048576 from public.storage_usage(current_setting('t.site_a')::uuid)), 'owner sees storage use and quota');
+select t_ok((select used = 210000000 and quota = 50 * 1048576 from public.storage_usage(current_setting('t.site_a')::uuid)), 'owner sees storage use and quota');
 do $$ begin
   insert into storage.objects (bucket_id, name) values ('media', current_setting('t.site_a') || '/more.jpg');
   raise exception 'FAIL: upload over quota';
-exception when insufficient_privilege then raise notice 'ok - uploads stop at the free 200 MB quota';
+exception when insufficient_privilege then raise notice 'ok - uploads stop at the free 50 MB quota';
 end $$;
 reset role;
 update public.sites set plan = 'pro', pro_until = now() + interval '12 hours' where slug = 'andi';
@@ -730,6 +732,101 @@ select t_ok((select count(*) from public.cvcms_due_reminders() where kind = '7d'
 select t_ok((select count(*) from public.cvcms_due_reminders() where subject like 'siswa-%' or subject = 'eka-klien') = 0, 'agency sites get no reminder of their own');
 insert into public.reminders_sent (key) select key from public.cvcms_due_reminders();
 select t_ok((select count(*) from public.cvcms_due_reminders()) = 0, 'a sent reminder is not sent again');
+reset role;
+
+-- ---------- Free-plan limits: monthly AI, 5 revisions, idle sites hidden ----------
+update public.sites set plan = 'free', pro_until = null, status = 'active', draft = '{"template":"developer"}',
+  published = '{"v":"old"}', published_at = now() - interval '13 months' where slug = 'andi';
+update public.sites set updated_at = now() - interval '13 months' where slug = 'andi'; -- separately: a draft change resets it
+delete from public.site_visits where site_id = current_setting('t.site_a')::uuid;
+insert into public.ai_usage (site_id, day, count) values (current_setting('t.site_a')::uuid, date_trunc('month', current_date)::date, 1)
+  on conflict do nothing;
+set role service_role;
+select t_ok(public.cvcms_ai_take(current_setting('t.site_a')::uuid, 2, true) and not public.cvcms_ai_take(current_setting('t.site_a')::uuid, 2, true),
+  'free AI allowance counts the whole month');
+select t_ok((select count(*) from public.cvcms_due_reminders() where key like 'trial:%' and subject = 'andi') = 0, 'no trial reminder weeks before the end');
+reset role;
+update public.sites set trial_until = now() + interval '12 hours' where slug = 'andi';
+set role service_role;
+select t_ok((select count(*) from public.cvcms_due_reminders() where key like 'trial:%' and kind = '1d' and subject = 'andi' and trial) = 1,
+  'trial ending tomorrow is due for the 1-day reminder');
+reset role;
+update public.sites set trial_until = now() - interval '1 minute' where slug = 'andi';
+set role anon;
+select set_config('request.jwt.claims', '', false);
+select t_ok((select count(*) from public.get_public_site('andi')) = 0
+  and not exists (select 1 from public.sitemap_sites() where slug = 'andi'), 'after the trial a site without Pro is not public');
+do $$ begin
+  insert into public.site_messages (site_id, name, email, message) values (current_setting('t.site_a')::uuid, 'X', 'x@x.id', 'halo');
+  raise exception 'FAIL: message to an expired trial site';
+exception when insufficient_privilege then raise notice 'ok - an expired trial site takes no messages';
+end $$;
+reset role;
+update public.trial_starts set started_at = now() - interval '40 days' where user_id = 'aaaaaaaa-0000-0000-0000-000000000001';
+insert into public.sites (owner_id, slug) values ('aaaaaaaa-0000-0000-0000-000000000001', 'andi-baru');
+select t_ok((select trial_until < now() from public.sites where slug = 'andi-baru'), 'a new site does not restart the account''s trial');
+delete from public.sites where slug = 'andi-baru';
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select t_ok((select count(*) from public.sites where owner_id = auth.uid()) >= 1, 'owner still reaches the dashboard data after the trial');
+select public.publish_site(current_setting('t.site_a')::uuid);
+select t_ok((select count(*) from public.get_public_site('andi')) = 0, 'publishing does not make an expired trial public');
+reset role;
+update public.sites set plan = 'pro', pro_until = now() + interval '1 month' where slug = 'andi';
+set role anon;
+select t_ok((select count(*) from public.get_public_site('andi')) = 1, 'paying for Pro makes it public again');
+reset role;
+update public.sites set plan = 'free', pro_until = null where slug = 'andi';
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+do $$ begin
+  for i in 1..7 loop
+    update public.sites set draft = jsonb_build_object('n', i) where slug = 'andi';
+    perform public.publish_site(current_setting('t.site_a')::uuid);
+  end loop;
+end $$;
+select t_ok((select count(*) from public.site_revisions where site_id = current_setting('t.site_a')::uuid) = 5, 'free plan keeps 5 revisions');
+reset role;
+
+-- ---------- Operator console: plan catalog, users, payments, revenue ----------
+set role anon;
+select set_config('request.jwt.claims', '', false);
+select t_ok((select price_month from public.plan_catalog where id = 'pro') = 29000, 'anyone reads the plan catalog');
+do $$ begin
+  update public.plan_catalog set price_month = 1000 where id = 'pro';
+  raise exception 'FAIL: anon changed a price';
+exception when insufficient_privilege then raise notice 'ok - visitors cannot change prices';
+end $$;
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+do $$ begin
+  perform public.admin_set_plan('pro', 'Murah', '', 1000, 1000);
+  raise exception 'FAIL: user set a price';
+exception when insufficient_privilege then raise notice 'ok - only operators set prices';
+end $$;
+do $$ begin
+  perform public.admin_users();
+  raise exception 'FAIL: user listed users';
+exception when insufficient_privilege then raise notice 'ok - users, payments and revenue are for operators only';
+end $$;
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+select public.admin_set_plan('pro', ' Pro Plus ', 'Paket lengkap', 39000, 349000);
+select t_ok((select name = 'Pro Plus' and price_month = 39000 and price_year = 349000 from public.plan_catalog where id = 'pro'), 'operator sets name, description and prices');
+do $$ begin
+  perform public.admin_set_plan('pro', 'Pro', '', 500, 349000);
+  raise exception 'FAIL: price below minimum';
+exception when check_violation then raise notice 'ok - prices below Rp1.000 are refused';
+end $$;
+do $$ begin
+  perform public.admin_set_plan('agency', 'Agensi', '', null, 1490000);
+  raise exception 'FAIL: agency without monthly price';
+exception when sqlstate 'P0001' then raise notice 'ok - monthly plans need a monthly price';
+end $$;
+select t_ok((select count(*) from public.admin_users() where email = 'andi@contoh.com' and sites >= 1) = 1, 'operator lists users with their sites');
+select t_ok((select count(*) from public.admin_payments('paid')) >= 1 and (select count(*) from public.admin_payments()) >= (select count(*) from public.admin_payments('paid')),
+  'operator lists orders, filterable by status');
+select t_ok((select coalesce(sum(revenue), 0) from public.admin_revenue()) > 0, 'operator sees income per month');
+select public.admin_set_plan('pro', 'Pro', 'Semua template, domain sendiri, dua bahasa, dan statistik 1 tahun.', 29000, 249000);
 reset role;
 
 -- ---------- Deleting a site removes its data ----------

@@ -72,7 +72,7 @@ export default function DomainSettings({ notify, onChange, go }) {
           <div className="trial-box">
             <div>
               <strong><i className="bi bi-gem"></i> Domain sendiri khusus Pro</strong>
-              <small>Coba Pro gratis 14 hari, atau upgrade mulai Rp29.000 per bulan.</small>
+              <small>Upgrade ke Pro mulai Rp29.000 per bulan.</small>
             </div>
             <Button className="btn-save" onClick={() => go("plan")}>Lihat paket</Button>
           </div>

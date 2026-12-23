@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Badge, Button, Form, Spinner } from "react-bootstrap";
 import { aiAssist, currentSite, writePreview } from "../../lib/content";
 import { applyImport, applyTailor, applyTranslation, cvText, tailorInput, translatable } from "../../lib/aiContent";
-import { AI_DAILY, isPro } from "../../lib/plans";
+import { AI_PER, AI_QUOTA, isPro } from "../../lib/plans";
 import { MB, Panel } from "./ui";
 
 // SaaS: Claude-powered helpers. Every result only changes the unsaved editor content; the owner reviews, then saves.
@@ -86,8 +86,8 @@ export default function AiAssistant({ content, setContent, notify, go }) {
       {!pro && (
         <div className="trial-box mb-3">
           <div>
-            <strong><i className="bi bi-stars"></i> Paket Gratis: {AI_DAILY.free} permintaan AI per hari</strong>
-            <small>Pro mendapat {AI_DAILY.pro} per hari, dan versi Inggris hasil terjemahan hanya tampil di situs Pro.</small>
+            <strong><i className="bi bi-stars"></i> Masa coba: {AI_QUOTA.free} permintaan AI per {AI_PER.free}</strong>
+            <small>Pro mendapat {AI_QUOTA.pro} per {AI_PER.pro}, dan versi Inggris hasil terjemahan hanya tampil di situs Pro.</small>
           </div>
           <Button className="btn-save" onClick={() => go("plan")}>Lihat paket</Button>
         </div>

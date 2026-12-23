@@ -3,7 +3,7 @@ import { Button, Form, Spinner } from "react-bootstrap";
 import { supabase } from "../../lib/supabase";
 import { AVATAR as Foto, countUnread, currentSite, getMySite, loadContent, publishSite, publishState, saveContent, updateSite, writePreview, getAgency, mySiteList, siteBrand, switchSite } from "../../lib/content";
 import { FREE_TEMPLATES, isPro, proViolations } from "../../lib/plans";
-import { isSaas, ROOT_DOMAIN } from "../../lib/edition";
+import { DASHBOARD, isSaas, ROOT_DOMAIN } from "../../lib/edition";
 import { siteUrl } from "../../lib/tenant";
 import defaultContent from "../../data/defaultContent";
 import templates, { getTemplate, heroDims, heroLabels, heroSettings, resolveTemplate, templateGroups } from "../../data/templates";
@@ -50,7 +50,7 @@ export default function Editor({ session, onAddSite }) {
   // Back from the Midtrans payment page: Midtrans notifies our server separately, so re-read the plan shortly.
   useEffect(() => {
     if (!isSaas || !new URLSearchParams(window.location.search).has("bayar")) return;
-    window.history.replaceState(null, "", "/admin");
+    window.history.replaceState(null, "", DASHBOARD);
     setActive("plan");
     setToast({ variant: "success", text: "Terima kasih! Pembayaran sedang dikonfirmasi; paket diperbarui dalam beberapa saat." });
     const t = setTimeout(() => getMySite().then(setSite, () => {}), 5000);
@@ -163,7 +163,7 @@ export default function Editor({ session, onAddSite }) {
     }
   };
   const pubState = isSaas ? (dirty ? "dirty" : publishState(site)) : null;
-  const pubLabel = { dirty: "Ada perubahan belum disimpan", never: "Belum diterbitkan", changes: "Ada perubahan belum terbit", live: "Sudah terbit" }[pubState];
+  const pubLabel = { dirty: "Ada perubahan belum disimpan", never: "Belum diterbitkan", changes: "Ada perubahan belum terbit", live: "Sudah terbit", offline: "Masa coba habis: situs tidak tampil publik. Upgrade ke Pro" }[pubState];
   const pro = isSaas && isPro(site);
   const needsPro = isSaas && !pro && content ? proViolations(content) : [];
   const publicUrl = isSaas ? siteUrl(site.slug, ROOT_DOMAIN, site.domain_verified_at ? site.custom_domain : null) : "/";
@@ -240,6 +240,11 @@ export default function Editor({ session, onAddSite }) {
             <a href={publicUrl} target="_blank" rel="noopener noreferrer" className="publish-url" title="Buka situs Anda">
               {publicUrl.replace(/^https?:\/\//, "")} <i className="bi bi-box-arrow-up-right"></i>
             </a>
+            {pubState === "offline" && (
+              <button type="button" className="publish-warn" onClick={() => go("plan")}>
+                <i className="bi bi-gem"></i> Isi tetap tersimpan. Upgrade ke Pro agar situs tampil lagi →
+              </button>
+            )}
             {needsPro.length > 0 && (
               <button type="button" className="publish-warn" onClick={() => go("plan")}>
                 <i className="bi bi-gem"></i> Pakai fitur Pro: {needsPro.join(", ")}. Lihat paket →

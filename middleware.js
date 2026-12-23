@@ -1,7 +1,7 @@
 // Vercel Edge Middleware: give link-preview bots real title/description/og tags for "/".
 // Browsers skip it entirely; any failure falls through to the static page.
 import { BOT_RE, injectMeta } from "./src/lib/seo.js";
-import { tenantKey } from "./src/lib/tenant.js";
+import { canonicalUrl, tenantKey } from "./src/lib/tenant.js";
 
 export const config = { matcher: ["/", "/:slug"] }; // a site: own domain "/", or <root>/<slug>
 
@@ -31,7 +31,9 @@ export default async function middleware(request) {
       siteContent(url, key, request),
     ]);
     if (!content) return;
-    return new Response(injectMeta(page, content, origin, new URL(request.url).pathname), {
+    const u = new URL(request.url);
+    const url = process.env.VITE_EDITION === "saas" ? canonicalUrl(u.host, process.env.VITE_SAAS_ROOT_DOMAIN, u.pathname, content._domain) : origin + u.pathname;
+    return new Response(injectMeta(page, content, origin, url), {
       headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=0, s-maxage=300" },
     });
   } catch {

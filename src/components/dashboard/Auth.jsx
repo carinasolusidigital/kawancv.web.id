@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Button, Form, Spinner } from "react-bootstrap";
 import { supabase } from "../../lib/supabase";
 import { EMAIL_RE, SLUG_RE, buildSetupSql, checkSetup, createSite, projectRef, rememberReferral } from "../../lib/content";
-import { ROOT_DOMAIN } from "../../lib/edition";
+import { DASHBOARD, ROOT_DOMAIN } from "../../lib/edition";
 import { CopyButton } from "./ui";
 
 // allowSignup: SaaS edition, where anyone may create an account.
@@ -17,7 +17,8 @@ export function Login({ allowSignup = false }) {
     if (allowSignup) rememberReferral();
   }, []);
   const [sent, setSent] = useState(""); // "confirm" (sign-up) | "link" (magic link)
-  const redirectTo = window.location.origin + "/admin";
+  // Back to where they signed in: the operator panel (/admin) or the owners' dashboard.
+  const redirectTo = window.location.origin + (window.location.pathname.startsWith("/admin") ? "/admin" : DASHBOARD);
 
   const magicLink = async () => {
     setErr("");
@@ -181,7 +182,7 @@ export function SetupWizard({ initial, onDone }) {
     const { data, error } = await supabase.auth.signUp({
       email: cleanEmail,
       password,
-      options: { emailRedirectTo: window.location.origin + "/admin" },
+      options: { emailRedirectTo: window.location.origin + DASHBOARD },
     });
     setBusy(false);
     if (error) {

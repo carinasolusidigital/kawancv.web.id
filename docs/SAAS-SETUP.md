@@ -6,7 +6,7 @@ Edisi self-host (yang dijual sebagai lisensi) tetap bekerja seperti biasa selama
 ## 1. Supabase
 1. Buat proyek Supabase **baru**, terpisah dari situs pribadi atau instalasi self-host mana pun.
 2. SQL Editor → tempel isi `supabase/saas/schema.sql` → **Run**. Aman dijalankan ulang.
-3. Authentication → URL Configuration: isi **Site URL** dengan `https://app.kawancv.web.id` dan tambahkan `https://app.kawancv.web.id/admin` di Redirect URLs.
+3. Authentication → URL Configuration: isi **Site URL** dengan `https://app.kawancv.web.id` dan tambahkan `https://app.kawancv.web.id/users` dan `https://app.kawancv.web.id/admin` di Redirect URLs.
 4. Authentication → Sign In / Providers: biarkan pendaftaran email **aktif** dan konfirmasi email **wajib**. Tautan masuk lewat email (magic link) ikut aktif bersama provider Email.
 5. Login hanya email + password dan magic link. Biarkan provider Google (dan OAuth lain) nonaktif di Authentication → Sign In / Providers.
 6. Email: pengiriman email bawaan Supabase dibatasi beberapa email per jam. Sebelum beta, pasang SMTP sendiri (Authentication → Emails → SMTP), misalnya Resend atau Brevo.
@@ -42,7 +42,7 @@ Domains: tambahkan `kawancv.web.id` dan `app.kawancv.web.id`. Situs pengguna ada
 1. Daftar di Midtrans dan selesaikan verifikasi bisnis untuk mode produksi. Mulai dengan sandbox (kunci berawalan `SB-`).
 2. Settings → Configuration:
    - **Payment Notification URL**: `https://app.kawancv.web.id/api/midtrans`
-   - **Finish Redirect URL**: `https://app.kawancv.web.id/admin?bayar=selesai` (dikirim juga per transaksi)
+   - **Finish Redirect URL**: `https://app.kawancv.web.id/users?bayar=selesai` (dikirim juga per transaksi)
 3. Isi `MIDTRANS_SERVER_KEY` (dan `MIDTRANS_PRODUCTION=true` saat siap), lalu redeploy.
 4. Coba di sandbox: menu **Paket** → bayar → pakai simulator pembayaran Midtrans. Status di Riwayat pembayaran berubah menjadi Lunas, dan masa Pro bertambah.
 
@@ -56,18 +56,20 @@ Cara kerja: prabayar. Setiap pesanan yang lunas menambah 1 bulan (Rp29.000) atau
    - Type **HTTP Request**, method POST, URL `https://app.kawancv.web.id/api/notify`
    - HTTP Headers: `Authorization` = `Bearer <NOTIFY_WEBHOOK_SECRET>`
 4. Email hanya dikirim untuk situs Pro. Reply-To diisi email pengunjung, jadi pemilik situs bisa langsung membalas. Pemilik bisa mematikannya di menu Fitur → Notifikasi email.
-5. Pengingat paket berakhir: isi `CRON_SECRET` di Vercel. Vercel Cron (`vercel.json` → `crons`) memanggil `/api/cron` setiap hari pukul 08.00 WIB dan mengirim email 7 hari dan 1 hari sebelum Pro, masa coba, atau paket Agensi/Institusi berakhir. Setiap pengingat hanya dikirim sekali (tabel `reminders_sent`); yang gagal dicoba lagi besoknya.
+5. Pengingat paket berakhir: isi `CRON_SECRET` di Vercel. Vercel Cron (`vercel.json` → `crons`) memanggil `/api/cron` setiap hari pukul 08.00 WIB dan mengirim email 7 hari dan 1 hari sebelum Pro, masa coba, atau paket Agensi/Institusi berakhir. Setiap pengingat hanya dikirim sekali (tabel `reminders_sent`); yang gagal dicoba lagi besoknya. Cron yang sama mengingatkan 7 hari dan 1 hari sebelum masa coba gratis 30 hari berakhir.
+
+Masa coba (skema v12): tidak ada paket gratis selamanya. Setiap akun mendapat 30 hari (`sites.trial_until`, dihitung per akun lewat tabel `trial_starts`) dengan fitur dasar. Setelah itu situs tanpa Pro tidak tampil publik (`get_public_site`, sitemap, galeri, formulir kontak), tetapi isi dan dashboard tetap ada. Situs yang sudah ada saat v12 dijalankan mendapat 30 hari sejak saat itu. Coba Pro 14 hari dihapus.
 
 ## 2d. Asisten AI (Claude)
 1. Buat API key di Claude Console (console.anthropic.com → API Keys), isi `ANTHROPIC_API_KEY` di Vercel, lalu redeploy.
 2. Jalankan ulang `supabase/saas/schema.sql` (versi 6; v5 menambah `ai_usage` dan `site_events`, v6 menambah galeri dan referral).
-3. Kuota per situs per hari ada di `AI_DAILY` (`src/lib/plans.js`): Gratis 3, Pro 30. Model di `AI_MODEL` (`src/lib/ai.js`), sekarang `claude-opus-5-5`, dengan fallback sisi server bila permintaan ditolak filter keamanan.
+3. Kuota per situs ada di `AI_QUOTA` (`src/lib/plans.js`): Gratis 5 per bulan kalender, Pro 30 per hari. Model di `AI_MODEL` (`src/lib/ai.js`), sekarang `claude-opus-5-5`, dengan fallback sisi server bila permintaan ditolak filter keamanan.
 4. Pasang batas pengeluaran bulanan di Claude Console (Limits) sebagai pengaman biaya.
 
 ## 2e. Paket Agensi dan API publik
 - Tidak ada pengaturan tambahan: Agensi memakai Midtrans yang sama. Jalankan ulang `supabase/saas/schema.sql` (versi 7).
 - Setelah pembayaran Agensi lunas, masa Agensi akun bertambah (tabel `agencies`) dan semua situs milik akun itu menjadi plan `business` sampai tanggal tersebut. Situs baru yang dibuat selama Agensi aktif langsung Pro. Batas: 10 situs (`cvcms_site_limit`, `AGENCY_SITES`). Kalau Agensi berakhir, situs tetap ada tetapi kembali ke fitur Gratis dan tidak bisa menambah situs.
-- Undangan klien: pemilik membuat tautan `app.kawancv.web.id/admin?undangan=<token>` (sekali pakai, 7 hari). Editor bisa mengubah draf, mengunggah file, membaca pesan dan statistik, menerbitkan, dan memakai Asisten AI. Pembayaran, domain, tim, dan hapus situs hanya untuk pemilik.
+- Undangan klien: pemilik membuat tautan `app.kawancv.web.id/users?undangan=<token>` (sekali pakai, 7 hari). Editor bisa mengubah draf, mengunggah file, membaca pesan dan statistik, menerbitkan, dan memakai Asisten AI. Pembayaran, domain, tim, dan hapus situs hanya untuk pemilik.
 - Institusi (v9): pembayaran `institution-year` menaikkan batas akun menjadi 300 situs (`agencies.max_sites`). Impor CSV memakai `bulk_create_sites` (maks. 300 baris sekali impor) dan membuat tautan undangan yang berlaku 30 hari. "Serahkan situs" (`transfer_site`) memindahkan kepemilikan ke salah satu editor situs itu; domain sendiri harus dilepas dulu.
 - White-label: nama/tautan di `agencies.brand_name`/`brand_url` (pemilik bisa mengubahnya, tautan wajib https). `get_public_site` menyertakannya sebagai `_brand` selama paket aktif.
 - API publik: `GET https://app.kawancv.web.id/api/v1/profile?site=andi` (atau `?site=cv.andi.com`) mengembalikan nama, profesi, ringkasan, keahlian, tools, pengalaman, pendidikan, sertifikat, bahasa, email, media sosial, dan tautan situs/CV. Hanya situs yang terbit dan aktif; nomor telepon tidak disertakan.
@@ -75,14 +77,16 @@ Cara kerja: prabayar. Setiap pesanan yang lunas menambah 1 bulan (Rp29.000) atau
 ## 3. Alamat
 | Alamat | Isi |
 |---|---|
-| `app.kawancv.web.id/admin` | Daftar, masuk, dan dashboard pengguna |
+| `app.kawancv.web.id/users` | Daftar, masuk, dan dashboard pengguna |
 | `kawancv.web.id/<slug>` | Situs publik pengguna (versi yang sudah diterbitkan) |
 | `kawancv.web.id/<slug>/cv` | CV pengguna |
 | `kawancv.web.id` | Halaman pemasaran (juga tampil di `app.kawancv.web.id/`) |
 | `/syarat`, `/privasi` | Syarat & Ketentuan dan Kebijakan Privasi (di domain mana pun) |
-| `app.kawancv.web.id/admin/operator` | Panel operator (khusus akun operator) |
+| `app.kawancv.web.id/admin` | Panel admin KawanCV (khusus akun operator). Tautan lama `/admin?undangan=…`, `?daftar`, `?ref=`, `?bayar=` dialihkan ke `/users`, dan `/admin/operator` ke `/admin` |
 
 Domain sendiri: pengguna membuka menu **Domain** di dashboard, mengetik domainnya, lalu menambahkan catatan DNS yang ditampilkan (A `@` → IP Vercel dan CNAME `www` untuk domain utama; CNAME ke Vercel untuk subdomain; TXT bila Vercel meminta verifikasi). Tombol "Periksa lagi" menandai domain aktif setelah DNS benar; baru saat itu domain melayani situs. SSL dipasang otomatis oleh Vercel.
+
+SEO: `/robots.txt` dan `/sitemap.xml` dibuat per domain oleh `api/seo.js`. Sitemap `kawancv.web.id` memuat semua situs terbit (`/<slug>` dan `/<slug>/cv`); situs dengan domain sendiri aktif masuk sitemap domainnya sendiri. Setiap halaman situs memasang tag canonical ke alamat utamanya (domain sendiri bila aktif), dan `app.kawancv.web.id` tidak diindeks.
 
 Untuk mencoba tanpa domain: `http://localhost:3000/<slug>` atau `http://localhost:3000/?site=<slug>`.
 
@@ -98,11 +102,17 @@ Atau manual, jadikan akun Anda operator (sekali saja, lalu keluar dan masuk lagi
 ```sql
 update auth.users set raw_app_meta_data = raw_app_meta_data || '{"role":"operator"}' where email = 'email-anda@contoh.com';
 ```
-Panel operator di `/admin/operator` berisi daftar akun dan situs (cari email, alamat, atau domain), tombol Nonaktifkan/Aktifkan situs, dan laporan penyalahgunaan dari tombol "Laporkan situs ini" di footer setiap situs. Situs yang dinonaktifkan langsung hilang dari publik, dan pemiliknya tidak bisa menerbitkan.
+Panel admin di `/admin` berisi daftar akun dan situs (cari email, alamat, atau domain), tombol Nonaktifkan/Aktifkan situs, dan laporan penyalahgunaan dari tombol "Laporkan situs ini" di footer setiap situs. Situs yang dinonaktifkan langsung hilang dari publik, dan pemiliknya tidak bisa menerbitkan.
+
+Tab lain di panel operator:
+- **Ringkasan**: angka utama (akun, situs, Pro, pendapatan 30 hari, kunjungan, AI) dan tabel penghasilan per bulan 12 bulan terakhir.
+- **Pengguna**: semua akun dengan tanggal daftar, terakhir masuk, jumlah situs, situs Pro, total bayar, dan masa Agensi/Institusi.
+- **Pembayaran**: semua pesanan (menunggu, lunas, gagal, kedaluwarsa) dengan akun dan situsnya, total lunas, dan tombol Unduh CSV untuk pembukuan.
+- **Harga**: nama paket, deskripsi, dan harga bulanan/tahunan Pro, Agensi, dan Institusi (tabel `plan_catalog`). Perubahan langsung tampil di halaman depan dan menu Paket dan dipakai untuk pesanan baru; pesanan lama tetap dengan harganya. `PRICES` dan `DEFAULT_PLANS` di `src/lib/plans.js` hanya cadangan bila tabel tidak terbaca.
 
 Tab **Galeri**: situs yang pemiliknya memilih "Ikut galeri" (menu Fitur Situs) menunggu persetujuan di sini, dan baru tampil di bagian "Contoh situs pengguna" di halaman pemasaran setelah Anda klik Setujui. Bagian itu tersembunyi selama galeri kosong.
 
-Referral: tautan ajak teman ada di menu **Paket** (`app.kawancv.web.id/admin?daftar&ref=<slug>`). Perujuk mendapat 1 bulan Pro saat situs yang dirujuk membayar pertama kali, sekali per situs. Perujuk dicatat saat situs dibuat, paling lambat 30 hari setelahnya, dan tidak bisa merujuk diri sendiri.
+Referral: tautan ajak teman ada di menu **Paket** (`app.kawancv.web.id/users?daftar&ref=<slug>`). Perujuk mendapat 1 bulan Pro saat situs yang dirujuk membayar pertama kali, sekali per situs. Perujuk dicatat saat situs dibuat, paling lambat 30 hari setelahnya, dan tidak bisa merujuk diri sendiri.
 
 Tindakan lain masih lewat SQL Editor:
 ```sql
@@ -160,11 +170,15 @@ Centang semuanya sebelum mengundang pengguna pertama.
 - [ ] Syarat & Ketentuan dan Kebijakan Privasi ditinjau ahli hukum (UU PDP), termasuk bagian AI, pembayaran, dan Agensi/Institusi.
 - [ ] Kotak surat `halo@kawancv.web.id` aktif dan dipantau.
 
+**Mesin pencari**
+- [ ] Google Search Console: tambahkan properti domain `kawancv.web.id`, lalu kirim `https://kawancv.web.id/sitemap.xml`.
+- [ ] Buka `https://kawancv.web.id/robots.txt` dan `https://app.kawancv.web.id/robots.txt` (yang kedua harus `Disallow: /`).
+
 **Uji alur nyata (di produksi, dengan akun tester)**
 - [ ] Daftar → verifikasi email → pilih alamat → terbit → buka `kawancv.web.id/<slug>` dan `/<slug>/cv`.
 - [ ] Kirim pesan dari formulir kontak; email notifikasi masuk (situs Pro).
 - [ ] Bayar Pro 1 bulan dengan nominal asli; status menjadi Lunas, kuitansi bisa dicetak.
 - [ ] Hubungkan domain sendiri, tombol "Periksa lagi" menandainya aktif.
 - [ ] Bagikan tautan situs di WhatsApp: pratinjau menampilkan nama dan foto.
-- [ ] Akun Gratis: unggah video ditolak, unggahan melebihi 200 MB ditolak.
+- [ ] Akun Gratis: unggah video ditolak, unggahan melebihi 50 MB ditolak.
 - [ ] Panel operator: tab Ringkasan terisi, suspend dan aktifkan kembali situs tester.

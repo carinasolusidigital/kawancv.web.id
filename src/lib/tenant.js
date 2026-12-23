@@ -3,7 +3,7 @@
 // Sites live at <root>/<slug> (kawancv.web.id/andi, /andi/cv); custom domains at their own host.
 const APP_SUBDOMAINS = ["www", "app"];
 // First path segments the app itself uses; schema.sql reserves them as slugs too.
-export const APP_PATHS = ["admin", "cv", "syarat", "privasi", "api"];
+export const APP_PATHS = ["admin", "users", "cv", "syarat", "privasi", "api"];
 
 export function pathSlug(path = "") {
   const seg = String(path).split("/")[1]?.toLowerCase() || "";
@@ -49,13 +49,23 @@ export function siteUrl(slug, root, customDomain) {
   return root ? `https://${root}/${slug}` : `/${slug}`;
 }
 
+// The one address search engines should index for this page: the site's active custom domain when it has
+// one (domain from get_public_site's _domain), else <root>/<slug>, else this host. Keeps the sub-path (/cv).
+export function canonicalUrl(host, root, path = "/", domain) {
+  const base = siteBase(host, root, path);
+  const sub = String(path).slice(base.length).replace(/\/+$/, "");
+  if (domain) return `https://${domain}${sub || "/"}`;
+  if (base && root) return siteUrl(base.slice(1), root) + sub;
+  return `https://${String(host).toLowerCase().split(":")[0].replace(/^www\./, "")}${sub || "/"}`;
+}
+
 // The address as people read it: "kawancv.web.id/andi" or "andi.com".
 export const siteLabel = (slug, root, customDomain) => customDomain || `${root}/${slug}`;
 
-// The dashboard lives on app.<root> (one auth origin, matching Supabase's redirect URLs).
-// Elsewhere (custom domains, localhost, previews) stay on the same origin.
-export function adminUrl(host, root) {
+// Where site owners manage their site. SaaS: /users on app.<root> (one auth origin, matching Supabase's
+// redirect URLs; /admin there is the KawanCV operator panel). Self-host (no root): /admin, the owner's own.
+export function dashboardUrl(host, root) {
   const h = String(host || "").toLowerCase().split(":")[0];
   const r = String(root || "").toLowerCase();
-  return r && (h === r || h.endsWith("." + r)) ? `https://app.${r}/admin` : "/admin";
+  return r && (h === r || h.endsWith("." + r)) ? `https://app.${r}/users` : r ? "/users" : "/admin";
 }

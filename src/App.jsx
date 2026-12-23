@@ -4,7 +4,7 @@ import Header from "./components/Header";
 import { applyLook, isPreview, loadPublicContent, localize, NOT_FOUND, PREVIEW_KEY, readPreview, trackVisit } from "./lib/content";
 import strings, { getLang } from "./data/i18n";
 import { ROOT_DOMAIN } from "./lib/edition";
-import { adminUrl } from "./lib/tenant";
+import { dashboardUrl } from "./lib/tenant";
 
 function App() {
   const [raw, setRaw] = useState(null);
@@ -57,7 +57,7 @@ function App() {
           <i className="bi bi-signpost-split"></i>
           <h1>{strings[lang].notFoundTitle}</h1>
           <p>{strings[lang].notFoundText}</p>
-          <a href={adminUrl(window.location.host, ROOT_DOMAIN)} className="btn-primary-modern">
+          <a href={dashboardUrl(window.location.host, ROOT_DOMAIN)} className="btn-primary-modern">
             <i className="bi bi-stars"></i> {strings[lang].notFoundCta}
           </a>
         </div>

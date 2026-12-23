@@ -13,15 +13,46 @@ export const PERIOD_LABEL = { month: "1 bulan", year: "1 tahun", "agency-month":
 // Sites per account on these plans; the SQL (cvcms_apply_payment) sets the same numbers.
 export const AGENCY_SITES = 10;
 export const INSTITUTION_SITES = 300;
-export const planName = (period = "") => (period.startsWith("institution") ? "Institusi" : period.startsWith("agency") ? "Agensi" : "Pro");
-export const TRIAL_DAYS = 14;
-// shortcut: flat daily AI allowance per site; move to per-plan credits if AI cost per user gets too high.
-export const AI_DAILY = { free: 3, pro: 30 };
+// Package names, descriptions and prices are edited by the operator (table plan_catalog, panel Harga).
+// These defaults are what the SQL seeds, and the fallback when the table can't be read.
+export const DEFAULT_PLANS = {
+  pro: { name: "Pro", description: "Semua template, domain sendiri, dua bahasa, dan statistik 1 tahun." },
+  agency: { name: "Agensi", description: `Hingga ${AGENCY_SITES} situs Pro dalam satu akun, undang klien sebagai editor.` },
+  institution: { name: "Institusi", description: `${INSTITUTION_SITES} situs siswa, impor daftar siswa dari CSV, dan merek institusi.` },
+};
+export const planOf = (period = "") => (period.startsWith("institution") ? "institution" : period.startsWith("agency") ? "agency" : "pro");
+// plan_catalog rows -> { plans: {pro: {name, description}, ...}, prices: {month: 29000, ...} }, defaults filled in.
+export function catalogFrom(rows) {
+  const byId = Object.fromEntries((Array.isArray(rows) ? rows : []).map((r) => [r.id, r]));
+  const plans = Object.fromEntries(
+    Object.entries(DEFAULT_PLANS).map(([id, d]) => [id, { name: byId[id]?.name || d.name, description: byId[id]?.description ?? d.description }]),
+  );
+  const prices = Object.fromEntries(
+    Object.entries(PRICES).map(([period, p]) => {
+      const v = byId[planOf(period)]?.[period.endsWith("year") ? "price_year" : "price_month"];
+      return [period, v > 0 ? v : p];
+    }),
+  );
+  return { plans, prices };
+}
+export const planName = (period = "", plans = DEFAULT_PLANS) => plans[planOf(period)].name;
+// No free-forever plan: one 30-day trial per account with the free features (trial_until, set by the SQL).
+export const TRIAL_DAYS = 30;
+// AI requests per site: free per calendar month, Pro per day (cvcms_ai_take). shortcut: move to per-plan
+// credits if AI cost per user gets too high.
+export const AI_QUOTA = { free: 5, pro: 30 };
+export const AI_PER = { free: "bulan", pro: "hari" };
+// Published versions kept for "Riwayat revisi"; the SQL (cvcms_snapshot_site) keeps the same numbers.
+export const REVISIONS = { free: 5, pro: 30 };
+
 // Storage per site in MB; the SQL (cvcms_storage_quota) enforces the same numbers. business = Agency/Institution.
-export const STORAGE_MB = { free: 200, pro: 2048, business: 5120 };
+export const STORAGE_MB = { free: 50, pro: 2048, business: 5120 };
 
 // plan "free" | "pro" | "business"; pro_until null on a paid plan = no end (set by the operator).
 export const isPro = (site) => ["pro", "business"].includes(site?.plan) && (!site.pro_until || new Date(site.pro_until) > new Date());
+
+// Publicly visible: on Pro, or still in the trial (the SQL cvcms_live decides; this is for the dashboard).
+export const isLive = (site) => isPro(site) || (!!site?.trial_until && new Date(site.trial_until) > new Date());
 
 export const rupiah = (n) => "Rp" + Number(n).toLocaleString("id-ID");
 

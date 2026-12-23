@@ -8,7 +8,8 @@ test("injectMeta fills title, description and og tags, escaping HTML", () => {
   expect(out).toContain('content="Halo dunia"');
   expect(out).toContain('<meta property="og:image" content="https://ana.id/foto.jpg" />');
   expect(out).not.toContain("<b>");
-  expect(injectMeta(html, { profile: { name: "Ana" } }, "https://kawancv.web.id", "/ana")).toContain('og:url" content="https://kawancv.web.id/ana"');
+  expect(injectMeta(html, { profile: { name: "Ana" } }, "https://kawancv.web.id", "https://kawancv.web.id/ana"))
+    .toContain('<link rel="canonical" href="https://kawancv.web.id/ana" />');
 });
 
 test("injectMeta leaves the page alone without content", () => {

@@ -1,4 +1,4 @@
-// Daily cron (api/cron.js, Vercel Cron): emails owners 7 days and 1 day before Pro, a trial, or an
+// Daily cron (api/cron.js, Vercel Cron): emails owners 7 days and 1 day before the 30-day trial, Pro, or an
 // Agency/Institution plan ends. Each reminder is recorded in reminders_sent so it goes out once.
 // env: { supabaseUrl, serviceKey, cronSecret, resendKey, notifyFrom, rootDomain }
 import { sameSecret } from "./notify.js";
@@ -8,14 +8,15 @@ const when = { "7d": "dalam 7 hari", "1d": "besok" };
 const fmt = (d) => new Date(d).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta" });
 
 export function reminderEmail(r, root) {
-  const plan = r.key.startsWith("agency:") ? `Paket ${r.subject}` : r.trial ? "Masa coba Pro" : "Pro";
-  const what = r.key.startsWith("agency:") ? "akun Anda" : `${root}/${r.subject}`;
+  const agency = r.key.startsWith("agency:");
+  const plan = agency ? `Paket ${r.subject}` : r.key.startsWith("trial:") ? "Masa coba gratis" : r.trial ? "Masa coba Pro" : "Pro";
+  const what = agency ? "akun Anda" : `${root}/${r.subject}`;
   return {
     subject: `${plan} untuk ${what} berakhir ${when[r.kind]}`,
     text:
       `${plan} untuk ${what} berakhir ${when[r.kind]} (${fmt(r.ends_at)}).\n\n` +
-      `Setelah itu situs tetap online dengan fitur Gratis dan isinya tidak dihapus, tetapi fitur Pro (domain sendiri, template Pro, dua bahasa, dan lainnya) berhenti.\n\n` +
-      `Perpanjang di https://app.${root}/admin (menu Paket).\n\nSalam,\nKawanCV\n`,
+      `Setelah itu ${agency ? "situs-situs Anda" : "situs Anda"} tidak bisa dibuka publik sampai dibayar. Isinya tidak dihapus dan langsung tampil lagi setelah pembayaran.\n\n` +
+      `${agency ? "Perpanjang" : "Bayar Pro"} di https://app.${root}/users (menu Paket).\n\nSalam,\nKawanCV\n`,
   };
 }
 

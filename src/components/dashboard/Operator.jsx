@@ -5,18 +5,23 @@ import { REPORT_REASONS } from "../../lib/content";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { siteUrl } from "../../lib/tenant";
 import { fmtDate } from "./ui";
+import { PaymentsTab, PricesTab, RevenueTable, UsersTab } from "./OperatorConsole";
 import { rupiah } from "../../lib/plans";
 
-// SaaS super-admin at /admin/operator. Every call is an RPC that refuses non-operators server-side.
+// SaaS super-admin at /admin (owners use /users). Every call is an RPC that refuses non-operators server-side.
 const reasonLabel = Object.fromEntries(REPORT_REASONS);
 
 export default function Operator() {
-  const [tab, setTab] = useState("sites");
+  const [tab, setTab] = useState("metrics");
   const [q, setQ] = useState("");
   const [rows, setRows] = useState(null);
   const [reports, setReports] = useState(null);
   const [gallery, setGallery] = useState(null);
   const [metrics, setMetrics] = useState(null);
+  const [users, setUsers] = useState(null);
+  const [payments, setPayments] = useState(null);
+  const [revenue, setRevenue] = useState(null);
+  const [plans, setPlans] = useState(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
 
@@ -28,8 +33,16 @@ export default function Operator() {
   const load = useCallback(async (search = "") => {
     setErr("");
     try {
-      const [s, r, g, m] = await Promise.all([rpc("admin_sites", { p_search: search }), rpc("admin_reports"), rpc("admin_showcase"), rpc("admin_metrics")]);
+      const [s, r, g, m, u, p, rv, c] = await Promise.all([
+        rpc("admin_sites", { p_search: search }), rpc("admin_reports"), rpc("admin_showcase"), rpc("admin_metrics"),
+        rpc("admin_users", { p_search: "" }), rpc("admin_payments", { p_status: "" }), rpc("admin_revenue"),
+        supabase.from("plan_catalog").select("*").order("price_year").then(({ data, error }) => { if (error) throw error; return data; }),
+      ]);
       setMetrics(m[0]);
+      setUsers(u);
+      setPayments(p);
+      setRevenue(rv);
+      setPlans(c);
       setRows(s);
       setReports(r);
       setGallery(g);
@@ -64,6 +77,15 @@ export default function Operator() {
           <button type="button" className={tab === "metrics" ? "active" : ""} aria-pressed={tab === "metrics"} onClick={() => setTab("metrics")}>
             Ringkasan
           </button>
+          <button type="button" className={tab === "users" ? "active" : ""} aria-pressed={tab === "users"} onClick={() => setTab("users")}>
+            Pengguna {users && <small className="text-muted">{users.length}</small>}
+          </button>
+          <button type="button" className={tab === "payments" ? "active" : ""} aria-pressed={tab === "payments"} onClick={() => setTab("payments")}>
+            Pembayaran {payments?.some((p) => p.status === "pending") && <span className="badge bg-warning text-dark">{payments.filter((p) => p.status === "pending").length}</span>}
+          </button>
+          <button type="button" className={tab === "prices" ? "active" : ""} aria-pressed={tab === "prices"} onClick={() => setTab("prices")}>
+            Harga
+          </button>
           <button type="button" className={tab === "sites" ? "active" : ""} aria-pressed={tab === "sites"} onClick={() => setTab("sites")}>
             Akun & situs {rows && <small className="text-muted">{rows.length}</small>}
           </button>
@@ -74,11 +96,11 @@ export default function Operator() {
             Galeri {gallery?.some((g) => !g.approved) && <span className="badge bg-warning text-dark">{gallery.filter((g) => !g.approved).length}</span>}
           </button>
         </div>
-        <a href="/admin" className="ms-auto">Dashboard</a>
+        <a href="/users" className="ms-auto">Dashboard pengguna</a>
         <button type="button" className="btn btn-light btn-sm" onClick={() => supabase.auth.signOut()}>Keluar</button>
       </header>
 
-      {err && <div className="login-error m-3"><i className="bi bi-exclamation-circle"></i> {err}</div>}
+      {err && <div className="login-error m-3"><i className="bi bi-exclamation-circle"></i> {err} <a href="/users">Buka dashboard pengguna</a></div>}
       {!err && !rows && <div className="page-loader"><span></span></div>}
 
       {rows && tab === "sites" && (
@@ -174,7 +196,16 @@ export default function Operator() {
               </div>
             ))}
           </div>
+          <RevenueTable rows={revenue} />
         </section>
+      )}
+
+      {users && tab === "users" && (
+        <UsersTab rows={users} onSearch={(s) => rpc("admin_users", { p_search: s }).then(setUsers, (e) => setErr(e.message))} />
+      )}
+      {payments && tab === "payments" && <PaymentsTab rows={payments} />}
+      {plans && tab === "prices" && (
+        <PricesTab rows={plans} rpc={rpc} onSaved={() => supabase.from("plan_catalog").select("*").order("price_year").then(({ data }) => data && setPlans(data))} />
       )}
 
       {gallery && tab === "gallery" && (

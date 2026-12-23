@@ -87,7 +87,7 @@ export async function handleDomain({ method, token, body = {}, site: siteId }, e
   }
 
   if (method === "POST") {
-    if (site.status !== "active") return reply(403, { error: "Situs sedang dinonaktifkan." });
+    if (site.status === "suspended") return reply(403, { error: "Situs sedang dinonaktifkan." });
     if (!isPro(site)) return reply(402, { error: "Domain sendiri khusus paket Pro." });
     const domain = normalizeDomain(body.domain, env.rootDomain);
     if (!domain) return reply(400, { error: "Domain tidak valid. Contoh: namaanda.com atau cv.namaanda.com" });

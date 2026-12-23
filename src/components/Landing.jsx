@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { ROOT_DOMAIN } from "../lib/edition";
-import { listShowcase } from "../lib/content";
-import { adminUrl, siteUrl } from "../lib/tenant";
+import { listShowcase, planCatalog } from "../lib/content";
+import { dashboardUrl, siteUrl } from "../lib/tenant";
 import { getTemplate } from "../data/templates";
-import { AGENCY_SITES, INSTITUTION_SITES, FREE_PORTFOLIO, PRICES, TRIAL_DAYS, rupiah } from "../lib/plans";
+import { AGENCY_SITES, FREE_PORTFOLIO, TRIAL_DAYS, catalogFrom, rupiah } from "../lib/plans";
 
 // SaaS: marketing page on the root domain (no site lives there).
 const root = ROOT_DOMAIN || "kawancv.web.id";
-export const appHref = () => adminUrl(window.location.host, ROOT_DOMAIN);
+export const appHref = () => dashboardUrl(window.location.host, ROOT_DOMAIN);
 export const contactEmail = `halo@${root}`;
 
 export function LpNav() {
@@ -20,7 +20,7 @@ export function LpNav() {
           <a href="/#harga">Harga</a>
           <a href="/#faq">FAQ</a>
           <a href={appHref()} className="lp-login">Masuk</a>
-          <a href={`${appHref()}?daftar=1`} className="lp-btn sm">Daftar gratis</a>
+          <a href={`${appHref()}?daftar=1`} className="lp-btn sm">Coba gratis</a>
         </nav>
       </div>
     </header>
@@ -45,7 +45,7 @@ export function LpFooter() {
 const features = [
   ["bi-window-stack", "22 template situs", "Untuk developer, guru, perawat, desainer, akuntan, dan banyak lagi. Ganti kapan saja."],
   ["bi-file-earmark-pdf", "CV PDF siap kirim", "12 template CV, termasuk format ramah ATS. Pengunjung bisa mengunduh langsung dari situs Anda."],
-  ["bi-globe2", "Alamat sendiri", `Gratis ${root}/nama, atau hubungkan domain milik Anda (Pro).`],
+  ["bi-globe2", "Alamat sendiri", `Alamat ${root}/nama, atau hubungkan domain milik Anda (Pro).`],
   ["bi-envelope-paper", "Formulir kontak", "Perekrut bisa menghubungi Anda; pesan masuk ke dashboard."],
   ["bi-translate", "Dua bahasa", "Tampilkan isi dalam Bahasa Indonesia dan Inggris."],
   ["bi-graph-up", "Statistik kunjungan", "Lihat berapa orang yang membuka situs dan mengunduh CV Anda."],
@@ -53,8 +53,8 @@ const features = [
 ];
 
 const faqs = [
-  ["Apakah benar gratis?", `Ya. Paket Gratis bisa dipakai selamanya. Pro menambah template, domain sendiri, dan fitur lain; bisa dicoba gratis ${TRIAL_DAYS} hari tanpa kartu.`],
-  ["Bagaimana cara bayar Pro?", "Lewat Midtrans: QRIS, transfer bank (Virtual Account), atau e-wallet. Prabayar per bulan atau per tahun, tidak diperpanjang otomatis. Kalau Pro berakhir, situs tetap online dengan fitur Gratis dan isinya tidak dihapus."],
+  ["Apakah gratis?", `Gratis ${TRIAL_DAYS} hari tanpa kartu, dengan fitur dasar. Setelah itu situs tampil publik selama Pro aktif. Isi Anda tidak pernah dihapus.`],
+  ["Bagaimana cara bayar Pro?", "Lewat Midtrans: QRIS, transfer bank (Virtual Account), atau e-wallet. Prabayar per bulan atau per tahun, tidak diperpanjang otomatis. Kalau Pro berakhir, situs tidak bisa dibuka publik sampai diperpanjang, tetapi isinya tidak dihapus."],
   ["Apakah saya perlu bisa coding?", "Tidak. Semua diisi lewat formulir di dashboard, lalu klik Terbitkan."],
   ["Bisa pakai domain sendiri?", `Bisa, di paket Pro. Beli domain di penyedia mana pun, lalu hubungkan dari menu Domain. Tanpa domain pun situs Anda tetap online di ${root}/nama.`],
   ["Bagaimana dengan data saya?", "Isi situs adalah milik Anda. Anda bisa mengubah atau menghapus akun beserta semua datanya kapan saja dari dashboard. Lihat Kebijakan Privasi."],
@@ -88,8 +88,10 @@ function Showcase() {
 }
 
 export default function Landing() {
+  const [{ plans, prices: PRICES }, setCatalog] = useState(catalogFrom);
   useEffect(() => {
-    document.title = "KawanCV — Situs CV dan portofolio gratis";
+    document.title = "KawanCV — Situs CV dan portofolio online";
+    planCatalog().then(setCatalog);
   }, []);
   return (
     <div className="lp">
@@ -97,11 +99,11 @@ export default function Landing() {
       <main>
         <section className="lp-hero">
           <div className="lp-wrap">
-            <span className="lp-pill"><i className="bi bi-lightning-charge-fill"></i> Gratis selamanya · Pro gratis {TRIAL_DAYS} hari</span>
+            <span className="lp-pill"><i className="bi bi-lightning-charge-fill"></i> Coba gratis {TRIAL_DAYS} hari · tanpa kartu</span>
             <h1>Situs CV dan portofolio Anda, online dalam 5 menit</h1>
             <p>Pilih template sesuai profesi, isi profil, lalu bagikan satu tautan ke perekrut. CV PDF siap unduh sudah termasuk.</p>
             <div className="lp-actions">
-              <a href={`${appHref()}?daftar=1`} className="lp-btn">Buat situs gratis <i className="bi bi-arrow-right"></i></a>
+              <a href={`${appHref()}?daftar=1`} className="lp-btn">Coba gratis {TRIAL_DAYS} hari <i className="bi bi-arrow-right"></i></a>
               <a href="#cara" className="lp-btn ghost">Lihat caranya</a>
             </div>
             <div className="lp-url" aria-hidden="true">
@@ -143,20 +145,21 @@ export default function Landing() {
             <h2>Harga</h2>
             <div className="lp-plans">
               <div className="lp-plan">
-                <h3>Gratis</h3>
-                <div className="lp-price">Rp0</div>
+                <h3>Masa coba</h3>
+                <div className="lp-price">Rp0<small>/{TRIAL_DAYS} hari</small></div>
                 <ul>
                   <li><i className="bi bi-check2"></i> Situs di {root}/nama</li>
                   <li><i className="bi bi-check2"></i> 6 template situs, 3 template CV</li>
                   <li><i className="bi bi-check2"></i> {FREE_PORTFOLIO} item portofolio (gambar & PDF)</li>
                   <li><i className="bi bi-check2"></i> Formulir kontak, statistik 7 hari</li>
                 </ul>
-                <a href={`${appHref()}?daftar=1`} className="lp-btn ghost w-100">Mulai gratis</a>
+                <a href={`${appHref()}?daftar=1`} className="lp-btn ghost w-100">Mulai coba gratis</a>
               </div>
               <div className="lp-plan featured">
-                <h3>Pro</h3>
+                <h3>{plans.pro.name}</h3>
                 <div className="lp-price">{rupiah(PRICES.month)}<small>/bulan</small></div>
                 <p className="lp-muted">atau {rupiah(PRICES.year)}/tahun</p>
+                {plans.pro.description && <p className="lp-muted">{plans.pro.description}</p>}
                 <ul>
                   <li><i className="bi bi-check2"></i> Semua 22 template situs dan 12 template CV</li>
                   <li><i className="bi bi-check2"></i> Domain sendiri</li>
@@ -165,12 +168,13 @@ export default function Landing() {
                   <li><i className="bi bi-check2"></i> Notifikasi email pesan masuk</li>
                   <li><i className="bi bi-check2"></i> Tanpa tulisan "Dibuat dengan KawanCV"</li>
                 </ul>
-                <a href={`${appHref()}?daftar=1`} className="lp-btn w-100">Coba Pro {TRIAL_DAYS} hari gratis</a>
+                <a href={`${appHref()}?daftar=1`} className="lp-btn w-100">Mulai, bayar setelah {TRIAL_DAYS} hari</a>
               </div>
               <div className="lp-plan">
-                <h3>Agensi</h3>
+                <h3>{plans.agency.name}</h3>
                 <div className="lp-price">{rupiah(PRICES["agency-month"])}<small>/bulan</small></div>
                 <p className="lp-muted">atau {rupiah(PRICES["agency-year"])}/tahun</p>
+                {plans.agency.description && <p className="lp-muted">{plans.agency.description}</p>}
                 <ul>
                   <li><i className="bi bi-check2"></i> Hingga {AGENCY_SITES} situs, semuanya Pro</li>
                   <li><i className="bi bi-check2"></i> Undang klien sebagai editor situsnya</li>
@@ -180,7 +184,7 @@ export default function Landing() {
               </div>
             </div>
             <p className="lp-muted text-center mt-4 mb-0">
-              Kampus atau SMK? Paket <b>Institusi</b> {rupiah(PRICES["institution-year"])}/tahun untuk {INSTITUTION_SITES} situs siswa, impor daftar siswa dari CSV, dan merek institusi di setiap situs.
+              Kampus atau SMK? Paket <b>{plans.institution.name}</b> {rupiah(PRICES["institution-year"])}/tahun. {plans.institution.description}
             </p>
           </div>
         </section>

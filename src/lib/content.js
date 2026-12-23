@@ -2,9 +2,9 @@ import { supabase } from "./supabase";
 import defaultContent from "../data/defaultContent";
 import { fonts, resolveTemplate } from "../data/templates";
 import { safeUrl } from "../data/socials";
-import { isSaas, ROOT_DOMAIN } from "./edition";
-import { siteBase, tenantKey } from "./tenant";
-import { isPro, isVideo } from "./plans";
+import { DASHBOARD, isSaas, ROOT_DOMAIN } from "./edition";
+import { canonicalUrl, siteBase, tenantKey } from "./tenant";
+import { catalogFrom, isLive, isPro, isVideo } from "./plans";
 
 const TABLE = "site_content";
 const ROW_ID = 1;
@@ -80,7 +80,7 @@ export const mySiteList = () => mySites;
 export async function getMySite() {
   const { data, error } = await supabase
     .from("sites")
-    .select("id,owner_id,slug,custom_domain,domain_verified_at,plan,pro_until,trial_used_at,status,published_at,updated_at,showcase,showcase_ok,referred_by,notify_email")
+    .select("id,owner_id,slug,custom_domain,domain_verified_at,plan,pro_until,trial_used_at,trial_until,status,published_at,updated_at,showcase,showcase_ok,referred_by,notify_email")
     .order("created_at")
     .abortSignal(AbortSignal.timeout(TIMEOUT_MS));
   if (error) throw new Error(error.message || "Supabase tidak dapat dihubungi");
@@ -148,7 +148,7 @@ export async function saveBrand(name, url) {
 // Institution tools.
 export const sitesOverview = () => rpcOrThrow("my_sites_overview");
 export const bulkCreateSites = (rows) => rpcOrThrow("bulk_create_sites", { p_rows: rows });
-export const inviteUrl = (token) => `${window.location.origin}/admin?undangan=${token}`;
+export const inviteUrl = (token) => `${window.location.origin}${DASHBOARD}?undangan=${token}`;
 export const transferSite = (userId) => rpcOrThrow("transfer_site", { p_site: mySite.id, p_user: userId });
 export const siteBrand = () => rpcOrThrow("site_brand", { p_site: mySite.id });
 
@@ -188,6 +188,15 @@ export async function updateSite(patch) {
   if (error) throw error;
   return getMySite();
 }
+
+// Package names, descriptions and prices (operator-edited plan_catalog), cached per page load.
+let catalog = null;
+export function planCatalog() {
+  if (!supabase) return Promise.resolve(catalogFrom());
+  catalog ||= supabase.from("plan_catalog").select("id,name,description,price_month,price_year").then(({ data }) => catalogFrom(data), () => catalogFrom());
+  return catalog;
+}
+export const resetPlanCatalog = () => (catalog = null);
 
 // Approved sites for the landing page gallery (empty when Supabase is unreachable).
 export async function listShowcase() {
@@ -247,12 +256,6 @@ export async function domainRequest(method, body) {
 }
 
 // ---------- SaaS: Pro plan ----------
-export async function startTrial() {
-  const { error } = await supabase.rpc("start_trial", { p_site: mySite.id });
-  if (error) throw error;
-  return getMySite();
-}
-
 // Midtrans hosted payment page for a month or a year of Pro.
 export async function checkout(period) {
   const { redirect_url } = await callApi("/api/billing", "POST", { period });
@@ -275,8 +278,20 @@ export async function listPayments() {
 
 // "never" | "changes" (draft saved after the last publish) | "live"
 export function publishState(site = mySite) {
+  if (isSaas && site && !isLive(site)) return "offline"; // trial over, no Pro: not public whatever is published
   if (!site?.published_at) return "never";
   return new Date(site.updated_at) > new Date(site.published_at) ? "changes" : "live";
+}
+
+// One indexable address per site, even though it also answers at <root>/<slug> (and www.).
+function setCanonical(href) {
+  let link = document.querySelector('link[rel="canonical"]');
+  if (!link) {
+    link = document.createElement("link");
+    link.rel = "canonical";
+    document.head.appendChild(link);
+  }
+  link.href = href;
 }
 
 async function loadPublicSaas() {
@@ -288,6 +303,7 @@ async function loadPublicSaas() {
     if (error) throw error;
     if (!data?.length) return NOT_FOUND;
     publicSiteId = data[0].id;
+    setCanonical(canonicalUrl(window.location.host, ROOT_DOMAIN, window.location.pathname, data[0].data?._domain));
     const content = mergeContent(data[0].data);
     try {
       localStorage.setItem(cacheKey, JSON.stringify({ id: publicSiteId, content }));
@@ -489,7 +505,7 @@ export const EMAIL_RE = /^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/;
 // Bump together with cvcms_version() in public/setup.sql whenever the SQL changes.
 export const SCHEMA_VERSION = 2;
 // SaaS: bump together with cvcms_saas_version() in supabase/saas/schema.sql.
-export const SAAS_SCHEMA_VERSION = 11;
+export const SAAS_SCHEMA_VERSION = 12;
 
 // "ready" | "setup" (missing or outdated SQL) | "credentials" (bad URL/key) | "error" (network etc.)
 export async function checkSetup() {

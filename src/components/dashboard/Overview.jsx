@@ -34,7 +34,7 @@ function Visits() {
         ))}
       </div>
       {isSaas && <Events pro={year} />}
-      {isSaas && !year && <p className="text-muted small mt-2 mb-0">Paket Gratis menyimpan statistik {FREE_STATS_DAYS} hari terakhir. Pro: 1 tahun dan sumber kunjungan.</p>}
+      {isSaas && !year && <p className="text-muted small mt-2 mb-0">Masa coba menyimpan statistik {FREE_STATS_DAYS} hari terakhir. Pro: 1 tahun dan sumber kunjungan.</p>}
     </>
   );
 }

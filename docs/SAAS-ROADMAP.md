@@ -64,7 +64,7 @@ create table public.sites (
 | Template situs | 6 pilihan | Semua (22+) | Semua |
 | Template CV | Klasik ATS + 2 | Semua (12+) + unggah PDF | Semua |
 | Branding "Dibuat dengan KawanCV" | Tampil | Bisa dihapus | Bisa dihapus / white-label |
-| Portofolio | 6 item, 200 MB | Tanpa batas wajar, 2 GB | 5 GB per situs |
+| Portofolio | 6 item, 50 MB | Tanpa batas wajar, 2 GB | 5 GB per situs |
 | Statistik | 7 hari | 365 hari + sumber kunjungan | 365 hari + laporan klien |
 | Formulir kontak | Ya (dengan batas harian) | Ya + notifikasi email | Ya + notifikasi email |
 | Dua bahasa | Tidak | Ya | Ya |
@@ -102,7 +102,7 @@ Tujuan: orang asing bisa daftar dan punya situs online dalam 5 menit.
 - [x] Rate limit formulir kontak di server (per IP dan per situs), juga untuk laporan
 - [x] Halaman Syarat & Ketentuan dan Kebijakan Privasi (mengacu UU PDP) — **perlu ditinjau ahli hukum sebelum beta**
 - [x] Hapus akun beserta semua data, file, dan domain (`api/account.js`)
-- [x] Panel super-admin minimal (`/admin/operator`): daftar akun/situs, suspend, laporan penyalahgunaan
+- [x] Panel super-admin minimal (sekarang di `/admin`; dashboard pengguna di `/users`): daftar akun/situs, suspend, laporan penyalahgunaan
 
 Catatan yang dibawa ke Fase 2:
 - Batas satu situs per akun masih untuk semua paket (Bisnis/Agensi di Fase 4). ~~Domain sendiri dan semua template terbuka untuk semua paket~~ → dibatasi di Fase 2.
@@ -117,7 +117,7 @@ Keputusan: Midtrans, Pro Rp29.000/bln atau Rp249.000/thn, batas Gratis sesuai ta
 - [x] Domain sendiri: input domain → instruksi DNS → verifikasi → SSL, sekarang khusus Pro
 - [x] Sembunyikan "Dibuat dengan KawanCV" (Pro)
 - [x] Notifikasi email untuk pesan masuk (Resend, lewat Supabase Database Webhook)
-- [x] Masa coba Pro 14 hari (sekali per situs)
+- [x] ~~Masa coba Pro 14 hari (sekali per situs)~~ → diganti masa coba 30 hari per akun di Fase 6
 
 Catatan yang dibawa ke Fase 3:
 - ~~Belum ada faktur PDF sendiri~~ → kuitansi cetak di Fase 5.
@@ -127,7 +127,7 @@ Catatan yang dibawa ke Fase 3:
 
 ### Fase 3 — Pertumbuhan & retensi (berkelanjutan)
 Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Claude API/Supabase sungguhan):
-- [x] **Asisten AI** (Claude API, `claude-opus-5-5`, `src/lib/ai.js` + menu Asisten AI): memperbaiki bio dan deskripsi pengalaman, menerjemahkan isi ke Inggris sekali klik, cek kata kunci ATS terhadap lowongan. Kuota harian per situs: Gratis 3, Pro 30
+- [x] **Asisten AI** (Claude API, `claude-opus-5-5`, `src/lib/ai.js` + menu Asisten AI): memperbaiki bio dan deskripsi pengalaman, menerjemahkan isi ke Inggris sekali klik, cek kata kunci ATS terhadap lowongan. Kuota per situs: Gratis 5 per bulan, Pro 30 per hari
 - [x] Impor dari PDF CV / profil LinkedIn (ekstraksi ke profil, kontak, keahlian, tools, pengalaman, pendidikan, sertifikat, bahasa; pratinjau sebelum diterapkan)
 - [x] CV yang disesuaikan per lowongan (Batch 2): AI menyusun ulang urutan keahlian/pengalaman dan kalimat tugas untuk satu lowongan, dibuka di `/cv?preview` untuk diunduh PDF. Belum disimpan sebagai versi tersendiri
 - [x] Statistik lanjutan: klik Unduh CV dan klik email/WhatsApp (semua paket), sumber kunjungan (Pro)
@@ -145,7 +145,7 @@ Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Supabase/Midtrans sungguha
 ### Fase 5 — Siap beta ✅ selesai di kode (belum diuji dengan Supabase/Vercel/Resend sungguhan)
 - [x] Email pengingat 7 hari dan 1 hari sebelum Pro, masa coba, atau Agensi/Institusi berakhir (Vercel Cron harian, sekali kirim per pengingat)
 - [x] Pemilik bisa mematikan email notifikasi pesan masuk
-- [x] Kuota penyimpanan per situs: Gratis 200 MB, Pro 2 GB, Agensi/Institusi 5 GB; bar pemakaian di menu Database, unggahan ditolak saat penuh
+- [x] Kuota penyimpanan per situs: Gratis 50 MB (awalnya 200 MB), Pro 2 GB, Agensi/Institusi 5 GB; bar pemakaian di menu Database, unggahan ditolak saat penuh
 - [x] Kuitansi pembayaran yang bisa dicetak (bukti bayar, bukan faktur pajak)
 - [x] Tab Ringkasan di panel operator: akun, situs, situs aktif, Pro, pendapatan 30 hari, kunjungan, klik CV, pemakaian AI
 - [x] Video di portofolio khusus Pro (skema v11): paket Gratis tidak bisa mengunggah atau menerbitkan video; saat Pro berakhir, item video disembunyikan dari situs publik (tidak dihapus)
@@ -153,6 +153,9 @@ Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Supabase/Midtrans sungguha
 ### Fase 6 — Peluncuran beta
 - [x] CI GitHub Actions: unit test, test isolasi database, upgrade skema dari `main` (PR), build kedua edisi, dan pemindaian rahasia di bundle
 - [x] Daftar periksa peluncuran beta di `docs/SAAS-SETUP.md` bagian 6
+- [x] SEO (skema v12): `sitemap.xml` dan `robots.txt` per domain, tag canonical ke alamat utama situs, dashboard tidak diindeks
+- [x] Paket Gratis diganti masa coba 30 hari per akun (skema v12): fitur dasar, penyimpanan 50 MB, AI 5 per bulan, riwayat revisi 5 versi; setelahnya situs tidak tampil publik sampai membayar Pro (isi tetap tersimpan, pengingat 7 dan 1 hari sebelumnya). Coba Pro 14 hari dihapus
+- [x] Panel operator untuk bisnis: tab Pengguna, Pembayaran (pesanan, status, unduh CSV), penghasilan per bulan, dan Harga (nama paket, deskripsi, harga diatur tanpa ubah kode)
 - [ ] Centang daftar periksa itu (tugas pemilik produk), lalu undang pengguna beta pertama
 
 ## 5. Metrik yang dipantau

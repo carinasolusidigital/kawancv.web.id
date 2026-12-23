@@ -37,7 +37,7 @@ export async function handleMessageNotify({ secret, body = {} }, env, f = fetch)
       subject: `Pesan baru dari ${name} di ${root}/${site.slug}`,
       text:
         `${name} <${oneLine(m.email, 200)}> mengirim pesan lewat situs Anda:\n\n${String(m.message || "").slice(0, 5000)}\n\n` +
-        `Balas email ini untuk menjawab langsung, atau buka https://app.${root}/admin\n`,
+        `Balas email ini untuk menjawab langsung, atau buka https://app.${root}/users\n`,
     }),
   });
   if (!sent.ok) return reply(502, { error: "email failed" }); // the webhook may retry

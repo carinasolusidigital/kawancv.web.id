@@ -3,7 +3,7 @@ import { handleCheckout, handleMidtrans } from "./billing";
 
 const env = { supabaseUrl: "https://sb.test", anonKey: "anon", serviceKey: "service", midtransServerKey: "SB-Mid-server-xyz" };
 
-function world({ site = { id: "1234567890ab", slug: "andi", status: "active" }, snapOk = true } = {}) {
+function world({ site = { id: "1234567890ab", slug: "andi", status: "active" }, snapOk = true, catalog = [] } = {}) {
   const state = { payments: [], snap: null, rpc: null, log: [] };
   const res = (status, json) => ({ ok: status < 300, status, json: async () => json });
   const f = async (url, init = {}) => {
@@ -13,6 +13,7 @@ function world({ site = { id: "1234567890ab", slug: "andi", status: "active" }, 
     state.log.push({ host: u.host, auth: init.headers?.Authorization });
     if (u.pathname === "/auth/v1/user") return init.headers.Authorization === "Bearer good" ? res(200, { id: "u1", email: "andi@contoh.com" }) : res(401, {});
     if (u.pathname === "/rest/v1/sites") return res(200, site ? [{ owner_id: "u1", ...site }] : []);
+    if (u.pathname === "/rest/v1/plan_catalog") return catalog ? res(200, catalog) : res(500, {});
     if (u.pathname === "/rest/v1/payments" && method === "POST") return state.payments.push(body), res(201, null);
     if (u.host === "app.sandbox.midtrans.com") {
       state.snap = { body, auth: init.headers.Authorization };
@@ -31,11 +32,21 @@ test("checkout: pending payment row, then the Midtrans payment page", async () =
   expect(r.json.redirect_url).toContain("midtrans.com");
   expect(state.payments).toEqual([{ order_id: r.json.order_id, site_id: "1234567890ab", period: "year", amount: 249000 }]);
   expect(state.snap.body.transaction_details).toEqual({ order_id: r.json.order_id, gross_amount: 249000 });
-  expect(state.snap.body.callbacks.finish).toBe("https://app.kawancv.web.id/admin?bayar=selesai");
+  expect(state.snap.body.callbacks.finish).toBe("https://app.kawancv.web.id/users?bayar=selesai");
   expect(state.snap.auth).toBe("Basic " + btoa("SB-Mid-server-xyz:"));
   expect(r.json.order_id.length).toBeLessThanOrEqual(50); // Midtrans limit
   // each secret only goes to its own service
   expect(state.log.filter((l) => l.host.includes("midtrans")).every((l) => l.auth !== "Bearer service")).toBe(true);
+});
+
+test("checkout charges the operator's price and name; falls back to the defaults", async () => {
+  const set = world({ catalog: [{ id: "pro", name: "Premium", price_month: 39000, price_year: 349000 }] });
+  await handleCheckout({ token: "good", body: { period: "month" }, origin: "https://app.kawancv.web.id" }, env, set.f);
+  expect(set.state.payments[0].amount).toBe(39000);
+  expect(set.state.snap.body.item_details[0]).toMatchObject({ price: 39000, name: "KawanCV Premium 1 bulan" });
+  const down = world({ catalog: null });
+  await handleCheckout({ token: "good", body: { period: "agency-year" }, origin: "https://app.kawancv.web.id" }, env, down.f);
+  expect(down.state.payments[0].amount).toBe(1490000);
 });
 
 test("checkout refuses bad input and unconfigured server", async () => {

@@ -1,5 +1,5 @@
 // Data layer in the SaaS edition, against a fake Supabase client that records every call.
-vi.mock("./edition", () => ({ isSaas: true, ROOT_DOMAIN: "kawancv.web.id" }));
+vi.mock("./edition", () => ({ isSaas: true, ROOT_DOMAIN: "kawancv.web.id", DASHBOARD: "/users" }));
 
 const log = [];
 let respond = () => ({ data: null, error: null });
@@ -51,10 +51,13 @@ beforeEach(() => {
   sessionStorage.clear();
 });
 
-test("publishState: never, live, or unpublished changes", () => {
-  expect(publishState({ published_at: null, updated_at: "2026-01-01" })).toBe("never");
-  expect(publishState({ published_at: "2026-01-02T00:00:00Z", updated_at: "2026-01-02T00:00:00Z" })).toBe("live");
-  expect(publishState({ published_at: "2026-01-02T00:00:00Z", updated_at: "2026-01-03T00:00:00Z" })).toBe("changes");
+test("publishState: never, live, unpublished changes, or offline after the trial", () => {
+  const trial = { trial_until: new Date(Date.now() + 864e5).toISOString() };
+  expect(publishState({ ...trial, published_at: null, updated_at: "2026-01-01" })).toBe("never");
+  expect(publishState({ ...trial, published_at: "2026-01-02T00:00:00Z", updated_at: "2026-01-02T00:00:00Z" })).toBe("live");
+  expect(publishState({ ...trial, published_at: "2026-01-02T00:00:00Z", updated_at: "2026-01-03T00:00:00Z" })).toBe("changes");
+  expect(publishState({ trial_until: "2026-01-01T00:00:00Z", published_at: "2026-01-02T00:00:00Z", updated_at: "2026-01-02T00:00:00Z" })).toBe("offline");
+  expect(publishState({ plan: "pro", pro_until: null, trial_until: "2026-01-01T00:00:00Z", published_at: "2026-01-02T00:00:00Z", updated_at: "2026-01-02T00:00:00Z" })).toBe("live");
 });
 
 test("app domain without a site is NOT_FOUND and asks the database nothing", async () => {

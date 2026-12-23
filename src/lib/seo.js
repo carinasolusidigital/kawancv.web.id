@@ -7,8 +7,9 @@ const short = (s, n = 160) => {
   return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t;
 };
 
-// Inject title, description and Open Graph tags for link previews. `origin` makes relative image URLs absolute.
-export function injectMeta(html, content, origin, path = "/") {
+// Inject title, description, canonical and Open Graph tags for link previews and crawlers.
+// `origin` makes relative image URLs absolute; `url` is the page's canonical address.
+export function injectMeta(html, content, origin, url = origin + "/") {
   const p = (content && content.profile) || {};
   if (!p.name) return html;
   const title = esc(p.role ? `${p.name} — ${p.role}` : p.name);
@@ -19,7 +20,8 @@ export function injectMeta(html, content, origin, path = "/") {
     `<meta property="og:type" content="profile" />`,
     `<meta property="og:title" content="${title}" />`,
     desc && `<meta property="og:description" content="${desc}" />`,
-    `<meta property="og:url" content="${esc(origin + path)}" />`,
+    `<meta property="og:url" content="${esc(url)}" />`,
+    `<link rel="canonical" href="${esc(url)}" />`,
     /^https?:\/\//.test(img) && `<meta property="og:image" content="${esc(img)}" />`,
     `<meta name="twitter:card" content="summary" />`,
   ].filter(Boolean).join("\n    ");

@@ -1,5 +1,5 @@
 import fs from "fs";
-import { APP_PATHS, adminUrl, legacyUrl, siteBase, siteUrl, tenantKey } from "./tenant";
+import { APP_PATHS, dashboardUrl, canonicalUrl, legacyUrl, siteBase, siteUrl, tenantKey } from "./tenant";
 
 const R = "kawancv.web.id";
 
@@ -48,6 +48,14 @@ test("siteBase prefixes in-site links only for path-based sites", () => {
   expect(siteBase("kawancv.web.id", R, "/cv")).toBe("");
 });
 
+test("canonicalUrl points at the custom domain when active, else <root>/<slug>", () => {
+  expect(canonicalUrl("kawancv.web.id", R, "/andi/cv/", "andi.com")).toBe("https://andi.com/cv");
+  expect(canonicalUrl("www.kawancv.web.id", R, "/andi")).toBe("https://kawancv.web.id/andi");
+  expect(canonicalUrl("kawancv.web.id", R, "/andi/cv")).toBe("https://kawancv.web.id/andi/cv");
+  expect(canonicalUrl("www.andi.com", R, "/", "andi.com")).toBe("https://andi.com/");
+  expect(canonicalUrl("www.andi.com:443", R, "/cv")).toBe("https://andi.com/cv");
+});
+
 test("legacyUrl maps the old subdomain address to the path address", () => {
   expect(legacyUrl("andi.kawancv.web.id:443", R)).toBe("https://kawancv.web.id/andi");
   expect([legacyUrl("app.kawancv.web.id", R), legacyUrl("www.kawancv.web.id", R), legacyUrl("kawancv.web.id", R), legacyUrl("a.b.kawancv.web.id", R), legacyUrl("andi.com", R)])
@@ -66,9 +74,9 @@ test("siteUrl prefers the custom domain", () => {
   expect(siteUrl("andi", "")).toBe("/andi");
 });
 
-test("adminUrl sends root and tenant subdomains to app.<root>", () => {
-  expect(adminUrl("kawancv.web.id", R)).toBe("https://app.kawancv.web.id/admin");
-  expect(adminUrl("andi.kawancv.web.id:443", R)).toBe("https://app.kawancv.web.id/admin");
-  expect(adminUrl("andi.com", R)).toBe("/admin");
-  expect(adminUrl("localhost", "")).toBe("/admin");
+test("dashboardUrl: owners use /users on app.<root>; self-host keeps /admin", () => {
+  expect(dashboardUrl("kawancv.web.id", R)).toBe("https://app.kawancv.web.id/users");
+  expect(dashboardUrl("andi.kawancv.web.id:443", R)).toBe("https://app.kawancv.web.id/users");
+  expect(dashboardUrl("andi.com", R)).toBe("/users");
+  expect(dashboardUrl("localhost", "")).toBe("/admin");
 });

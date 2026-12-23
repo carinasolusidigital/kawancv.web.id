@@ -3,7 +3,7 @@
 //   SUPABASE_URL=https://xxxx.supabase.co SUPABASE_SERVICE_ROLE_KEY=... \
 //     node scripts/create-accounts.mjs admin@domain-anda.com tester@domain-anda.com [slug-tester]
 //
-// Admin: app_metadata.role = "operator" (panel /admin/operator). Tester: one site on a year of the Agency plan.
+// Admin: app_metadata.role = "operator" (panel /admin). Tester: one site on a year of the Agency plan.
 // Passwords are random and printed once; running again resets them. Nothing is written to disk.
 import { setupAccounts } from "./accounts.mjs";
 
@@ -19,7 +19,7 @@ console.log(`Menghubungi ${url} …`);
 try {
   const { admin, tester } = await setupAccounts({ url, key, adminEmail, testerEmail, testerSlug });
   console.log(`\nAdmin (operator) ${admin.created ? "dibuat" : "diperbarui"}`);
-  console.log(`  email    : ${admin.email}\n  password : ${admin.password}\n  panel    : /admin/operator`);
+  console.log(`  email    : ${admin.email}\n  password : ${admin.password}\n  panel    : /admin`);
   console.log(`\nTester ${tester.created ? "dibuat" : "diperbarui"}`);
   console.log(`  email    : ${tester.email}\n  password : ${tester.password}\n  situs    : ${tester.slug} (Agensi sampai ${tester.until.slice(0, 10)})`);
   console.log("\nSimpan password di password manager. Menjalankan skrip ini lagi akan mengganti password keduanya.\n");
