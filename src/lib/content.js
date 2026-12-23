@@ -80,7 +80,7 @@ export const mySiteList = () => mySites;
 export async function getMySite() {
   const { data, error } = await supabase
     .from("sites")
-    .select("id,owner_id,slug,custom_domain,domain_verified_at,plan,pro_until,trial_used_at,trial_until,status,published_at,updated_at,showcase,showcase_ok,referred_by,notify_email")
+    .select("id,owner_id,slug,custom_domain,domain_verified_at,plan,pro_until,trial_used_at,trial_until,status,published_at,updated_at,showcase,showcase_ok,notify_email")
     .order("created_at")
     .abortSignal(AbortSignal.timeout(TIMEOUT_MS));
   if (error) throw new Error(error.message || "Supabase tidak dapat dihubungi");
@@ -129,11 +129,6 @@ export async function createSite(slug) {
   }
   mySite = null;
   switchSite(created.id); // an agency's new site opens right away
-  const ref = localStorage.getItem(REF_KEY);
-  if (ref) {
-    await supabase.rpc("set_referrer", { p_site: created.id, p_code: ref }); // best-effort: an invalid code is just ignored
-    localStorage.removeItem(REF_KEY);
-  }
   return getMySite();
 }
 
@@ -178,27 +173,7 @@ export async function acceptInvite(token) {
   return getMySite();
 }
 
-// ---------- SaaS: referrals and the showcase gallery ----------
-const REF_KEY = "kawancv-ref";
-// Called on the sign-in page: ?ref=<slug> from a referral link, kept until the site is created (survives magic links).
-export function rememberReferral(search = window.location.search) {
-  const ref = new URLSearchParams(search).get("ref");
-  if (ref && SLUG_RE.test(ref.toLowerCase())) localStorage.setItem(REF_KEY, ref.toLowerCase());
-}
-
-export async function myReferrals() {
-  const { data, error } = await supabase.rpc("my_referrals", { p_site: mySite.id });
-  if (error) throw error;
-  return data[0] || { joined: 0, rewarded: 0, balance: 0, reward: 0 };
-}
-
-// v17: the operator-set referral reward in rupiah (null without Supabase).
-export async function referralReward() {
-  if (!supabase) return null;
-  const { data, error } = await supabase.from("saas_settings").select("referral_reward").maybeSingle();
-  if (error) throw error;
-  return data?.referral_reward ?? null;
-}
+// ---------- SaaS: the showcase gallery ----------
 
 // Owner-editable switches on the site row: { showcase } or { notify_email } (column grants in schema.sql).
 export async function updateSite(patch) {
@@ -560,7 +535,7 @@ export const EMAIL_RE = /^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/;
 // Bump together with cvcms_version() in public/setup.sql whenever the SQL changes.
 export const SCHEMA_VERSION = 2;
 // SaaS: bump together with cvcms_saas_version() in supabase/saas/schema.sql.
-export const SAAS_SCHEMA_VERSION = 17;
+export const SAAS_SCHEMA_VERSION = 18;
 
 // "ready" | "setup" (missing or outdated SQL) | "credentials" (bad URL/key) | "error" (network etc.)
 export async function checkSetup() {

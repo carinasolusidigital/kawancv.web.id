@@ -125,7 +125,7 @@ Tab lain di panel operator:
 
 Tab **Galeri**: situs yang pemiliknya memilih "Ikut galeri" (menu Fitur Situs) menunggu persetujuan di sini, dan baru tampil di bagian "Contoh situs pengguna" di halaman pemasaran setelah Anda klik Setujui. Bagian itu tersembunyi selama galeri kosong.
 
-Referral: tautan ajak teman ada di menu **Paket** (`app.kawancv.web.id/users?daftar&ref=<slug>`). Perujuk mendapat saldo (skema v17, besarnya diatur di tab Harga panel admin, awalnya Rp25.000) saat situs yang dirujuk membayar pertama kali, sekali per situs. Saldo (`sites.referral_balance`) dipotong otomatis dari pesanan berikutnya, Midtrans maupun manual, dengan sisa bayar minimal Rp1.000, dan baru berkurang saat pesanan itu lunas (`payments.balance_used`). Perujuk dicatat saat situs dibuat, paling lambat 30 hari setelahnya, dan tidak bisa merujuk diri sendiri.
+Referral dihapus di skema v18. Database lama tetap menyimpan kolomnya (tidak dipakai lagi), jadi tidak ada data yang hilang.
 
 Tindakan lain masih lewat SQL Editor:
 ```sql

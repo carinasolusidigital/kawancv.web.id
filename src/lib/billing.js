@@ -34,7 +34,7 @@ export async function handleCheckout({ token, body = {}, origin, site: siteId },
   const saved = await sb("/rest/v1/payments", {
     method: "POST",
     headers: { Prefer: "return=minimal" },
-    body: JSON.stringify({ order_id: orderId, site_id: site.id, period, plan: plan.id, sites: plan.max_sites, amount, balance_used: quote.balance || 0 }),
+    body: JSON.stringify({ order_id: orderId, site_id: site.id, period, plan: plan.id, sites: plan.max_sites, amount }),
   });
   if (!saved.ok) return reply(502, { error: "Gagal membuat tagihan. Coba lagi." });
 

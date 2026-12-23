@@ -1,15 +1,14 @@
 import React, { useEffect, useState } from "react";
 import { Button, Spinner } from "react-bootstrap";
-import { checkout, currentSite, getAgency, listPayments, myReferrals, paymentMethods, planCatalog } from "../../lib/content";
+import { checkout, currentSite, getAgency, listPayments, paymentMethods, planCatalog } from "../../lib/content";
 import PayModal from "./ManualPay";
 import templates from "../../data/templates";
 import { cvTemplates } from "../CvPage";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { receiptHtml } from "../../lib/receipt";
 import { supabase } from "../../lib/supabase";
-import { dashboardUrl } from "../../lib/tenant";
 import { AGENCY_SITES, FEATURE_FIELDS, isForever, featureLines, paymentLabel, TRIAL_DAYS, catalogFrom, isLive, isPro, rupiah } from "../../lib/plans";
-import { CopyButton, Panel, fmtDate } from "./ui";
+import { Panel, fmtDate } from "./ui";
 
 // SaaS: the site's package, the 30-day trial, buying or upgrading a package (paid once; an upgrade pays the
 // difference, the SQL cvcms_quote has the final word) and the payment history.
@@ -37,12 +36,7 @@ export default function BillingSettings({ notify, onChange }) {
   const current = plans.find((x) => x.id === site.package);
   const trial = plans.find((x) => x.kind === "trial");
   const offered = plans.filter((x) => x.active && x.kind !== "trial" && x.id !== site.package && (!credit || x.price > credit));
-  const [refs, setRefs] = useState(null);
-  const balance = refs?.balance || 0; // v17: referral balance, taken off like cvcms_quote does
-  const toPay = (x) => {
-    const p = Math.max(x.price - credit, 1000);
-    return p - Math.min(balance, p - 1000);
-  };
+  const toPay = (x) => Math.max(x.price - credit, 1000);
   const [methods, setMethods] = useState([]);
   const [pay, setPay] = useState(null); // open payment dialog
 
@@ -52,9 +46,7 @@ export default function BillingSettings({ notify, onChange }) {
     planCatalog().then(setCatalog);
     listPayments().then(setPayments, () => setPayments([]));
     paymentMethods().then(setMethods, () => {});
-    myReferrals().then(setRefs, () => {});
   }, []);
-  const refLink = new URL(`${dashboardUrl(window.location.host, ROOT_DOMAIN)}?daftar&ref=${site.slug}`, window.location.origin).href;
 
   const openReceipt = async (p) => {
     const tab = window.open("", "_blank"); // opened before the await so popup blockers allow it
@@ -127,9 +119,9 @@ export default function BillingSettings({ notify, onChange }) {
       {offered.length > 0 && (
         <Panel
           title={credit ? "Naik paket" : "Pilih paket"}
-          desc={(credit
+          desc={credit
             ? `Bayar selisihnya saja: harga paket dikurangi ${rupiah(credit)} (paket ${current?.name || "Anda"}). Sekali bayar, aktif selamanya.`
-            : "Sekali bayar, aktif selamanya, tanpa langganan. QRIS, transfer bank (Virtual Account), atau e-wallet.") + (balance > 0 ? ` Saldo referral ${rupiah(balance)} ikut dipotong.` : "")}
+            : "Sekali bayar, aktif selamanya, tanpa langganan. QRIS, transfer bank (Virtual Account), atau e-wallet."}
         >
           <div className="pkg-grid">
             {offered.map((plan) => (
@@ -137,7 +129,7 @@ export default function BillingSettings({ notify, onChange }) {
                 <strong className="pkg-name">{plan.name}</strong>
                 {plan.description && <p className="text-muted small mb-2">{plan.description}</p>}
                 <div className="pkg-price">
-                  {toPay(plan) < plan.price && <s className="text-muted small me-2">{rupiah(plan.price)}</s>}
+                  {credit > 0 && <s className="text-muted small me-2">{rupiah(plan.price)}</s>}
                   {rupiah(toPay(plan))}
                 </div>
                 <small className="text-muted d-block mb-2">
@@ -174,18 +166,6 @@ export default function BillingSettings({ notify, onChange }) {
           </div>
         </Panel>
       )}
-
-      <Panel title="Ajak teman, dapat potongan" desc={`Bagikan tautan ini. Setiap teman yang mendaftar lewat tautan Anda lalu membayar paket pertama kali memberi Anda saldo${refs?.reward ? ` ${rupiah(refs.reward)}` : ""}, dipotong otomatis dari pembelian atau naik paket berikutnya.`}>
-        <div className="domain-row">
-          <code className="text-break">{refLink}</code>
-          <CopyButton text={refLink} label="Salin tautan" />
-        </div>
-        {refs && (
-          <p className="text-muted small mt-2 mb-0">
-            {refs.joined} teman mendaftar · {refs.rewarded} sudah membayar · saldo Anda {rupiah(balance)}
-          </p>
-        )}
-      </Panel>
 
       <Panel title="Riwayat pembayaran">
         {!payments && <Spinner size="sm" />}

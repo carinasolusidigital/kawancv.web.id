@@ -17,7 +17,7 @@ function world({ site = { id: "1234567890ab", slug: "andi", status: "active" }, 
     if (u.pathname === "/rest/v1/rpc/cvcms_quote") {
       // like the SQL: the active package's price minus the credit (0 here)
       const c = catalogFrom(catalog).find((x) => x.id === body.p_plan && x.active && x.kind !== "trial");
-      return c ? res(200, [{ price: c.price, kind: c.kind, sites: c.max_sites, name: c.name, credit: 0, balance: 0 }]) : res(400, { code: "P0001", message: "Paket ini tidak tersedia. Muat ulang halaman lalu pilih lagi." });
+      return c ? res(200, [{ price: c.price, kind: c.kind, sites: c.max_sites, name: c.name, credit: 0 }]) : res(400, { code: "P0001", message: "Paket ini tidak tersedia. Muat ulang halaman lalu pilih lagi." });
     }
     if (u.pathname === "/rest/v1/payments" && method === "POST") return state.payments.push(body), res(201, null);
     if (u.host === "app.sandbox.midtrans.com") {
@@ -35,7 +35,7 @@ test("checkout: pending payment row, then the Midtrans payment page", async () =
   const r = await handleCheckout({ token: "good", body: { plan: "pro" }, origin: "https://app.kawancv.web.id" }, env, f);
   expect(r.status).toBe(200);
   expect(r.json.redirect_url).toContain("midtrans.com");
-  expect(state.payments).toEqual([{ order_id: r.json.order_id, site_id: "1234567890ab", period: "once", plan: "pro", sites: null, amount: 249000, balance_used: 0 }]);
+  expect(state.payments).toEqual([{ order_id: r.json.order_id, site_id: "1234567890ab", period: "once", plan: "pro", sites: null, amount: 249000 }]);
   expect(state.snap.body.transaction_details).toEqual({ order_id: r.json.order_id, gross_amount: 249000 });
   expect(state.snap.body.callbacks.finish).toBe("https://app.kawancv.web.id/users?bayar=selesai");
   expect(state.snap.auth).toBe("Basic " + btoa("SB-Mid-server-xyz:"));

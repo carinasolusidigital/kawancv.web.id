@@ -606,12 +606,10 @@ alter table public.payments add column if not exists fee int not null default 0 
 alter table public.payments add column if not exists proof_path text;
 alter table public.payments add column if not exists proof_at timestamptz;
 alter table public.payments add column if not exists note text;
--- v17: referral balance taken off this order (spent from sites.referral_balance when it is paid).
-alter table public.payments add column if not exists balance_used int not null default 0 check (balance_used >= 0);
 create index if not exists payments_site_idx on public.payments (site_id, created_at desc);
 alter table public.payments enable row level security;
 revoke all on public.payments from anon, authenticated;
-grant select (order_id, site_id, period, plan, amount, status, created_at, paid_at, method, method_id, method_name, fee, proof_at, note, balance_used) on public.payments to authenticated;
+grant select (order_id, site_id, period, plan, amount, status, created_at, paid_at, method, method_id, method_name, fee, proof_at, note) on public.payments to authenticated;
 
 drop policy if exists "owner reads own payments" on public.payments;
 create policy "owner reads own payments" on public.payments
@@ -633,10 +631,6 @@ begin
   if p.status = 'paid' then return 'already_paid'; end if;
   update public.payments set status = p_status, raw = p_raw, paid_at = case when p_status = 'paid' then now() end
    where order_id = p_order;
-  -- shortcut: two unpaid orders can both count the same balance; the second paid one just empties it. Fine at beta volume.
-  if p_status = 'paid' and p.balance_used > 0 then
-    update public.sites set referral_balance = greatest(referral_balance - p.balance_used, 0) where id = p.site_id;
-  end if;
   -- v15: 'once' = lifetime. Agency/Institution: until 9999-12-31 (the column needs a date); Pro: pro_until null.
   iv := case when p.period like '%once' then null when p.period like '%year' then interval '1 year' else interval '1 month' end;
   if p_status = 'paid' and (p.period like 'agency-%' or p.period like 'institution-%') then
@@ -652,7 +646,6 @@ begin
     -- v17: a Pro bought for good also moves up (its owner paid the difference); open-ended business sites stay as they are.
     update public.sites set plan = 'business', pro_until = greatest(coalesce(pro_until, u), u)
      where owner_id = o and not (plan = 'business' and pro_until is null);
-    perform public.cvcms_reward_referrer(p.site_id);
   elsif p_status = 'paid' then
     update public.sites set package = coalesce(p.plan, package) where id = p.site_id; -- v16; v17: also on an upgrade from a lifetime Pro
     update public.sites
@@ -660,7 +653,6 @@ begin
            pro_until = greatest(coalesce(pro_until, now()), now()) + iv -- null (lifetime) when iv is null
      where id = p.site_id
        and not (plan <> 'free' and pro_until is null); -- an open-ended plan from the operator stays open-ended
-    perform public.cvcms_reward_referrer(p.site_id);
   end if;
   return p_status;
 end $$;
@@ -803,74 +795,14 @@ end $$;
 revoke all on function public.admin_showcase(), public.admin_set_showcase(uuid, boolean) from public;
 grant execute on function public.admin_showcase(), public.admin_set_showcase(uuid, boolean) to authenticated;
 
--- ---------- v6: referrals (code = the referrer's slug; a reward when the referred site first pays) ----------
-
-alter table public.sites add column if not exists referred_by uuid references public.sites (id) on delete set null;
-alter table public.sites add column if not exists referral_rewarded_at timestamptz;
-
--- Owner records who referred them: once, within 30 days of creating the site, before any payment, not themselves.
-create or replace function public.set_referrer(p_site uuid, p_code text) returns boolean
-language plpgsql security definer set search_path = public as $$
-declare r uuid;
-begin
-  select id into r from public.sites
-   where slug = lower(p_code) and status = 'active' and owner_id <> auth.uid();
-  if r is null then return false; end if;
-  update public.sites set referred_by = r
-   where id = p_site and owner_id = auth.uid() and referred_by is null and created_at > now() - interval '30 days'
-     and not exists (select 1 from public.payments where site_id = p_site and status = 'paid');
-  return found;
-end $$;
-revoke all on function public.set_referrer(uuid, text) from public;
-grant execute on function public.set_referrer(uuid, text) to authenticated;
-
--- Owner's referral count: referred sites, and how many earned a reward.
--- v17: the reward is a balance in rupiah (set by the operator), taken off the referrer's next purchase or upgrade.
-alter table public.sites add column if not exists referral_balance int not null default 0 check (referral_balance >= 0);
-create table if not exists public.saas_settings (
-  id boolean primary key default true check (id),
-  referral_reward int not null default 25000 check (referral_reward between 0 and 10000000)
-);
-insert into public.saas_settings (id) values (true) on conflict (id) do nothing;
-alter table public.saas_settings enable row level security;
-revoke all on public.saas_settings from anon, authenticated;
-grant select on public.saas_settings to anon, authenticated;
-drop policy if exists "anyone reads the settings" on public.saas_settings;
-create policy "anyone reads the settings" on public.saas_settings for select using (true);
-
-drop function if exists public.my_referrals(uuid); -- v17: also the balance and the reward
-create or replace function public.my_referrals(p_site uuid) returns table (joined bigint, rewarded bigint, balance int, reward int)
-language sql stable security definer set search_path = public as $$
-  select count(r.id), count(r.referral_rewarded_at), o.referral_balance, (select referral_reward from public.saas_settings)
-    from public.sites o left join public.sites r on r.referred_by = o.id
-   where o.id = p_site and o.owner_id = auth.uid()
-   group by o.referral_balance
-$$;
-revoke all on function public.my_referrals(uuid) from public;
-grant execute on function public.my_referrals(uuid) to authenticated;
-
--- Called by cvcms_apply_payment after a paid order: rewards the referrer once per referred site.
-create or replace function public.cvcms_reward_referrer(p_site uuid) returns void
-language plpgsql security definer set search_path = public as $$
-declare r uuid;
-begin
-  update public.sites set referral_rewarded_at = now()
-   where id = p_site and referred_by is not null and referral_rewarded_at is null
-  returning referred_by into r;
-  if r is null then return; end if;
-  update public.sites set referral_balance = referral_balance + coalesce((select referral_reward from public.saas_settings), 0)
-   where id = r; -- v17: a balance, was a month of Pro
-end $$;
-
-create or replace function public.admin_set_referral_reward(p_amount int) returns void
-language plpgsql security definer set search_path = public as $$
-begin
-  perform public.cvcms_require_operator();
-  update public.saas_settings set referral_reward = p_amount;
-end $$;
-revoke all on function public.admin_set_referral_reward(int) from public, anon;
-grant execute on function public.admin_set_referral_reward(int) to authenticated;
-revoke all on function public.cvcms_reward_referrer(uuid) from public, anon, authenticated;
+-- ---------- v6-v17: referrals, removed in v18 ----------
+-- Databases that had them keep the columns (sites.referred_by, referral_rewarded_at, referral_balance,
+-- payments.balance_used), unused, so no data is lost.
+drop function if exists public.set_referrer(uuid, text);
+drop function if exists public.my_referrals(uuid);
+drop function if exists public.cvcms_reward_referrer(uuid);
+drop function if exists public.admin_set_referral_reward(int);
+drop table if exists public.saas_settings;
 
 -- ---------- v7: Agency sites and client editors ----------
 
@@ -1243,13 +1175,12 @@ begin
 end $$;
 
 -- What a site pays now for a package: its price minus the credit. Refuses a package that isn't higher.
--- v17: then minus the referral balance, never below Rp1.000 (balance = what is taken off).
-drop function if exists public.cvcms_quote(uuid, text);
+drop function if exists public.cvcms_quote(uuid, text); -- v18: without the referral balance column of v17
 create or replace function public.cvcms_quote(p_site uuid, p_plan text)
-returns table (price int, kind text, sites int, name text, credit int, balance int)
+returns table (price int, kind text, sites int, name text, credit int)
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
-declare c public.plan_catalog; cr int; p1 int; used int;
+declare c public.plan_catalog; cr int;
 begin
   select * into c from public.plan_catalog x where x.id = p_plan and x.active and x.kind <> 'trial';
   if not found then raise exception 'Paket ini tidak tersedia. Muat ulang halaman lalu pilih lagi.' using errcode = 'P0001'; end if;
@@ -1257,9 +1188,7 @@ begin
   if cr > 0 and c.price <= cr then
     raise exception 'Paket Anda sudah setara atau lebih tinggi dari paket ini.' using errcode = 'P0001';
   end if;
-  p1 := greatest(c.price - coalesce(cr, 0), 1000);
-  used := least(coalesce((select s.referral_balance from public.sites s where s.id = p_site), 0), p1 - 1000);
-  return query select p1 - used, c.kind, c.max_sites, c.name, coalesce(cr, 0), used;
+  return query select greatest(c.price - coalesce(cr, 0), 1000), c.kind, c.max_sites, c.name, coalesce(cr, 0);
 end $$;
 revoke all on function public.cvcms_site_credit(uuid), public.cvcms_quote(uuid, text) from public, anon, authenticated;
 grant execute on function public.cvcms_quote(uuid, text) to service_role;
@@ -1364,7 +1293,6 @@ declare
   c public.plan_catalog;
   m public.payment_methods;
   price int;
-  used int;
   o text;
 begin
   if not exists (select 1 from public.sites where id = p_site and owner_id = auth.uid() and status = 'active') then
@@ -1372,16 +1300,16 @@ begin
   end if;
   if p_dur is distinct from 'once' then raise exception 'Paket ini tidak tersedia. Muat ulang halaman lalu pilih lagi.' using errcode = 'P0001'; end if;
   select * into c from public.plan_catalog where id = p_plan;
-  select q.price, q.balance into price, used from public.cvcms_quote(p_site, p_plan) q; -- v16: the difference on an upgrade; v17: minus the balance
+  select q.price into price from public.cvcms_quote(p_site, p_plan) q; -- v16: the difference on an upgrade
   select * into m from public.payment_methods where id = p_method and active;
   if not found then raise exception 'Metode pembayaran ini tidak tersedia.' using errcode = 'P0001'; end if;
   if (select count(*) from public.payments where site_id = p_site and method = 'manual' and status = 'pending') >= 3 then
     raise exception 'Masih ada 3 pesanan manual yang menunggu. Selesaikan atau tunggu konfirmasi dulu.' using errcode = 'P0001';
   end if;
   o := 'kcv-' || left(p_site::text, 8) || '-' || to_hex((extract(epoch from clock_timestamp()) * 1000)::bigint);
-  insert into public.payments (order_id, site_id, period, plan, sites, amount, method, method_id, method_name, fee, balance_used)
+  insert into public.payments (order_id, site_id, period, plan, sites, amount, method, method_id, method_name, fee)
   values (o, p_site, case when c.kind = 'pro' then 'once' else c.kind || '-once' end, c.id, c.max_sites, price + m.fee, 'manual', m.id,
-          m.name || case when m.kind = 'bank' then ' · ' || m.bank_name || ' ' || m.account_number || ' a.n. ' || m.account_name else '' end, m.fee, used);
+          m.name || case when m.kind = 'bank' then ' · ' || m.bank_name || ' ' || m.account_number || ' a.n. ' || m.account_name else '' end, m.fee);
   return query select o, price + m.fee;
 end $$;
 
@@ -1438,5 +1366,5 @@ grant usage on schema public to service_role;
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 17 $$;
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 18 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;
