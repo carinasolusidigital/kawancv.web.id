@@ -38,10 +38,10 @@ export default function AccountSettings({ email }) {
         </p>
       </Panel>
 
-      <Panel title="Hapus akun" desc="Menghapus akun, situs, pesan, statistik, riwayat revisi, dan semua file Anda secara permanen. Domain sendiri ikut dilepas. Tidak bisa dibatalkan.">
+      <Panel title="Hapus akun" desc="Menghapus akun, situs, pesan, statistik, riwayat revisi, dan semua berkas Anda secara permanen. Domain sendiri ikut dilepas. Tidak bisa dibatalkan.">
         <Form onSubmit={remove} className="danger-zone">
           <Form.Label htmlFor="confirm-delete">
-            Ketik <b>{site.slug}</b> untuk mengonfirmasi. Sebaiknya unduh backup dulu di menu Database.
+            Ketik <b>{site.slug}</b> untuk mengonfirmasi. Sebaiknya unduh cadangan dulu di menu Basis data.
           </Form.Label>
           <div className="domain-form">
             <Form.Control id="confirm-delete" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />

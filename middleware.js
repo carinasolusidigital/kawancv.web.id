@@ -2,12 +2,13 @@
 // Browsers skip it entirely; any failure falls through to the static page.
 import { BOT_RE, injectMeta } from "./src/lib/seo.js";
 import { canonicalUrl, tenantKey } from "./src/lib/tenant.js";
+import { keyHeaders } from "./src/lib/server.js";
 
 export const config = { matcher: ["/", "/:slug"] }; // a site: own domain "/", or <root>/<slug>
 
 // Self-host: the single row. SaaS: the published site for this hostname (null = no site here).
 async function siteContent(url, key, request) {
-  const headers = { apikey: key, Authorization: `Bearer ${key}`, "content-type": "application/json" };
+  const headers = { ...keyHeaders(key), "content-type": "application/json" }; // new sb_publishable_ keys: apikey only
   const signal = AbortSignal.timeout(2500);
   if (process.env.VITE_EDITION === "saas") {
     const u = new URL(request.url);

@@ -129,7 +129,7 @@ test("manual orders with a proof can be approved from the payments tab", async (
     { order_id: "o", created_at: "2026-12-01", period: "month", amount: 29000, status: "pending", method: "midtrans", email: "b@x.id", slug: "b" },
   ];
   render(<PaymentsTab rows={rows} rpc={async (n, a) => calls.push({ n, a })} onChanged={onChanged} />);
-  fireEvent.click(screen.getByRole("button", { name: /Perlu dicek \(1\)/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Perlu diperiksa \(1\)/ }));
   expect(screen.getAllByRole("row")).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
   await confirmDialog("Setujui");
@@ -166,12 +166,12 @@ test("users tab: admin makes a tester, gives a tester a free package; the admin 
   render(<UsersTab rows={rows} rpc={rpc} plans={plans} onChanged={onChanged} onSearch={() => {}} />);
   expect(screen.getByText("Admin")).toBeInTheDocument();
   expect(screen.getAllByRole("button", { name: /Jadikan/ })).toHaveLength(2); // none for the admin
-  fireEvent.click(screen.getByRole("button", { name: "Jadikan tester" }));
+  fireEvent.click(screen.getByRole("button", { name: "Jadikan penguji" }));
   await confirmDialog();
   await vi.waitFor(() => expect(calls).toContainEqual({ name: "admin_set_role", args: { p_user: "u1", p_role: "tester" } }));
-  fireEvent.change(screen.getByLabelText("Paket tester tes@contoh.com"), { target: { value: "institution" } });
+  fireEvent.change(screen.getByLabelText("Paket penguji tes@contoh.com"), { target: { value: "institution" } });
   await vi.waitFor(() => expect(calls).toContainEqual({ name: "admin_grant_package", args: { p_user: "u2", p_plan: "institution" } }));
-  fireEvent.change(screen.getByLabelText("Paket tester tes@contoh.com"), { target: { value: "" } });
+  fireEvent.change(screen.getByLabelText("Paket penguji tes@contoh.com"), { target: { value: "" } });
   await vi.waitFor(() => expect(calls).toContainEqual({ name: "admin_grant_package", args: { p_user: "u2", p_plan: null } }));
   expect(onChanged).toHaveBeenCalled();
 });
@@ -180,7 +180,7 @@ test("features tab moves a feature from testers to everyone", async () => {
   const calls = [];
   const rpc = async (name, args) => calls.push({ name, args });
   render(<FlagsTab rows={[{ key: "x-beta", name: "Fitur X", description: "", status: "testers" }]} rpc={rpc} onChanged={async () => {}} />);
-  expect(screen.getByRole("button", { name: "Tester saja" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Penguji saja" })).toHaveAttribute("aria-pressed", "true");
   fireEvent.click(screen.getByRole("button", { name: "Semua pengguna" }));
   await confirmDialog();
   await vi.waitFor(() => expect(calls).toEqual([{ name: "admin_set_flag", args: { p_key: "x-beta", p_status: "all" } }]));

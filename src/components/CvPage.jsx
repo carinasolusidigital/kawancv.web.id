@@ -6,13 +6,13 @@ import { getSocial, safeUrl } from "../data/socials";
 
 export const cvTemplates = [
   { id: "ats", name: "Klasik ATS", desc: "Satu kolom, hitam-putih, paling aman untuk sistem rekrutmen (ATS).", noPhoto: true },
-  { id: "modern", name: "Modern", desc: "Header berwarna sesuai tema, judul bagian beraksen." },
+  { id: "modern", name: "Modern", desc: "Kop berwarna sesuai tema, judul bagian beraksen." },
   { id: "sidebar", name: "Dua Kolom", desc: "Kolom samping untuk kontak, keahlian, dan bahasa.", side: true },
   { id: "dark", name: "Kolom Gelap", desc: "Dua kolom dengan kolom samping gelap yang kontras.", side: true },
   { id: "creative", name: "Kreatif", desc: "Kolom samping berwarna di kanan, nama besar beraksen.", side: true },
-  { id: "elegant", name: "Elegan", desc: "Huruf serif, header di tengah, garis tipis." },
+  { id: "elegant", name: "Elegan", desc: "Huruf serif, kop di tengah, garis tipis." },
   { id: "compact", name: "Ringkas", desc: "Huruf lebih kecil dan rapat agar muat satu halaman." },
-  { id: "executive", name: "Eksekutif", desc: "Header biru tua dengan garis aksen, cocok untuk posisi senior." },
+  { id: "executive", name: "Eksekutif", desc: "Kop biru tua dengan garis aksen, cocok untuk posisi senior." },
   { id: "timeline", name: "Linimasa", desc: "Pengalaman dan pendidikan sebagai garis waktu bertitik." },
   { id: "swiss", name: "Judul Kiri", desc: "Judul bagian di kolom kiri, rapi dan lega bergaya Swiss." },
   { id: "bold", name: "Tegas", desc: "Nama besar huruf kapital dan judul bagian blok hitam." },

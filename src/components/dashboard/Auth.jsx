@@ -30,7 +30,7 @@ export function Login({ allowSignup = false }) {
   const submit = async (e) => {
     e.preventDefault();
     setErr("");
-    if (signup && password.length < 8) return setErr("Password minimal 8 karakter.");
+    if (signup && password.length < 8) return setErr("Kata sandi minimal 8 karakter.");
     setBusy(true);
     if (signup) {
       const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: redirectTo } });
@@ -38,7 +38,7 @@ export function Login({ allowSignup = false }) {
       else if (!data.session) setSent("confirm"); // email confirmation required
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) setErr(error.message === "Invalid login credentials" ? "Email atau password salah." : error.message);
+      if (error) setErr(error.message === "Invalid login credentials" ? "Email atau kata sandi salah." : error.message);
     }
     setBusy(false);
   };
@@ -48,7 +48,7 @@ export function Login({ allowSignup = false }) {
       <div className="dash-login">
         <div className="login-card">
           <span className="dash-logo lg"><i className="bi bi-envelope-check"></i></span>
-          <h1>Cek email Anda</h1>
+          <h1>Periksa email Anda</h1>
           <p className="text-muted">
             Kami mengirim tautan {sent === "link" ? "masuk" : "konfirmasi"} ke <b>{email}</b>. Klik tautan itu, lalu Anda akan kembali ke sini.
           </p>
@@ -72,7 +72,7 @@ export function Login({ allowSignup = false }) {
           </div>
         </Form.Group>
         <Form.Group className="field" controlId="login-password">
-          <Form.Label>Password</Form.Label>
+          <Form.Label>Kata sandi</Form.Label>
           <div className="input-icon">
             <i className="bi bi-lock"></i>
             <Form.Control
@@ -82,7 +82,7 @@ export function Login({ allowSignup = false }) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
-            <button type="button" className="input-toggle" onClick={() => setShow(!show)} aria-label={show ? "Sembunyikan password" : "Tampilkan password"}>
+            <button type="button" className="input-toggle" onClick={() => setShow(!show)} aria-label={show ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}>
               <i className={`bi ${show ? "bi-eye-slash" : "bi-eye"}`}></i>
             </button>
           </div>
@@ -103,7 +103,7 @@ export function Login({ allowSignup = false }) {
               <>
                 <div className="login-or"><span>atau</span></div>
                 <Button variant="light" className="w-100" onClick={magicLink} disabled={busy}>
-                  <i className="bi bi-magic"></i> Kirim tautan masuk ke email (tanpa password)
+                  <i className="bi bi-magic"></i> Kirim tautan masuk ke email (tanpa kata sandi)
                 </Button>
               </>
             )}
@@ -213,12 +213,12 @@ export function SetupWizard({ initial, onDone }) {
     );
   }
 
-  const stepsUi = ["Siapkan database", "Buat akun admin", "Selesai"];
+  const stepsUi = ["Siapkan basis data", "Buat akun admin", "Selesai"];
   return (
     <div className="dash-login">
       <div className="login-card setup-card">
         <span className="dash-logo lg"><i className="bi bi-stars"></i></span>
-        <h1>{status.upgrade ? "Perbarui database" : "Instalasi KawanCV"}</h1>
+        <h1>{status.upgrade ? "Perbarui basis data" : "Instalasi KawanCV"}</h1>
         <p className="text-muted">
           {status.upgrade
             ? "Versi baru butuh tabel tambahan (pesan, statistik, riwayat revisi). Jalankan ulang SQL di bawah; konten Anda tidak terhapus."
@@ -241,7 +241,7 @@ export function SetupWizard({ initial, onDone }) {
                 <i className="bi bi-envelope"></i>
                 <Form.Control type="email" placeholder="anda@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
               </div>
-              <Form.Text muted>Hanya email ini yang boleh mengubah konten. Dipakai juga untuk login.</Form.Text>
+              <Form.Text muted>Hanya email ini yang boleh mengubah konten. Dipakai juga untuk masuk.</Form.Text>
             </Form.Group>
             {sql && (
               <>
@@ -267,7 +267,7 @@ export function SetupWizard({ initial, onDone }) {
                   <pre>{sql}</pre>
                 </div>
                 {status.state === "setup" && status !== initial && (
-                  <div className="login-error"><i className="bi bi-exclamation-circle"></i> Database belum siap: {status.error}</div>
+                  <div className="login-error"><i className="bi bi-exclamation-circle"></i> Basis data belum siap: {status.error}</div>
                 )}
                 <Button className="btn-save w-100 py-2" onClick={check} disabled={checking}>
                   {checking ? <Spinner size="sm" /> : <><i className="bi bi-search"></i> Periksa instalasi</>}
@@ -279,14 +279,14 @@ export function SetupWizard({ initial, onDone }) {
 
         {step === 2 && (
           <Form onSubmit={createAdmin}>
-            <div className="setup-ok"><i className="bi bi-check-circle-fill"></i> Database siap dipakai.</div>
+            <div className="setup-ok"><i className="bi bi-check-circle-fill"></i> Basis data siap dipakai.</div>
             <Form.Group className="field">
               <Form.Label>Email admin</Form.Label>
               <Form.Control type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
               <Form.Text muted>Harus sama dengan email di SQL tadi.</Form.Text>
             </Form.Group>
             <Form.Group className="field">
-              <Form.Label>Password</Form.Label>
+              <Form.Label>Kata sandi</Form.Label>
               <Form.Control type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} />
               <Form.Text muted>Minimal 8 karakter.</Form.Text>
             </Form.Group>
@@ -302,7 +302,7 @@ export function SetupWizard({ initial, onDone }) {
 
         {step === 3 && (
           <>
-            <div className="setup-ok"><i className="bi bi-envelope-check-fill"></i> Akun dibuat. Cek email <b>{cleanEmail}</b> untuk konfirmasi.</div>
+            <div className="setup-ok"><i className="bi bi-envelope-check-fill"></i> Akun dibuat. Periksa email <b>{cleanEmail}</b> untuk konfirmasi.</div>
             <p className="text-muted small">
               Tidak menerima email? Buka Supabase → <b>Authentication → Users</b>, klik akun Anda, lalu pilih <b>Confirm user</b>.
               {ref && (

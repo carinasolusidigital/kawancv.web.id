@@ -58,20 +58,20 @@ export default function DatabaseSettings({ content, saved, dirty, setContent, no
     if (!file) return;
     try {
       const data = parseBackup(await file.text());
-      if (dirty && !(await ask("Perubahan yang belum disimpan akan diganti isi backup. Lanjutkan?"))) return;
+      if (dirty && !(await ask("Perubahan yang belum disimpan akan diganti isi cadangan. Lanjutkan?"))) return;
       setContent(data);
-      notify("success", "Backup dimuat ke editor. Periksa lalu klik Simpan untuk menerapkan.");
+      notify("success", "Cadangan dimuat ke editor. Periksa lalu klik Simpan untuk menerapkan.");
     } catch (e) {
       notify("danger", "Impor gagal: " + e.message);
     }
   };
 
   const remove = async (paths) => {
-    if (!paths.length || !(await ask(`Hapus ${paths.length} file secara permanen dari Storage?`))) return;
+    if (!paths.length || !(await ask(`Hapus ${paths.length} berkas secara permanen dari penyimpanan?`))) return;
     setBusy(true);
     try {
       await deleteMedia(paths);
-      notify("success", `${paths.length} file dihapus.`);
+      notify("success", `${paths.length} berkas dihapus.`);
       refreshMedia();
     } catch (e) {
       notify("danger", "Gagal menghapus: " + e.message);
@@ -101,20 +101,20 @@ export default function DatabaseSettings({ content, saved, dirty, setContent, no
             <div><span>Waktu respons</span><strong>{status.ms} ms</strong></div>
             <div><span>Terakhir disimpan</span><strong>{status.hasRow ? fmtDate(status.updatedAt) : "Belum pernah"}</strong></div>
             <div><span>Ukuran konten</span><strong>{fmtSize(new Blob([JSON.stringify(saved)]).size)}</strong></div>
-            <div><span>File media</span><strong>{media ? `${files.length} · ${fmtSize(totalSize)}` : "…"}</strong></div>
+            <div><span>Berkas media</span><strong>{media ? `${files.length} · ${fmtSize(totalSize)}` : "…"}</strong></div>
           </div>
         )}
       </Panel>
 
-      <Panel title="Backup & restore" desc="Simpan salinan seluruh konten ke komputer, atau pulihkan dari file backup.">
+      <Panel title="Cadangan & pemulihan" desc="Simpan salinan seluruh konten ke komputer, atau pulihkan dari berkas cadangan.">
         <div className="db-actions">
           <button type="button" className="db-action" style={{ "--c": "#10b981" }} onClick={exportBackup}>
             <span className="stat-icon"><i className="bi bi-download"></i></span>
-            <span><strong>Unduh backup</strong><small>File JSON dari versi yang tersimpan</small></span>
+            <span><strong>Unduh cadangan</strong><small>Berkas JSON dari versi yang tersimpan</small></span>
           </button>
           <button type="button" className="db-action" style={{ "--c": "#6366f1" }} onClick={() => fileRef.current.click()}>
             <span className="stat-icon"><i className="bi bi-upload"></i></span>
-            <span><strong>Impor backup</strong><small>Dimuat ke editor, belum disimpan</small></span>
+            <span><strong>Impor cadangan</strong><small>Dimuat ke editor, belum disimpan</small></span>
           </button>
           <button
             type="button"
@@ -138,7 +138,7 @@ export default function DatabaseSettings({ content, saved, dirty, setContent, no
         />
       </Panel>
 
-      <Panel title="Media di Storage" desc="File yang tidak dipakai di konten bisa dihapus untuk menghemat kuota.">
+      <Panel title="Media di penyimpanan" desc="Berkas yang tidak dipakai di konten bisa dihapus untuk menghemat kuota.">
         {quota && (
           <div className="mb-3">
             <div className="d-flex justify-content-between small"><span>Penyimpanan terpakai</span><span>{fmtSize(quota.used)} dari {fmtSize(quota.quota)}</span></div>
@@ -182,7 +182,7 @@ export default function DatabaseSettings({ content, saved, dirty, setContent, no
         )}
         {!media && !mediaErr && <div className="text-center py-4"><Spinner size="sm" /></div>}
         {media && shown.length === 0 && (
-          <div className="empty-state"><i className="bi bi-images"></i><p>Tidak ada file.</p></div>
+          <div className="empty-state"><i className="bi bi-images"></i><p>Tidak ada berkas.</p></div>
         )}
         <div className="media-grid">
           {shown.map((f) => (
@@ -194,7 +194,7 @@ export default function DatabaseSettings({ content, saved, dirty, setContent, no
                 <strong title={f.name}>{f.name}</strong>
                 <small>{f.folder} · {fmtSize(f.size)}</small>
               </span>
-              <a href={f.url} target="_blank" rel="noopener noreferrer" className="media-open" aria-label="Buka file" onClick={(e) => e.stopPropagation()}>
+              <a href={f.url} target="_blank" rel="noopener noreferrer" className="media-open" aria-label="Buka berkas" onClick={(e) => e.stopPropagation()}>
                 <i className="bi bi-box-arrow-up-right"></i>
               </a>
             </label>

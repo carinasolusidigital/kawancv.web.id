@@ -1,3 +1,5 @@
+import { keyHeaders } from "../src/lib/server.js";
+
 // Read-only checks against the live SaaS (Supabase + Vercel), for the beta launch checklist.
 // Uses only public values (Supabase URL + anon key); writes nothing, sends no email, makes no payment.
 // Each check: { group, name, ok, detail }.
@@ -34,7 +36,7 @@ export async function smoke({ root, supabaseUrl, anonKey, schemaVersion, slug },
     const r = await f(url, { redirect: "follow", ...init });
     return { status: r.status, text: await r.text() };
   };
-  const sb = (path, init = {}) => get(`${supabaseUrl}${path}`, { ...init, headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}`, "content-type": "application/json", ...init.headers } });
+  const sb = (path, init = {}) => get(`${supabaseUrl}${path}`, { ...init, headers: { ...keyHeaders(anonKey), "content-type": "application/json", ...init.headers } });
   const status = (want, r) => ({ ok: r.status === want, detail: `HTTP ${r.status}` });
 
   // ---------- Supabase ----------

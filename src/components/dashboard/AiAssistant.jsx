@@ -12,7 +12,7 @@ const readBase64 = (file) =>
   new Promise((ok, fail) => {
     const r = new FileReader();
     r.onload = () => ok(String(r.result).split(",")[1]);
-    r.onerror = () => fail(new Error("File tidak dapat dibaca."));
+    r.onerror = () => fail(new Error("Berkas tidak dapat dibaca."));
     r.readAsDataURL(file);
   });
 
@@ -46,7 +46,7 @@ export default function AiAssistant({ content, setContent, notify, go }) {
   const importPdf = (file) =>
     file &&
     run("import", async () => {
-      if (file.type !== "application/pdf") throw new Error("Pilih file PDF.");
+      if (file.type !== "application/pdf") throw new Error("Pilih berkas PDF.");
       if (file.size > MAX_PDF) throw new Error("PDF maksimal 3 MB.");
       setImported(await aiAssist("import", { pdf: await readBase64(file) }));
     });
@@ -117,7 +117,7 @@ export default function AiAssistant({ content, setContent, notify, go }) {
 
       <Panel title="Impor dari PDF" desc="Unggah CV atau profil LinkedIn (di LinkedIn: Profil → Lainnya → Simpan ke PDF). AI mengisi nama, pengalaman, pendidikan, dan lainnya.">
         <Form.Group controlId="ai-pdf">
-          <Form.Label className="visually-hidden">File PDF</Form.Label>
+          <Form.Label className="visually-hidden">Berkas PDF</Form.Label>
           <Form.Control type="file" accept="application/pdf" disabled={!!busy} onChange={(e) => importPdf(e.target.files[0])} />
         </Form.Group>
         {busy === "import" && <p className="text-muted mt-2 mb-0">{spin("import")} Membaca PDF, biasanya 10–30 detik…</p>}
@@ -128,7 +128,7 @@ export default function AiAssistant({ content, setContent, notify, go }) {
               {imported.role && ` · ${imported.role}`} · {imported.experience.length} pengalaman · {imported.education.length} pendidikan · {imported.skills.length} keahlian ·{" "}
               {imported.tools.length} tools · {imported.certificates.length} sertifikat · {imported.languages.length} bahasa
             </p>
-            <p className="text-muted small">Bagian yang ada di PDF akan menggantikan isi sekarang. Foto, template, dan portofolio tidak berubah.</p>
+            <p className="text-muted small">Bagian yang ada di PDF akan menggantikan isi sekarang. Foto, templat, dan portofolio tidak berubah.</p>
             <Button
               className="btn-save me-2"
               onClick={() => {

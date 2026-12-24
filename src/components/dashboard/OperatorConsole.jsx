@@ -43,7 +43,7 @@ export function RevenueTable({ rows }) {
   );
 }
 
-const ROLE_LABEL = { operator: "Admin", tester: "Tester" };
+const ROLE_LABEL = { operator: "Admin", tester: "Penguji" };
 
 // v21: admin makes an account a tester (tests features before release, gets packages without paying,
 // stays out of the figures and the gallery) or an ordinary user again. The admin role itself is script-only.
@@ -64,7 +64,7 @@ export function UsersTab({ rows, onSearch, rpc, plans = [], onChanged }) {
   };
   const setRole = async (u, role) => {
     const msg = role === "tester"
-      ? `Jadikan ${u.email} tester? Akun ini melihat fitur yang sedang diuji, dan situsnya keluar dari statistik, galeri, dan sitemap.`
+      ? `Jadikan ${u.email} penguji? Akun ini melihat fitur yang sedang diuji, dan situsnya keluar dari statistik, galeri, dan sitemap.`
       : `Jadikan ${u.email} pengguna biasa? Paket gratis dari masa uji ikut dicabut, kecuali akun ini pernah membayar.`;
     if (await ask(msg)) run(u.user_id, "admin_set_role", { p_user: u.user_id, p_role: role });
   };
@@ -86,11 +86,11 @@ export function UsersTab({ rows, onSearch, rpc, plans = [], onChanged }) {
                   <span className={`domain-badge ${u.role === "tester" ? "wait" : u.role === "operator" ? "ok" : ""}`}>{ROLE_LABEL[u.role] || "Pengguna"}</span>
                   {u.role !== "operator" && (
                     <Button size="sm" variant="link" disabled={busy === u.user_id} onClick={() => setRole(u, u.role === "tester" ? "user" : "tester")}>
-                      {u.role === "tester" ? "Jadikan pengguna" : "Jadikan tester"}
+                      {u.role === "tester" ? "Jadikan pengguna" : "Jadikan penguji"}
                     </Button>
                   )}
                   {u.role === "tester" && (
-                    <Form.Select size="sm" aria-label={`Paket tester ${u.email}`} value={u.package && u.package !== "trial" ? u.package : ""} disabled={busy === u.user_id}
+                    <Form.Select size="sm" aria-label={`Paket penguji ${u.email}`} value={u.package && u.package !== "trial" ? u.package : ""} disabled={busy === u.user_id}
                       onChange={(e) => run(u.user_id, "admin_grant_package", { p_user: u.user_id, p_plan: e.target.value || null })}>
                       <option value="">Uji coba (tanpa paket)</option>
                       {plans.filter((p) => p.kind !== "trial").map((p) => <option key={p.id} value={p.id}>{p.name}, gratis</option>)}
@@ -114,7 +114,7 @@ export function UsersTab({ rows, onSearch, rpc, plans = [], onChanged }) {
   );
 }
 
-const FLAG_STATES = [["off", "Mati"], ["testers", "Tester saja"], ["all", "Semua pengguna"]];
+const FLAG_STATES = [["off", "Mati"], ["testers", "Penguji saja"], ["all", "Semua pengguna"]];
 
 // v21: features released step by step. A feature shows to testers (and admins) first, then to everyone.
 export function FlagsTab({ rows, rpc, onChanged }) {
@@ -203,7 +203,7 @@ export function PaymentsTab({ rows, plans = catalogFrom(), rpc, onChanged }) {
     <section className="operator-body">
       <div className="d-flex flex-wrap gap-3 align-items-center mb-3">
         <div className="segmented" role="group" aria-label="Status pesanan">
-          {[["", `Semua (${rows.length})`], ["review", `Perlu dicek (${rows.filter(needsReview).length})`], ["paid", `Lunas (${paid.length})`], ["pending", "Menunggu"], ["closed", "Gagal/kedaluwarsa"]].map(([v, label]) => (
+          {[["", `Semua (${rows.length})`], ["review", `Perlu diperiksa (${rows.filter(needsReview).length})`], ["paid", `Lunas (${paid.length})`], ["pending", "Menunggu"], ["closed", "Gagal/kedaluwarsa"]].map(([v, label]) => (
             <button key={v} type="button" className={filter === v ? "active" : ""} aria-pressed={filter === v} onClick={() => setFilter(v)}>{label}</button>
           ))}
         </div>
@@ -223,7 +223,7 @@ export function PaymentsTab({ rows, plans = catalogFrom(), rpc, onChanged }) {
                 <td>{paymentLabel(p, plans)}</td>
                 <td>{rupiah(p.amount)}</td>
                 <td>
-                  <span className={`domain-badge ${statusClass[p.status] || ""}`}>{needsReview(p) ? "Perlu dicek" : statusLabel[p.status] || p.status}</span>
+                  <span className={`domain-badge ${statusClass[p.status] || ""}`}>{needsReview(p) ? "Perlu diperiksa" : statusLabel[p.status] || p.status}</span>
                   <div className="small text-muted">{p.method === "manual" ? p.method_name : "Midtrans"}</div>
                   {p.note && <div className="small text-danger">{p.note}</div>}
                 </td>
@@ -276,8 +276,8 @@ function FeaturesEditor({ kind, value, onChange, pid }) {
   const set = (k, v) => onChange({ ...f, [k]: v });
   return (
     <>
-      <TemplatePick id={`plan-${pid}-tpl`} label="Template situs" all={templates} value={f.templates} onChange={(v) => set("templates", v)} />
-      <TemplatePick id={`plan-${pid}-cvtpl`} label="Template CV" all={cvTemplates} value={f.cv_templates} onChange={(v) => set("cv_templates", v)} />
+      <TemplatePick id={`plan-${pid}-tpl`} label="Templat situs" all={templates} value={f.templates} onChange={(v) => set("templates", v)} />
+      <TemplatePick id={`plan-${pid}-cvtpl`} label="Templat CV" all={cvTemplates} value={f.cv_templates} onChange={(v) => set("cv_templates", v)} />
       <div className="col-12">
         <div className="op-feature-grid">
           {FEATURE_FIELDS.filter(([k]) => k !== "csv_import" || kind === "agency" || kind === "institution").map(([k, label, type]) => (

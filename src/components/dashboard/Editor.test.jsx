@@ -19,7 +19,7 @@ test("bilingual: EN switch edits translations", async () => {
   const nav = await screen.findByRole("navigation");
   fireEvent.click(within(nav).getByText("Fitur Situs"));
   fireEvent.click(await screen.findByLabelText(/Dua bahasa/));
-  for (const label of ["Profil", "Sertifikat & Lainnya", "Template"]) {
+  for (const label of ["Profil", "Sertifikat & Lainnya", "Templat"]) {
     fireEvent.click(within(nav).getByText(label));
     fireEvent.click(await screen.findByRole("button", { name: /EN/ }));
     expect(screen.getByText(/Mode Bahasa Inggris/)).toBeInTheDocument();
@@ -31,7 +31,7 @@ test("template category filter narrows the list", async () => {
   window.scrollTo = vi.fn();
   render(<Editor session={{ user: { email: "admin@contoh.com" } }} />);
   const nav = await screen.findByRole("navigation");
-  fireEvent.click(within(nav).getByText("Template"));
+  fireEvent.click(within(nav).getByText("Templat"));
   const all = (await screen.findAllByText(/Sedang dipakai|Gunakan/)).length;
   fireEvent.click(screen.getByRole("button", { name: /Kreatif/ }));
   const creative = screen.getAllByText(/Sedang dipakai|Gunakan/).length;
@@ -43,7 +43,7 @@ test("template category filter narrows the list", async () => {
 test("sidebar menu is grouped into categories", async () => {
   window.scrollTo = vi.fn();
   render(<Editor session={{ user: { email: "admin@contoh.com" } }} />);
-  const nav = await screen.findByRole("navigation", { name: "Menu dashboard" });
+  const nav = await screen.findByRole("navigation", { name: "Menu dasbor" });
   for (const g of ["Utama", "Isi Situs", "Tampilan", "CV & Fitur", "Pengaturan"]) {
     expect(within(nav).getByRole("group", { name: g })).toBeInTheDocument();
   }

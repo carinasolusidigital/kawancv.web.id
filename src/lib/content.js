@@ -296,7 +296,7 @@ export async function createManualOrder(plan, method) {
   return data[0];
 }
 export async function submitPaymentProof(orderId, file) {
-  if (file.size > 5 * 1048576) throw new Error("File bukti maksimal 5 MB.");
+  if (file.size > 5 * 1048576) throw new Error("Berkas bukti maksimal 5 MB.");
   const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
   const path = `${mySite.id}/${orderId}-${Date.now().toString(36)}.${ext}`;
   const up = await supabase.storage.from(PROOF_BUCKET).upload(path, file, { contentType: file.type });
@@ -469,9 +469,9 @@ export async function uploadImage(file, folder) {
     contentType: file.type,
   });
   // SaaS: the upload policy refuses files once the plan's storage quota is full (schema v10).
-  if (error && /mime|content.?type/i.test(error.message)) throw new Error("tipe file ini tidak didukung. Gunakan JPG, PNG, WebP, GIF, video MP4/WebM/MOV, atau PDF.");
+  if (error && /mime|content.?type/i.test(error.message)) throw new Error("tipe berkas ini tidak didukung. Gunakan JPG, PNG, WebP, GIF, video MP4/WebM/MOV, atau PDF.");
   if (error && isSaas && /row-level security/i.test(error.message))
-    throw new Error("ditolak paket Anda: kuota penyimpanan penuh atau video tidak termasuk paket. Hapus file yang tidak dipakai di menu Database, atau tingkatkan paket.");
+    throw new Error("ditolak paket Anda: kuota penyimpanan penuh atau video tidak termasuk paket. Hapus berkas yang tidak dipakai di menu Basis data, atau tingkatkan paket.");
   if (error) throw error;
   return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
 }
@@ -568,10 +568,10 @@ export function parseBackup(text) {
   try {
     data = JSON.parse(text);
   } catch {
-    throw new Error("File bukan JSON yang valid.");
+    throw new Error("Berkas bukan JSON yang valid.");
   }
   if (!data || typeof data !== "object" || Array.isArray(data) || !data.profile || !Array.isArray(data.portfolio)) {
-    throw new Error("Format backup tidak dikenali.");
+    throw new Error("Format cadangan tidak dikenali.");
   }
   return mergeContent(data);
 }
@@ -589,12 +589,12 @@ export async function checkSetup() {
   if (isSaas) {
     // End users never see a setup wizard: the operator runs supabase/saas/schema.sql.
     const { data, error } = await supabase.rpc("cvcms_saas_version");
-    if (error) return { state: "error", error: "Database SaaS belum disiapkan: " + (error.message || error) };
-    return data >= SAAS_SCHEMA_VERSION ? { state: "ready" } : { state: "error", error: `Versi database SaaS ${data}, dibutuhkan ${SAAS_SCHEMA_VERSION}.` };
+    if (error) return { state: "error", error: "Basis data SaaS belum disiapkan: " + (error.message || error) };
+    return data >= SAAS_SCHEMA_VERSION ? { state: "ready" } : { state: "error", error: `Versi basis data SaaS ${data}, dibutuhkan ${SAAS_SCHEMA_VERSION}.` };
   }
   const { data, error } = await supabase.rpc("cvcms_version");
   if (!error) {
-    return data >= SCHEMA_VERSION ? { state: "ready" } : { state: "setup", upgrade: true, error: `Versi database ${data}, dibutuhkan ${SCHEMA_VERSION}.` };
+    return data >= SCHEMA_VERSION ? { state: "ready" } : { state: "setup", upgrade: true, error: `Versi basis data ${data}, dibutuhkan ${SCHEMA_VERSION}.` };
   }
   const msg = error.message || String(error);
   if (/api key|apikey|jwt|unauthorized/i.test(msg) || error.code === "PGRST301") return { state: "credentials", error: msg };

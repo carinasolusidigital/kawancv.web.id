@@ -39,7 +39,7 @@ export default function Messages({ onUnread, notify }) {
   if (error) {
     return (
       <Panel title="Pesan tidak dapat dimuat">
-        <p className="text-muted">Tabel <code>messages</code> belum ada? Jalankan ulang <code>setup.sql</code> terbaru dari menu Database (versi 2).</p>
+        <p className="text-muted">Tabel <code>messages</code> belum ada? Jalankan ulang <code>setup.sql</code> terbaru dari menu Basis data (versi 2).</p>
         <pre className="setup-error">{error}</pre>
         <Button variant="light" onClick={load}><i className="bi bi-arrow-clockwise"></i> Coba lagi</Button>
       </Panel>

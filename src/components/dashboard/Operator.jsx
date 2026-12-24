@@ -18,7 +18,7 @@ const SECTIONS = [
   { id: "payments", group: "biz", label: "Pembayaran", icon: "bi-receipt", color: "#10b981", desc: "Pesanan dan statusnya. Bisa difilter dan diunduh sebagai CSV." },
   { id: "methods", group: "biz", label: "Metode bayar", icon: "bi-wallet2", color: "#0d9488", desc: "QRIS dan rekening bank untuk pembayaran manual, di samping Midtrans." },
   { id: "prices", group: "biz", label: "Harga paket", icon: "bi-tags", color: "#f59e0b", desc: "Nama, deskripsi, dan harga paket yang tampil di halaman depan." },
-  { id: "features", group: "biz", label: "Fitur", icon: "bi-toggles", color: "#64748b", desc: "Rilis fitur bertahap: mati, tester saja, lalu semua pengguna." },
+  { id: "features", group: "biz", label: "Fitur", icon: "bi-toggles", color: "#64748b", desc: "Rilis fitur bertahap: mati, penguji saja, lalu semua pengguna." },
   { id: "sites", group: "mod", label: "Akun & situs", icon: "bi-globe2", color: "#8b5cf6", desc: "Cari situs, lihat paketnya, nonaktifkan bila melanggar." },
   { id: "reports", group: "mod", label: "Laporan", icon: "bi-flag", color: "#ef4444", desc: "Laporan pengunjung tentang situs yang bermasalah." },
   { id: "gallery", group: "mod", label: "Galeri", icon: "bi-images", color: "#ec4899", desc: "Situs yang minta tampil di galeri contoh halaman depan." },
@@ -152,7 +152,7 @@ export default function Operator() {
         </nav>
         <div className="dash-user">
           <div className="d-flex gap-2">
-            <a href="/users" className="side-btn"><i className="bi bi-person-badge"></i> Dashboard pengguna</a>
+            <a href="/users" className="side-btn"><i className="bi bi-person-badge"></i> Dasbor pengguna</a>
             <button type="button" className="side-btn" onClick={() => supabase.auth.signOut()}>
               <i className="bi bi-box-arrow-right"></i> Keluar
             </button>
@@ -175,7 +175,7 @@ export default function Operator() {
         {err && (
           <div className="login-error mb-3 d-flex align-items-center gap-2">
             <i className="bi bi-exclamation-circle"></i>
-            <span className="flex-grow-1">{err} <a href="/users">Buka dashboard pengguna</a></span>
+            <span className="flex-grow-1">{err} <a href="/users">Buka dasbor pengguna</a></span>
             <button type="button" className="btn-close btn-sm" aria-label="Tutup" onClick={() => setErr("")}></button>
           </div>
         )}

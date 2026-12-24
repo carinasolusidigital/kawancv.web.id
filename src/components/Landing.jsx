@@ -44,22 +44,22 @@ export function LpFooter() {
 }
 
 const featureList = (nTpl) => [
-  ["bi-window-stack", `${nTpl} template situs`, "Untuk developer, guru, perawat, desainer, akuntan, teknisi, MUA, dan banyak lagi. Ganti kapan saja."],
-  ["bi-file-earmark-pdf", "CV PDF siap kirim", "12 template CV, termasuk format ramah ATS. Pengunjung bisa mengunduh langsung dari situs Anda."],
+  ["bi-window-stack", `${nTpl} templat situs`, "Untuk developer, guru, perawat, desainer, akuntan, teknisi, MUA, dan banyak lagi. Ganti kapan saja."],
+  ["bi-file-earmark-pdf", "CV PDF siap kirim", "12 templat CV, termasuk format ramah ATS. Pengunjung bisa mengunduh langsung dari situs Anda."],
   ["bi-globe2", "Alamat sendiri", `Alamat ${root}/nama, atau hubungkan domain milik Anda (Pro).`],
-  ["bi-envelope-paper", "Formulir kontak", "Perekrut bisa menghubungi Anda; pesan masuk ke dashboard."],
+  ["bi-envelope-paper", "Formulir kontak", "Perekrut bisa menghubungi Anda; pesan masuk ke dasbor."],
   ["bi-translate", "Dua bahasa", "Tampilkan isi dalam Bahasa Indonesia dan Inggris."],
   ["bi-graph-up", "Statistik kunjungan", "Lihat berapa orang yang membuka situs dan mengunduh CV Anda."],
-  ["bi-stars", "Asisten AI", "Impor CV dari PDF atau LinkedIn, rapikan tulisan, terjemahkan ke Inggris, dan cek kata kunci ATS."],
+  ["bi-stars", "Asisten AI", "Impor CV dari PDF atau LinkedIn, rapikan tulisan, terjemahkan ke Inggris, dan periksa kata kunci ATS."],
 ];
 
 const faqs = [
   ["Apakah gratis?", `Gratis ${TRIAL_DAYS} hari tanpa kartu, dengan fitur dasar. Setelah itu situs tampil publik selama Pro aktif. Isi Anda tidak pernah dihapus.`],
   ["Bagaimana cara bayar Pro?", "Sekali bayar, Pro aktif selamanya, tanpa langganan. Bayar lewat Midtrans (QRIS, Virtual Account, e-wallet) atau transfer manual. Setelah masa coba habis, situs tidak bisa dibuka publik sampai Anda membayar, tetapi isinya tidak dihapus."],
-  ["Apakah saya perlu bisa coding?", "Tidak. Semua diisi lewat formulir di dashboard, lalu klik Terbitkan."],
-  ["Bisa pakai domain sendiri?", `Bisa, di paket Pro. Beli domain di penyedia mana pun, lalu hubungkan dari menu Domain. Tanpa domain pun situs Anda tetap online di ${root}/nama.`],
-  ["Bagaimana dengan data saya?", "Isi situs adalah milik Anda. Anda bisa mengubah atau menghapus akun beserta semua datanya kapan saja dari dashboard. Lihat Kebijakan Privasi."],
-  ["Apakah CV-nya lolos ATS?", "Template \"Klasik ATS\" dibuat satu kolom dengan teks asli (bukan gambar), sehingga mudah dibaca sistem ATS."],
+  ["Apakah saya perlu bisa coding?", "Tidak. Semua diisi lewat formulir di dasbor, lalu klik Terbitkan."],
+  ["Bisa pakai domain sendiri?", `Bisa, di paket Pro. Beli domain di penyedia mana pun, lalu hubungkan dari menu Domain. Tanpa domain pun situs Anda tetap daring di ${root}/nama.`],
+  ["Bagaimana dengan data saya?", "Isi situs adalah milik Anda. Anda bisa mengubah atau menghapus akun beserta semua datanya kapan saja dari dasbor. Lihat Kebijakan Privasi."],
+  ["Apakah CV-nya lolos ATS?", "Templat \"Klasik ATS\" dibuat satu kolom dengan teks asli (bukan gambar), sehingga mudah dibaca sistem ATS."],
 ];
 
 // Owners who opted in and were approved by the operator; the section hides itself while empty.
@@ -96,7 +96,7 @@ export default function Landing() {
   const lines = (x) => featureLines(x.features, { sites: x.max_sites, templates: nTpl, cvTemplates: cvTemplates.length });
   const price = (x) => <>{rupiah(x.price)}<small> sekali bayar</small></>;
   useEffect(() => {
-    document.title = "KawanCV — Situs CV dan portofolio online";
+    document.title = "KawanCV — Situs CV dan portofolio daring";
     planCatalog().then(setCatalog);
     loadAccess().then(() => setNTpl(shownTemplateCount()));
   }, []);
@@ -107,8 +107,8 @@ export default function Landing() {
         <section className="lp-hero">
           <div className="lp-wrap">
             <span className="lp-pill"><i className="bi bi-lightning-charge-fill"></i> Coba gratis {TRIAL_DAYS} hari · tanpa kartu</span>
-            <h1>Situs CV dan portofolio Anda, online dalam 5 menit</h1>
-            <p>Pilih template sesuai profesi, isi profil, lalu bagikan satu tautan ke perekrut. CV PDF siap unduh sudah termasuk.</p>
+            <h1>Situs CV dan portofolio Anda, siap tayang dalam 5 menit</h1>
+            <p>Pilih templat sesuai profesi, isi profil, lalu bagikan satu tautan ke perekrut. CV PDF siap unduh sudah termasuk.</p>
             <div className="lp-actions">
               <a href={`${appHref()}?daftar=1`} className="lp-btn">Coba gratis {TRIAL_DAYS} hari <i className="bi bi-arrow-right"></i></a>
               <a href="#cara" className="lp-btn ghost">Lihat caranya</a>
@@ -139,7 +139,7 @@ export default function Landing() {
             <h2>Tiga langkah</h2>
             <ol className="lp-steps">
               <li><b>Pilih alamat</b><span>Misalnya {root}/andi</span></li>
-              <li><b>Pilih template</b><span>Sesuai profesi Anda</span></li>
+              <li><b>Pilih templat</b><span>Sesuai profesi Anda</span></li>
               <li><b>Isi profil dan terbitkan</b><span>Nama, foto, dan bio singkat. Sisanya bisa dilengkapi nanti.</span></li>
             </ol>
           </div>

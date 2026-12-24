@@ -39,7 +39,7 @@ export default function PayModal({ pay, methods, midtrans = true, onMidtrans, on
     setBusy("");
   };
   const choose = (f) => {
-    setErr(f && f.size > MAX_PROOF ? "File bukti maksimal 5 MB." : "");
+    setErr(f && f.size > MAX_PROOF ? "Berkas bukti maksimal 5 MB." : "");
     setFile(f && f.size <= MAX_PROOF ? f : null);
     setThumb(f && f.size <= MAX_PROOF && f.type.startsWith("image/") ? URL.createObjectURL(f) : "");
   };
@@ -135,8 +135,8 @@ export default function PayModal({ pay, methods, midtrans = true, onMidtrans, on
             <input id="pay-proof" type="file" className="visually-hidden" aria-label="Bukti pembayaran" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => choose(e.target.files[0] || null)} />
             <label htmlFor="pay-proof" className={`pay-drop ${file ? "has-file" : ""}`}>
               {thumb ? <img src={thumb} alt="Pratinjau bukti" /> : <i className={`bi ${file ? "bi-file-earmark-pdf" : "bi-cloud-arrow-up"}`}></i>}
-              <strong>{file ? file.name : "Pilih foto atau file bukti transfer"}</strong>
-              <small>{file ? "Klik untuk mengganti file" : "JPG, PNG, WebP, atau PDF, maksimal 5 MB"}</small>
+              <strong>{file ? file.name : "Pilih foto atau berkas bukti transfer"}</strong>
+              <small>{file ? "Klik untuk mengganti berkas" : "JPG, PNG, WebP, atau PDF, maksimal 5 MB"}</small>
             </label>
             <div className="d-flex flex-wrap gap-2 mt-3">
               <Button type="submit" className="btn-save" disabled={!file || !!busy}>{busy === "proof" ? <Spinner size="sm" /> : <><i className="bi bi-upload"></i> Kirim bukti</>}</Button>

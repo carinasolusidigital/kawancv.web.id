@@ -6,7 +6,7 @@ import { cvTemplates } from "../CvPage";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { receiptHtml } from "../../lib/receipt";
 import { supabase } from "../../lib/supabase";
-import { AGENCY_SITES, FEATURE_FIELDS, isForever, featureLines, paymentLabel, TRIAL_DAYS, catalogFrom, isLive, isPro, rupiah } from "../../lib/plans";
+import { AGENCY_SITES, FEATURE_FIELDS, isForever, featureLines, paymentLabel, TRIAL_DAYS, catalogFrom, isLive, isPro, rupiah, storageLabel } from "../../lib/plans";
 import { Panel, fmtDate } from "./ui";
 
 // SaaS: the site's package, the 30-day trial, buying or upgrading a package (paid once; an upgrade pays the
@@ -17,12 +17,13 @@ const counts = () => ({ templates: shownTemplateCount(), cvTemplates: cvTemplate
 function cell(f, key, type) {
   if (key === "templates") return Array.isArray(f.templates) ? f.templates.length : `Semua (${counts().templates})`;
   if (key === "cv_templates") return Array.isArray(f.cv_templates) ? f.cv_templates.length : `Semua (${counts().cvTemplates})`;
+  if (key === "storage_mb") return storageLabel(f.storage_mb);
   if (type === "limit") return f[key] == null ? "Tanpa batas" : f[key];
   if (type === "bool") return f[key] ? <i className="bi bi-check-lg text-success" aria-label="Ya"></i> : "—";
   if (key === "ai_quota") return `${f.ai_quota} per ${f.ai_per === "day" ? "hari" : "bulan"}`;
   return f[key];
 }
-const COMPARE = [["templates", "Template situs"], ["cv_templates", "Template CV"], ...FEATURE_FIELDS.map(([k, l, t]) => [k, l, t])];
+const COMPARE = [["templates", "Templat situs"], ["cv_templates", "Templat CV"], ...FEATURE_FIELDS.map(([k, l, t]) => [k, l.replace(" (MB)", ""), t])];
 const statusLabel = { pending: "Menunggu pembayaran", paid: "Lunas", expired: "Kedaluwarsa", failed: "Gagal" };
 
 export default function BillingSettings({ notify, onChange }) {
@@ -132,7 +133,7 @@ export default function BillingSettings({ notify, onChange }) {
                 <strong className="pkg-name">{plan.name}</strong>
                 {plan.description && <p className="text-muted small mb-2">{plan.description}</p>}
                 <div className="pkg-price">
-                  {credit > 0 && <s className="text-muted small me-2">{rupiah(plan.price)}</s>}
+                  {credit > 0 && <s className="text-muted">{rupiah(plan.price)}</s>}
                   {rupiah(toPay(plan))}
                 </div>
                 <small className="text-muted d-block mb-2">

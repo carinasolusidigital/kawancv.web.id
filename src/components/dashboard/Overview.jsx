@@ -15,7 +15,7 @@ function Visits() {
   useEffect(() => {
     if (supabase) getVisits(year ? 365 : 30).then(setAll, () => setError(true));
   }, [year]);
-  if (error) return <p className="text-muted small mb-0">Statistik belum aktif. Jalankan ulang <code>setup.sql</code> versi 2 dari menu Database.</p>;
+  if (error) return <p className="text-muted small mb-0">Statistik belum aktif. Jalankan ulang <code>setup.sql</code> versi 2 dari menu Basis data.</p>;
   if (!all) return <p className="text-muted small mb-0">Memuat…</p>;
   const last = all.slice(-30);
   const max = Math.max(1, ...last.map((d) => d.count));
@@ -83,10 +83,10 @@ export default function Overview({ content, go, unread = 0 }) {
       <div className="welcome">
         <img src={content.profile.photo || Foto} alt="" />
         <div>
-          <h2>Halo, {content.profile.name.split(" ")[0]} 👋</h2>
+          <h2>Selamat datang, {content.profile.name.split(" ")[0]}</h2>
           <p>Kelola isi situs portofolio Anda dari sini. Perubahan langsung tampil setelah disimpan.</p>
           <button type="button" className="welcome-chip" onClick={() => go("template")}>
-            <i className={`bi ${getTemplate(content.template).icon}`}></i> Template: {getTemplate(content.template).name}
+            <i className={`bi ${getTemplate(content.template).icon}`}></i> Templat: {getTemplate(content.template).name}
           </button>
         </div>
       </div>

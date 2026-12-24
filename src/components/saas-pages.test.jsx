@@ -26,7 +26,7 @@ const { default: Operator } = await import("./dashboard/Operator");
 
 test("landing sends sign-ups to the dashboard and links the legal pages", () => {
   render(<Landing />);
-  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("online dalam 5 menit");
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("siap tayang dalam 5 menit");
   // jsdom host is localhost, so the dashboard stays on this origin
   expect(screen.getAllByRole("link", { name: /Coba gratis|Mulai coba gratis/ }).every((a) => a.getAttribute("href") === "/users?daftar=1")).toBe(true);
   expect(screen.getByRole("link", { name: "Kebijakan Privasi" })).toHaveAttribute("href", "/privasi");
@@ -55,7 +55,7 @@ test("login: ?daftar opens sign-up with consent; magic link; no Google", async (
   expect(screen.getByText("Isi email Anda dulu.")).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: "andi@contoh.com" } });
   fireEvent.click(screen.getByRole("button", { name: /tautan masuk/ }));
-  expect(await screen.findByRole("heading", { name: "Cek email Anda" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Periksa email Anda" })).toBeInTheDocument();
   expect(calls.find((c) => c.otp).otp.email).toBe("andi@contoh.com");
 });
 

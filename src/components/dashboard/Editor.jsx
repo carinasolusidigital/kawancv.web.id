@@ -215,7 +215,7 @@ export default function Editor({ session, onAddSite }) {
             {canAdd && <option value="new">+ Tambah situs ({ownedCount}/{agency.max_sites})</option>}
           </Form.Select>
         )}
-        <nav className="dash-nav" aria-label="Menu dashboard">
+        <nav className="dash-nav" aria-label="Menu dasbor">
           {navGroups.map((g) => (
             <div key={g.id} className="nav-group" role="group" aria-labelledby={`nav-${g.id}`}>
               <span className="nav-group-label" id={`nav-${g.id}`}>{g.label}</span>
@@ -245,7 +245,7 @@ export default function Editor({ session, onAddSite }) {
             </a>
             {pubState === "offline" && (
               <button type="button" className="publish-warn" onClick={() => go("plan")}>
-                <i className="bi bi-gem"></i> Isi tetap tersimpan. Upgrade ke Pro agar situs tampil lagi →
+                <i className="bi bi-gem"></i> Isi tetap tersimpan. Naik ke Pro agar situs tampil lagi →
               </button>
             )}
             {needsPro.length > 0 && (
@@ -305,9 +305,9 @@ export default function Editor({ session, onAddSite }) {
 
           {active === "template" && (
             <>
-            <Panel desc="Template mengatur tata letak, font, warna awal, dan judul tiap bagian. Isi konten Anda tetap sama.">
+            <Panel desc="Templat mengatur tata letak, jenis huruf, warna awal, dan judul tiap bagian. Isi konten Anda tetap sama.">
               <div className="list-toolbar">
-                <div className="segmented" role="group" aria-label="Kategori template">
+                <div className="segmented" role="group" aria-label="Kategori templat">
                   {[{ value: "all", label: "Semua", ids: shownTpl.map((t) => t.id) }, ...templateGroups].map((g) => (
                     <button key={g.value} type="button" className={tplGroup === g.value ? "active" : ""} aria-pressed={tplGroup === g.value} onClick={() => setTplGroup(g.value)}>
                       {g.label} <small className="text-muted">{g.ids.filter((id) => shownTpl.some((t) => t.id === id)).length}</small>
@@ -330,7 +330,7 @@ export default function Editor({ session, onAddSite }) {
                         </div>
                         <p>{t.desc}</p>
                         <div className="template-tags">
-                          <span>{t.layout === "top" ? "Navbar atas" : "Sidebar"}</span>
+                          <span>{t.layout === "top" ? "Bilah navigasi atas" : "Sidebar"}</span>
                           <span>{heroLabels[t.hero]}</span>
                           <span>{t.font === "serif" ? "Serif" : t.font === "display" ? "Display" : "Sans"}</span>
                           <span>{t.labels.portfolio}</span>
@@ -358,7 +358,7 @@ export default function Editor({ session, onAddSite }) {
                 })}
               </div>
               <p className="text-muted small mt-3 mb-0">
-                <i className="bi bi-info-circle"></i> Memilih template juga memakai palet warnanya. Anda tetap bisa mengubah warna di menu Tema.
+                <i className="bi bi-info-circle"></i> Memilih templat juga memakai palet warnanya. Anda tetap bisa mengubah warna di menu Tema.
               </p>
             </Panel>
             {(() => {
@@ -370,7 +370,7 @@ export default function Editor({ session, onAddSite }) {
               return (
                 <Panel
                   title={`Label & teks — ${t.name}${enMode ? " (EN)" : ""}`}
-                  desc="Ubah judul bagian dan teks hero untuk template ini. Kosongkan kolom untuk memakai teks bawaan (terlihat samar)."
+                  desc="Ubah judul bagian dan teks bagian pembuka untuk templat ini. Kosongkan kolom untuk memakai teks bawaan (terlihat samar)."
                 >
                   <EditLang.Provider value="id">
                     <FieldGroup
@@ -397,8 +397,8 @@ export default function Editor({ session, onAddSite }) {
               const used = Object.entries(own).some(([k, v]) => k !== "en" && (Array.isArray(v) ? v.some((x) => x.trim()) : v));
               return (
                 <Panel
-                  title={`Hero — ${t.name}`}
-                  desc="Pengaturan bagian paling atas situs, khusus untuk template ini. Template lain menyimpan pengaturannya sendiri. Kolom kosong memakai isi Profil."
+                  title={`Bagian pembuka — ${t.name}`}
+                  desc="Pengaturan bagian paling atas situs, khusus untuk templat ini. Templat lain menyimpan pengaturannya sendiri. Kolom kosong memakai isi Profil."
                 >
                   <FieldGroup
                     value={own}
@@ -406,24 +406,24 @@ export default function Editor({ session, onAddSite }) {
                     fields={[
                       {
                         key: "style",
-                        label: "Gaya hero",
+                        label: "Gaya bagian pembuka",
                         type: "dropdown",
                         half: true,
-                        options: [{ value: "", label: `Bawaan template (${heroLabels[t.hero]})` }, ...Object.entries(heroLabels).map(([value, label]) => ({ value, label }))],
+                        options: [{ value: "", label: `Bawaan templat (${heroLabels[t.hero]})` }, ...Object.entries(heroLabels).map(([value, label]) => ({ value, label }))],
                       },
                       { key: "dim", label: "Gelapkan gambar latar", type: "select", half: true, options: heroDims, default: "55", hint: "Agar teks tetap terbaca di atas foto." },
-                      { key: "bg", label: "Gambar latar (opsional)", type: "image", folder: "hero", hint: "Foto lebar, mis. 1920×1080. Kosongkan untuk latar bawaan template." },
+                      { key: "bg", label: "Gambar latar (opsional)", type: "image", folder: "hero", hint: "Foto lebar, mis. 1920×1080. Kosongkan untuk latar bawaan templat." },
                       { key: "heroLead", label: "Kalimat singkat", type: "textarea", tr: true, placeholder: content.profile.heroLead },
                       { key: "roles", label: "Teks berganti (efek mengetik)", type: "lines", tr: true, placeholder: (content.profile.roles || []).join("\n"), hint: "Satu per baris." },
                     ]}
                   />
                   <p className="text-muted small mb-2"><i className="bi bi-info-circle"></i> Teks kecil di atas nama dan teks tombol diatur di panel Label di atas.</p>
                   <div className="d-flex gap-2 flex-wrap">
-                    <Button variant="light" onClick={() => setPreview({ title: `Pratinjau hero — ${t.name}` })}>
+                    <Button variant="light" onClick={() => setPreview({ title: `Pratinjau bagian pembuka — ${t.name}` })}>
                       <i className="bi bi-eye"></i> Pratinjau
                     </Button>
                     <Button variant="link" className="px-0" disabled={!used} onClick={() => setOwn({})}>
-                      <i className="bi bi-arrow-counterclockwise"></i> Kembalikan ke bawaan template
+                      <i className="bi bi-arrow-counterclockwise"></i> Kembalikan ke bawaan templat
                     </Button>
                   </div>
                 </Panel>
@@ -441,7 +441,7 @@ export default function Editor({ session, onAddSite }) {
                   fields={[
                     { key: "photo", label: "Foto profil", type: "image", folder: "profile", fallback: Foto },
                     { key: "name", label: "Nama", half: true },
-                    { key: "role", label: "Jabatan (sidebar)", half: true, tr: true },
+                    { key: "role", label: "Jabatan (bilah sisi)", half: true, tr: true },
                   ]}
                 />
               </Panel>
@@ -483,11 +483,11 @@ export default function Editor({ session, onAddSite }) {
                   summary={(s) => s.title}
                 />
               </Panel>
-              <Panel title="Tools & teknologi" desc="Satu per baris. Tampil sebagai label kecil.">
+              <Panel title="Alat & teknologi" desc="Satu per baris. Tampil sebagai label kecil.">
                 {enMode ? (
-                  <Field field={{ label: "Daftar tools (EN)", type: "lines", placeholder: content.tools.join("\n"), hint: "Kosongkan untuk memakai daftar Indonesia." }} value={content.toolsEn || []} onChange={(v) => set("toolsEn", v)} />
+                  <Field field={{ label: "Daftar alat (EN)", type: "lines", placeholder: content.tools.join("\n"), hint: "Kosongkan untuk memakai daftar Indonesia." }} value={content.toolsEn || []} onChange={(v) => set("toolsEn", v)} />
                 ) : (
-                  <Field field={{ label: "Daftar tools", type: "lines" }} value={content.tools} onChange={(v) => set("tools", v)} />
+                  <Field field={{ label: "Daftar alat", type: "lines" }} value={content.tools} onChange={(v) => set("tools", v)} />
                 )}
                 <div className="chip-preview">
                   {content.tools.filter((t) => t.trim()).map((t, i) => (
@@ -530,7 +530,7 @@ export default function Editor({ session, onAddSite }) {
                 fields={[
                   {
                     key: "file",
-                    label: "File (gambar, video, atau PDF)",
+                    label: "Berkas (gambar, video, atau PDF)",
                     type: "image",
                     folder: "portfolio",
                     accept: MEDIA_TYPES,
@@ -542,7 +542,7 @@ export default function Editor({ session, onAddSite }) {
                   { key: "year", label: "Tahun", half: true },
                   { key: "category", label: "Kategori", half: true, tr: true, suggestions: getTemplate(content.template).categories, hint: "Pilih saran atau ketik sendiri. Menjadi filter di situs." },
                   { key: "tech", label: "Teknologi", tr: true },
-                  { key: "link", label: "Link (opsional)", type: "url" },
+                  { key: "link", label: "Tautan (opsional)", type: "url" },
                 ]}
                 newItem={() => ({ title: "", year: String(new Date().getFullYear()), tech: "", category: getTemplate(content.template).categories[0], file: "", cover: "", link: "" })}
                 summary={(p) => `${p.year} · ${p.title}`}
@@ -565,7 +565,7 @@ export default function Editor({ session, onAddSite }) {
                 ]}
               />
             </Panel>
-            <Panel title="Media sosial" desc="Tampil sebagai ikon di hero, sidebar, dan bagian Kontak. Urutan di sini = urutan di situs.">
+            <Panel title="Media sosial" desc="Tampil sebagai ikon di bagian pembuka, bilah sisi, dan bagian Kontak. Urutan di sini = urutan di situs.">
               <ListEditor
                 items={content.contact.socials || []}
                 onChange={(v) => set("contact", { ...content.contact, socials: v })}
@@ -622,8 +622,8 @@ export default function Editor({ session, onAddSite }) {
                       { value: "upload", label: "Unggah PDF sendiri" },
                     ],
                     hint: cvUpload
-                      ? "Pengunjung mengunduh file PDF yang Anda unggah, apa adanya."
-                      : "CV dibuat otomatis dari isi situs Anda dengan template di bawah.",
+                      ? "Pengunjung mengunduh berkas PDF yang Anda unggah, apa adanya."
+                      : "CV dibuat otomatis dari isi situs Anda dengan templat di bawah.",
                   }}
                   value={cvUpload ? "upload" : "builtin"}
                   onChange={(v) => setSetting("cvSource", v)}
@@ -631,13 +631,13 @@ export default function Editor({ session, onAddSite }) {
                 {cvUpload && (
                   <div className="field-grid">
                     <Field
-                      field={{ label: "File CV (PDF)", type: "image", folder: "cv", accept: "application/pdf", half: content.settings.bilingual, hint: "Maks. 50 MB." }}
+                      field={{ label: "Berkas CV (PDF)", type: "image", folder: "cv", accept: "application/pdf", half: content.settings.bilingual, hint: "Maks. 50 MB." }}
                       value={content.settings.cvFile || ""}
                       onChange={(v) => setSetting("cvFile", v)}
                     />
                     {content.settings.bilingual && (
                       <Field
-                        field={{ label: "File CV English (opsional)", type: "image", folder: "cv", accept: "application/pdf", half: true, hint: "Kosongkan untuk memakai file yang sama." }}
+                        field={{ label: "Berkas CV English (opsional)", type: "image", folder: "cv", accept: "application/pdf", half: true, hint: "Kosongkan untuk memakai berkas yang sama." }}
                         value={content.settings.cvFileEn || ""}
                         onChange={(v) => setSetting("cvFileEn", v)}
                       />
@@ -645,11 +645,11 @@ export default function Editor({ session, onAddSite }) {
                   </div>
                 )}
                 {cvUpload && !content.settings.cvFile && (
-                  <p className="login-error mb-0"><i className="bi bi-exclamation-circle"></i> Belum ada file. Tombol Unduh CV disembunyikan sampai PDF diunggah.</p>
+                  <p className="login-error mb-0"><i className="bi bi-exclamation-circle"></i> Belum ada berkas. Tombol Unduh CV disembunyikan sampai PDF diunggah.</p>
                 )}
               </Panel>
               {!cvUpload && (
-              <Panel title="Template CV (PDF)" desc="Tampilan halaman /cv dan tombol Unduh CV. Hanya diatur dari sini; pengunjung tidak bisa menggantinya.">
+              <Panel title="Templat CV (PDF)" desc="Tampilan halaman /cv dan tombol Unduh CV. Hanya diatur dari sini; pengunjung tidak bisa menggantinya.">
                 <div className="cv-pick-grid">
                   {cvTemplates.map((t) => {
                     const on = getCvTemplate(content.settings.cvTemplate).id === t.id;
@@ -671,11 +671,11 @@ export default function Editor({ session, onAddSite }) {
                       label: "Foto di CV",
                       type: "select",
                       options: [
-                        { value: "auto", label: "Ikuti template" },
+                        { value: "auto", label: "Ikuti templat" },
                         { value: "show", label: "Selalu tampil" },
                         { value: "hide", label: "Sembunyikan" },
                       ],
-                      hint: "\"Ikuti template\": foto disembunyikan di Klasik ATS dan Akademik, tampil di template lain.",
+                      hint: "\"Ikuti templat\": foto disembunyikan di Klasik ATS dan Akademik, tampil di templat lain.",
                     }}
                     value={content.settings.cvPhoto || "auto"}
                     onChange={(v) => setSetting("cvPhoto", v)}
@@ -698,8 +698,8 @@ export default function Editor({ session, onAddSite }) {
               <Panel title="Fitur situs">
                 <div className="feature-list">
                   {[
-                    { k: "cvButton", t: "Tombol Unduh CV (PDF)", d: "Menampilkan tombol di hero yang membuka CV bawaan atau PDF unggahan Anda (atur di atas)." },
-                    { k: "contactForm", t: "Formulir kontak", d: "Pengunjung bisa mengirim pesan; masuk ke menu Pesan. Butuh database v2 (jalankan ulang setup.sql)." },
+                    { k: "cvButton", t: "Tombol Unduh CV (PDF)", d: "Menampilkan tombol di bagian pembuka yang membuka CV bawaan atau PDF unggahan Anda (atur di atas)." },
+                    { k: "contactForm", t: "Formulir kontak", d: "Pengunjung bisa mengirim pesan; masuk ke menu Pesan. Butuh basis data v2 (jalankan ulang setup.sql)." },
                     { k: "bilingual", t: "Dua bahasa (Indonesia / English)", d: "Menampilkan tombol ID/EN di situs. Terjemahan diisi lewat tombol ID/EN di atas tiap menu." },
                     ...(isSaas ? [{ k: "hideBranding", t: 'Sembunyikan "Dibuat dengan KawanCV" (Pro)', d: "Menghapus tulisan di bagian bawah situs. Tautan Laporkan tetap ada." }] : []),
                   ].map((f) => (
@@ -740,7 +740,7 @@ export default function Editor({ session, onAddSite }) {
                     { key: "title", label: "Nama sertifikat", tr: true },
                     { key: "issuer", label: "Penerbit", half: true },
                     { key: "year", label: "Tahun", half: true },
-                    { key: "link", label: "Link verifikasi (opsional)", type: "url" },
+                    { key: "link", label: "Tautan verifikasi (opsional)", type: "url" },
                   ]}
                   newItem={() => ({ title: "", issuer: "", year: String(new Date().getFullYear()), link: "" })}
                   summary={(x) => `${x.year} · ${x.title}`}
@@ -870,7 +870,7 @@ export default function Editor({ session, onAddSite }) {
                   fields={[
                     { key: "accent", label: "Warna utama", type: "color", half: true },
                     { key: "accent2", label: "Warna kedua (gradasi)", type: "color", half: true },
-                    { key: "sidebar", label: "Warna sidebar", type: "color", half: true },
+                    { key: "sidebar", label: "Warna bilah sisi", type: "color", half: true },
                   ]}
                 />
                 <ThemeMockup theme={content.theme} profile={content.profile} template={resolveTemplate(content)} />

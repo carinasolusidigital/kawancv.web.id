@@ -46,13 +46,15 @@ export const FEATURE_FIELDS = [
 export const allowed = (list, id) => !Array.isArray(list) || list.includes(id);
 export const featuresOf = (f) => ({ ...TRIAL_FEATURES, ...(f || {}) });
 // "Semua 22 template situs", "6 item portofolio", ... for a package's card. total = how many templates exist.
+// 50 -> "50 MB", 2048 -> "2 GB".
+export const storageLabel = (v) => (v >= 1024 ? `${Math.round((v / 1024) * 10) / 10} GB` : `${v} MB`);
+
 export function featureLines(f, { sites = null, templates = 0, cvTemplates = 0 } = {}) {
   const x = featuresOf(f);
   const n = (list, all) => (Array.isArray(list) ? list.length : all);
-  const mb = (v) => (v >= 1024 ? `${Math.round((v / 1024) * 10) / 10} GB` : `${v} MB`);
   return [
     sites > 1 && `Hingga ${sites} situs, undang klien sebagai editor`,
-    `${n(x.templates, templates)} template situs, ${n(x.cv_templates, cvTemplates)} template CV`,
+    `${n(x.templates, templates)} templat situs, ${n(x.cv_templates, cvTemplates)} templat CV`,
     x.portfolio == null ? "Portofolio tanpa batas" : `${x.portfolio} item portofolio`,
     x.video && "Video di portofolio",
     x.cv_upload && "Unggah CV PDF",
@@ -60,7 +62,7 @@ export function featureLines(f, { sites = null, templates = 0, cvTemplates = 0 }
     x.bilingual && "Dua bahasa",
     x.notify && "Notifikasi email pesan masuk",
     x.hide_badge && 'Tanpa tulisan "Dibuat dengan KawanCV"',
-    `Penyimpanan ${mb(x.storage_mb)}`,
+    `Penyimpanan ${storageLabel(x.storage_mb)}`,
     `Asisten AI ${x.ai_quota} per ${x.ai_per === "day" ? "hari" : "bulan"}`,
     `Riwayat ${x.revisions} versi, statistik ${x.stats_days} hari`,
     x.csv_import && "Impor daftar siswa dari CSV",
@@ -69,7 +71,7 @@ export function featureLines(f, { sites = null, templates = 0, cvTemplates = 0 }
 // The seeded packages; also the fallback when plan_catalog can't be read. One price each, paid once.
 export const DEFAULT_PLANS = {
   trial: { kind: "trial", name: "Masa coba", description: "Gratis 30 hari untuk mencoba.", price: 0, max_sites: null, sort: 0, features: TRIAL_FEATURES },
-  pro: { kind: "pro", name: "Pro", description: "Semua template, domain sendiri, dua bahasa, dan statistik 1 tahun.", price: 249000, max_sites: null, sort: 1, features: { ...FULL, storage_mb: 2048, csv_import: false } },
+  pro: { kind: "pro", name: "Pro", description: "Semua templat, domain sendiri, dua bahasa, dan statistik 1 tahun.", price: 249000, max_sites: null, sort: 1, features: { ...FULL, storage_mb: 2048, csv_import: false } },
   agency: { kind: "agency", name: "Agensi", description: `Hingga ${AGENCY_SITES} situs Pro dalam satu akun, undang klien sebagai editor.`, price: 1490000, max_sites: AGENCY_SITES, sort: 2, features: { ...FULL, storage_mb: 5120, csv_import: true } },
   institution: { kind: "institution", name: "Institusi", description: `${INSTITUTION_SITES} situs siswa, impor daftar siswa dari CSV, dan merek institusi.`, price: 2500000, max_sites: INSTITUTION_SITES, sort: 3, features: { ...FULL, storage_mb: 5120, csv_import: true } },
 };
@@ -112,8 +114,8 @@ export function violations(c = {}, features) {
   const f = featuresOf(features);
   const s = c.settings || {};
   const out = [];
-  if (c.template && !allowed(f.templates, c.template)) out.push("template situs ini");
-  if (s.cvTemplate && !allowed(f.cv_templates, s.cvTemplate)) out.push("template CV ini");
+  if (c.template && !allowed(f.templates, c.template)) out.push("templat situs ini");
+  if (s.cvTemplate && !allowed(f.cv_templates, s.cvTemplate)) out.push("templat CV ini");
   if (s.cvSource === "upload" && !f.cv_upload) out.push("CV PDF unggahan");
   if (f.portfolio != null && (c.portfolio || []).length > f.portfolio) out.push(`lebih dari ${f.portfolio} item portofolio`);
   if (!f.video && (c.portfolio || []).some((p) => isVideo(p?.file))) out.push("video di portofolio");

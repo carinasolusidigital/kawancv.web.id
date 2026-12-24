@@ -102,7 +102,7 @@ export default function ClientsSettings({ agency, notify, go, onOpen }) {
 
       <Panel title="Impor siswa dari CSV" desc='Baris pertama berisi judul kolom: "nama" (wajib), "email", "jurusan", dan "alamat" (opsional; kalau kosong dibuat dari nama). Bisa disimpan dari Excel atau Google Sheets sebagai CSV.'>
         <Form.Group controlId="csv-file">
-          <Form.Label className="visually-hidden">File CSV</Form.Label>
+          <Form.Label className="visually-hidden">Berkas CSV</Form.Label>
           <Form.Control type="file" accept=".csv,text/csv" disabled={!!busy} onChange={(e) => readFile(e.target.files[0])} />
         </Form.Group>
         {rows && (
@@ -137,7 +137,7 @@ export default function ClientsSettings({ agency, notify, go, onOpen }) {
         )}
       </Panel>
 
-      <Panel title="Merek sendiri (white-label)" desc='Ganti tulisan "Dibuat dengan KawanCV" di bagian bawah semua situs Anda dengan nama dan tautan agensi atau institusi Anda. Klien juga melihat nama ini di dashboard.'>
+      <Panel title="Merek sendiri (white-label)" desc='Ganti tulisan "Dibuat dengan KawanCV" di bagian bawah semua situs Anda dengan nama dan tautan agensi atau institusi Anda. Klien juga melihat nama ini di dasbor.'>
         <Form
           onSubmit={(e) => {
             e.preventDefault();

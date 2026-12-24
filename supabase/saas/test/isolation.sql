@@ -346,7 +346,7 @@ do $$ begin
   perform public.publish_site(current_setting('t.site_b')::uuid);
   raise exception 'FAIL: free plan published Pro features';
 exception when raise_exception then
-  if sqlerrm not like '%template situs ini%dua bahasa%' then raise exception 'FAIL: unclear message: %', sqlerrm; end if;
+  if sqlerrm not like '%templat situs ini%dua bahasa%' then raise exception 'FAIL: unclear message: %', sqlerrm; end if;
   raise notice 'ok - free plan cannot publish Pro features, and says which';
 end $$;
 do $$ begin

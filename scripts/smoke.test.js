@@ -61,3 +61,9 @@ test("a service_role JWT in the bundle counts as a leak, the anon one does not",
   expect(leakedServiceJwt(`a="${jwt({ role: "service_role" })}"`)).toBe(true);
   expect(leakedServiceJwt(`a="${jwt({ role: "anon" })}" b="eyJx.eyJnot-json.y"`)).toBe(false);
 });
+
+test("a new sb_publishable_ key goes in apikey only: Supabase refuses it as a Bearer token", async () => {
+  const w = world();
+  await smoke({ ...opts, anonKey: "sb_publishable_abc" }, w.f);
+  expect(w.seen.filter((s) => s.key.includes("sb.test")).every((s) => s.auth === undefined)).toBe(true);
+});

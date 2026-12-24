@@ -11,15 +11,15 @@ const terms = [
     `KawanCV ("kami") menyediakan layanan untuk membuat situs CV dan portofolio di alamat ${root} dan domain yang Anda hubungkan. Dengan membuat akun, Anda menyetujui Syarat & Ketentuan ini dan Kebijakan Privasi kami.`,
   ]],
   ["Akun", [
-    "Anda wajib memberikan alamat email yang benar dan menjaga kerahasiaan password Anda. Satu akun untuk satu orang.",
+    "Anda wajib memberikan alamat email yang benar dan menjaga kerahasiaan kata sandi Anda. Satu akun untuk satu orang.",
     "Anda harus berusia minimal 17 tahun, atau mendapat izin orang tua/wali.",
   ]],
   ["Konten Anda", [
-    "Isi situs (teks, foto, file CV, dan lainnya) tetap milik Anda. Anda memberi kami izin terbatas untuk menyimpan dan menampilkannya agar layanan berjalan.",
+    "Isi situs (teks, foto, berkas CV, dan lainnya) tetap milik Anda. Anda memberi kami izin terbatas untuk menyimpan dan menampilkannya agar layanan berjalan.",
     "Anda bertanggung jawab atas kebenaran isi situs Anda, dan memastikan Anda berhak memakai foto, logo, dan materi yang diunggah.",
   ]],
   ["Yang dilarang", [
-    "Situs tidak boleh dipakai untuk: penipuan atau phishing (termasuk meminta password, data kartu, atau OTP); mengaku sebagai orang atau lembaga lain; perjudian; pornografi; ujaran kebencian; menyebarkan data pribadi orang lain tanpa izin; malware; spam; atau hal lain yang melanggar hukum Indonesia.",
+    "Situs tidak boleh dipakai untuk: penipuan atau phishing (termasuk meminta kata sandi, data kartu, atau OTP); mengaku sebagai orang atau lembaga lain; perjudian; pornografi; ujaran kebencian; menyebarkan data pribadi orang lain tanpa izin; malware; spam; atau hal lain yang melanggar hukum Indonesia.",
     "Kami dapat menonaktifkan situs atau akun yang melanggar, dengan atau tanpa pemberitahuan lebih dulu. Siapa pun dapat melaporkan situs lewat tautan \"Laporkan\" di bagian bawah setiap situs.",
   ]],
   ["Alamat dan domain", [
@@ -28,20 +28,20 @@ const terms = [
   ]],
   ["Paket dan pembayaran", [
     "Setiap akun mendapat satu masa coba gratis 30 hari sejak situs pertama dibuat, dengan batasan fitur yang tertera di halaman harga. Membuat ulang situs atau situs berikutnya tidak memulai masa coba baru. Paket berbayar (Pro, Agensi, Institusi) dibayar sekali lewat Midtrans atau transfer manual dan aktif selamanya selama layanan KawanCV beroperasi, tanpa langganan. Paket yang dibeli sebelum perubahan ini tetap berlaku sampai masa aktifnya habis.",
-    "Setelah masa coba berakhir, atau saat masa Pro berakhir, situs tidak dapat dibuka publik sampai Anda membayar Pro. Kami mengirim email pengingat 7 hari dan 1 hari sebelumnya. Isi Anda tidak dihapus, dashboard tetap bisa dipakai, dan situs langsung tampil lagi setelah pembayaran. Domain sendiri hanya menampilkan situs selama Pro aktif.",
+    "Setelah masa coba berakhir, atau saat masa Pro berakhir, situs tidak dapat dibuka publik sampai Anda membayar Pro. Kami mengirim email pengingat 7 hari dan 1 hari sebelumnya. Isi Anda tidak dihapus, dasbor tetap bisa dipakai, dan situs langsung tampil lagi setelah pembayaran. Domain sendiri hanya menampilkan situs selama Pro aktif.",
     "Pembayaran yang sudah berhasil tidak dapat dikembalikan, kecuali terjadi kesalahan tagihan atau layanan tidak dapat kami sediakan. Hubungi kami untuk pengajuan.",
     "Perubahan harga diumumkan lebih dulu dan tidak berlaku untuk masa yang sudah dibayar. Layanan diberikan apa adanya, tanpa jaminan ketersediaan 100%.",
     "Paket Agensi: satu akun dapat mengelola hingga 10 situs dan mengundang klien sebagai editor. Pemilik akun bertanggung jawab atas isi semua situsnya dan atas izin dari orang yang datanya ditampilkan. Editor dapat mengubah dan menerbitkan situs yang diundangkan, dan aksesnya dapat dicabut pemilik kapan saja.",
     "Paket Institusi: institusi memiliki situs siswa yang dibuatnya dan bertanggung jawab memperoleh persetujuan siswa (atau orang tua/wali bagi yang belum dewasa) atas data yang diimpor. Situs dapat diserahkan ke siswa yang sudah menjadi editornya; setelah diserahkan, situs menjadi milik siswa sepenuhnya.",
   ]],
   ["Batas tanggung jawab", [
-    "Sejauh diizinkan hukum, kami tidak bertanggung jawab atas kerugian tidak langsung akibat penggunaan layanan, termasuk hilangnya kesempatan kerja. Simpan salinan isi penting Anda (fitur unduh cadangan tersedia di dashboard).",
+    "Sejauh diizinkan hukum, kami tidak bertanggung jawab atas kerugian tidak langsung akibat penggunaan layanan, termasuk hilangnya kesempatan kerja. Simpan salinan isi penting Anda (fitur unduh cadangan tersedia di dasbor).",
   ]],
   ["Mengakhiri layanan", [
-    "Anda dapat menghapus akun kapan saja dari dashboard (Pengaturan → Akun). Situs, data, dan file Anda akan dihapus permanen.",
+    "Anda dapat menghapus akun kapan saja dari dasbor (Pengaturan → Akun). Situs, data, dan berkas Anda akan dihapus permanen.",
   ]],
   ["Hukum yang berlaku", [
-    "Syarat ini tunduk pada hukum Republik Indonesia. Kami dapat memperbarui syarat ini; perubahan penting akan diberitahukan lewat email atau dashboard.",
+    "Syarat ini tunduk pada hukum Republik Indonesia. Kami dapat memperbarui syarat ini; perubahan penting akan diberitahukan lewat email atau dasbor.",
   ]],
 ];
 
@@ -50,8 +50,8 @@ const privacy = [
     "Kami hanya mengumpulkan data yang perlu untuk menjalankan situs Anda, tidak menjual data pribadi, dan Anda bisa menghapus semuanya kapan saja. Kebijakan ini mengikuti Undang-Undang No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP).",
   ]],
   ["Data yang kami proses", [
-    "Akun: alamat email, password (disimpan dalam bentuk hash), waktu daftar dan masuk terakhir.",
-    "Isi situs: semua yang Anda isi di dashboard, termasuk foto dan file CV. Bagian yang Anda terbitkan dapat dilihat publik.",
+    "Akun: alamat email, kata sandi (disimpan dalam bentuk hash), waktu daftar dan masuk terakhir.",
+    "Isi situs: semua yang Anda isi di dasbor, termasuk foto dan berkas CV. Bagian yang Anda terbitkan dapat dilihat publik.",
     "Pesan dari pengunjung: nama, email, dan isi pesan yang dikirim lewat formulir kontak situs Anda. Hanya Anda yang dapat membacanya.",
     "Laporan penyalahgunaan: alasan, keterangan, dan (bila diisi) email pelapor. Hanya pengelola yang dapat membacanya.",
     "Statistik: jumlah kunjungan per hari, tanpa data pribadi pengunjung.",
@@ -62,16 +62,16 @@ const privacy = [
     "Data diproses untuk menjalankan layanan sesuai perjanjian dengan Anda (membuat akun, menyimpan dan menampilkan situs), menjaga keamanan (mencegah spam dan penyalahgunaan), dan memenuhi kewajiban hukum. Kami tidak memakai data Anda untuk iklan.",
   ]],
   ["Pihak yang membantu kami", [
-    "Data disimpan di Supabase (database, login, dan penyimpanan file) dan situs disajikan lewat Vercel. Pembayaran diproses Midtrans. Notifikasi email untuk pengguna Pro dikirim lewat Resend, berisi nama, email, dan isi pesan pengunjung. Saat Anda memakai Asisten AI, teks atau PDF CV yang Anda kirim dikirim ke Anthropic (Claude) untuk menghasilkan jawaban, dan disimpan Anthropic sementara sesuai kebijakan datanya. KawanCV sendiri tidak menyimpan teks atau PDF tersebut; hanya hasil yang Anda pakai dan simpan yang masuk ke situs Anda. Nama, profesi, foto, dan alamat situs Anda hanya tampil di galeri halaman utama KawanCV bila Anda memilih ikut galeri, dan bisa dimatikan kapan saja. Pada paket Agensi, pemilik akun melihat email editor yang diundang ke situsnya. Isi situs yang sudah terbit juga tersedia lewat API publik KawanCV (tanpa nomor telepon), sama seperti yang tampil di situs. Sebagian penyedia ini dapat menyimpan data di server di luar Indonesia, dengan perlindungan keamanan yang setara. Kami tidak membagikan data kepada pihak lain kecuali diwajibkan hukum.",
+    "Data disimpan di Supabase (basis data, masuk, dan penyimpanan berkas) dan situs disajikan lewat Vercel. Pembayaran diproses Midtrans. Notifikasi email untuk pengguna Pro dikirim lewat Resend, berisi nama, email, dan isi pesan pengunjung. Saat Anda memakai Asisten AI, teks atau PDF CV yang Anda kirim dikirim ke Anthropic (Claude) untuk menghasilkan jawaban, dan disimpan Anthropic sementara sesuai kebijakan datanya. KawanCV sendiri tidak menyimpan teks atau PDF tersebut; hanya hasil yang Anda pakai dan simpan yang masuk ke situs Anda. Nama, profesi, foto, dan alamat situs Anda hanya tampil di galeri halaman utama KawanCV bila Anda memilih ikut galeri, dan bisa dimatikan kapan saja. Pada paket Agensi, pemilik akun melihat email editor yang diundang ke situsnya. Isi situs yang sudah terbit juga tersedia lewat API publik KawanCV (tanpa nomor telepon), sama seperti yang tampil di situs. Sebagian penyedia ini dapat menyimpan data di server di luar Indonesia, dengan perlindungan keamanan yang setara. Kami tidak membagikan data kepada pihak lain kecuali diwajibkan hukum.",
   ]],
   ["Berapa lama disimpan", [
-    "Data akun dan isi situs disimpan selama akun aktif. Saat akun dihapus, situs, pesan, statistik, riwayat revisi, dan file Anda dihapus permanen. Catatan transaksi pembayaran tetap disimpan tanpa tautan ke akun, sesuai kewajiban perpajakan. Salinan cadangan penyedia infrastruktur dapat bertahan sementara sebelum terhapus otomatis.",
+    "Data akun dan isi situs disimpan selama akun aktif. Saat akun dihapus, situs, pesan, statistik, riwayat revisi, dan berkas Anda dihapus permanen. Catatan transaksi pembayaran tetap disimpan tanpa tautan ke akun, sesuai kewajiban perpajakan. Salinan cadangan penyedia infrastruktur dapat bertahan sementara sebelum terhapus otomatis.",
   ]],
   ["Hak Anda", [
-    "Sesuai UU PDP, Anda berhak mengakses, memperbaiki, mendapatkan salinan, dan menghapus data pribadi Anda, serta menarik persetujuan. Sebagian besar bisa dilakukan sendiri di dashboard: ubah isi kapan saja, unduh cadangan, atau hapus akun. Untuk permintaan lain, hubungi kami.",
+    "Sesuai UU PDP, Anda berhak mengakses, memperbaiki, mendapatkan salinan, dan menghapus data pribadi Anda, serta menarik persetujuan. Sebagian besar bisa dilakukan sendiri di dasbor: ubah isi kapan saja, unduh cadangan, atau hapus akun. Untuk permintaan lain, hubungi kami.",
   ]],
   ["Keamanan", [
-    "Koneksi selalu terenkripsi (HTTPS). Akses data dibatasi per akun di tingkat database, sehingga satu pengguna tidak dapat membaca data pengguna lain. Bila terjadi kebocoran data, kami akan memberi tahu Anda sesuai ketentuan UU PDP.",
+    "Koneksi selalu terenkripsi (HTTPS). Akses data dibatasi per akun di tingkat basis data, sehingga satu pengguna tidak dapat membaca data pengguna lain. Bila terjadi kebocoran data, kami akan memberi tahu Anda sesuai ketentuan UU PDP.",
   ]],
   ["Kontak", [
     `Pertanyaan atau permintaan terkait data pribadi: ${contactEmail}.`,

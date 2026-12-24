@@ -94,7 +94,7 @@ test("new SaaS user: address, template, profile, published, then the editor", as
   expect(screen.getByRole("button", { name: /Terbitkan/ })).toBeDisabled(); // just published, nothing new
 
   // Trial: templates outside the package are marked, the domain needs a paid package.
-  fireEvent.click(screen.getAllByRole("button", { name: /^Template/ })[0]);
+  fireEvent.click(screen.getAllByRole("button", { name: /^Templat/ })[0]);
   expect((await screen.findAllByText("Paket lain")).length).toBe(templates.length - 6); // 6 in the trial
   fireEvent.click(screen.getAllByRole("button", { name: /^Domain/ })[0]); // sidebar (Overview also has a shortcut)
   expect(await screen.findByRole("heading", { name: "Alamat gratis" })).toBeInTheDocument();

@@ -69,23 +69,23 @@ test("isForever: no end date, or the 9999-12-31 of a lifetime Agency", () => {
 test("violations: what the content uses that the package doesn't include", () => {
   expect(violations({ template: "developer", settings: { cvTemplate: "ats" }, portfolio: [1, 2] })).toEqual([]); // trial
   expect(violations({ template: "legal", settings: { cvTemplate: "ats", cvSource: "upload", bilingual: true }, portfolio: Array(7).fill(0) }))
-    .toEqual(["template situs ini", "CV PDF unggahan", "lebih dari 6 item portofolio", "dua bahasa"]);
+    .toEqual(["templat situs ini", "CV PDF unggahan", "lebih dari 6 item portofolio", "dua bahasa"]);
   expect(violations({ portfolio: [{ file: "https://x/a.jpg" }, { file: "https://x/b.MP4?v=1" }] })).toEqual(["video di portofolio"]);
   expect(violations({ template: "legal", settings: { cvSource: "upload", bilingual: true }, portfolio: Array(50).fill({ file: "a.mp4" }) }, DEFAULT_PLANS.pro.features)).toEqual([]);
   const narrow = { templates: ["developer"], cv_templates: ["modern"], portfolio: 1 }; // the rest falls back to the trial
   expect(violations({ template: "marketing", settings: { cvTemplate: "ats" }, portfolio: [1, 2] }, narrow))
-    .toEqual(["template situs ini", "template CV ini", "lebih dari 1 item portofolio"]);
+    .toEqual(["templat situs ini", "templat CV ini", "lebih dari 1 item portofolio"]);
   expect(featuresOf(narrow).video).toBe(false);
   expect([isVideo("a.webm"), isVideo("a.mp4.jpg"), isVideo()]).toEqual([true, false, false]);
 });
 
 test("featureLines describes a package", () => {
   expect(featureLines(TRIAL_FEATURES, { templates: 22, cvTemplates: 9 })).toEqual([
-    "6 template situs, 3 template CV", "6 item portofolio", "Penyimpanan 50 MB", "Asisten AI 5 per bulan", "Riwayat 5 versi, statistik 7 hari",
+    "6 templat situs, 3 templat CV", "6 item portofolio", "Penyimpanan 50 MB", "Asisten AI 5 per bulan", "Riwayat 5 versi, statistik 7 hari",
   ]);
   const a = featureLines(DEFAULT_PLANS.agency.features, { sites: 10, templates: 22, cvTemplates: 9 });
   expect(a).toContain("Hingga 10 situs, undang klien sebagai editor");
-  expect(a).toContain("22 template situs, 9 template CV"); // counts as passed in
+  expect(a).toContain("22 templat situs, 9 templat CV"); // counts as passed in
   expect(a).toContain("Penyimpanan 5 GB");
   expect(a).toContain("Impor daftar siswa dari CSV");
 });

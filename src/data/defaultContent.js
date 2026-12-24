@@ -67,7 +67,7 @@ const defaultContent = {
       "Lifelong Learner"
     ],
     "heroLead": "Tulis satu kalimat singkat yang menggambarkan keahlian dan nilai yang Anda tawarkan.",
-    "about": "Ceritakan tentang diri Anda di sini: pengalaman, bidang keahlian, dan apa yang membuat Anda bersemangat dalam pekerjaan. Semua teks ini dapat diubah dari dashboard di /admin.",
+    "about": "Ceritakan tentang diri Anda di sini: pengalaman, bidang keahlian, dan apa yang membuat Anda bersemangat dalam pekerjaan. Semua teks ini dapat diubah dari dasbor.",
     "stats": [
       {
         "value": "5+",
@@ -102,11 +102,11 @@ const defaultContent = {
     }
   ],
   "tools": [
-    "Tool 1",
-    "Tool 2",
-    "Tool 3",
-    "Tool 4",
-    "Tool 5"
+    "Alat 1",
+    "Alat 2",
+    "Alat 3",
+    "Alat 4",
+    "Alat 5"
   ],
   "education": [
     {
@@ -159,7 +159,7 @@ const defaultContent = {
     {
       "title": "Contoh Proyek Desain",
       "year": "2023",
-      "tech": "Tools yang dipakai",
+      "tech": "Alat yang dipakai",
       "category": "Web",
       "file": "/sample/project-3.svg",
       "link": ""

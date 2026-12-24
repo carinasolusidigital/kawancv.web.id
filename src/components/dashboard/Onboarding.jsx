@@ -60,7 +60,7 @@ export default function Onboarding({ email, onDone }) {
     <div className="dash-login">
       <div className="login-card onboard-card">
         <div className="setup-progress">
-          {["Alamat", "Template", "Profil"].map((label, i) => (
+          {["Alamat", "Templat", "Profil"].map((label, i) => (
             <div key={label} className={`setup-step ${step > i + 1 ? "done" : step === i + 1 ? "current" : ""}`}>
               <span>{step > i + 1 ? <i className="bi bi-check2"></i> : i + 1}</span>
               <small>{label}</small>
@@ -71,7 +71,7 @@ export default function Onboarding({ email, onDone }) {
         {step === 2 && (
           <>
             <h1>Apa profesi Anda?</h1>
-            <p className="text-muted">Pilih tampilan yang paling cocok. Bisa diganti kapan saja{more > 0 ? `; ${more} template lain tersedia di paket berbayar` : ""}.</p>
+            <p className="text-muted">Pilih tampilan yang paling cocok. Bisa diganti kapan saja{more > 0 ? `; ${more} templat lain tersedia di paket berbayar` : ""}.</p>
             <div className="segmented mb-3 flex-wrap" role="group" aria-label="Bidang">
               {templateGroups.map((g) => (
                 <button key={g.value} type="button" className={group === g.value ? "active" : ""} aria-pressed={group === g.value} onClick={() => setGroup(g.value)}>

@@ -21,12 +21,17 @@
     "smoke": "node scripts/smoke-saas.mjs"
   },
   "devDependencies": {
+    "@testing-library/dom": "^10",
     "@testing-library/jest-dom": "^6.9.1",
-    "@testing-library/react": "^14",
-    "@vitejs/plugin-react": "^4",
-    "jsdom": "^26",
-    "vite": "^6",
-    "vitest": "^3"
+    "@testing-library/react": "^16",
+    "@vitejs/plugin-react": "^6",
+    "jsdom": "^31",
+    "vite": "^8",
+    "vitest": "^5"
   },
-  "type": "module"
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "packageManager": "pnpm@12.30.1"
 }

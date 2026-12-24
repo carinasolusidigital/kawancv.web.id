@@ -34,7 +34,7 @@ export function ImageInput({ value, onChange, folder, fallback, accept = IMAGE_T
 
   const upload = async (file) => {
     if (!file) return;
-    if (!accepts(accept, file.type)) return setErr("Jenis file tidak didukung.");
+    if (!accepts(accept, file.type)) return setErr("Jenis berkas tidak didukung.");
     const isImage = file.type.startsWith("image/");
     const max = isImage ? 15 : 50; // images are compressed below; 50 MB = Supabase free-tier upload limit
     if (file.size > max * MB) return setErr(`Ukuran maksimal ${max} MB.`);
@@ -74,14 +74,14 @@ export function ImageInput({ value, onChange, folder, fallback, accept = IMAGE_T
           {busy && <span className="dropzone-busy"><Spinner size="sm" /></span>}
         </div>
         <div className="dropzone-text">
-          <strong><i className="bi bi-cloud-arrow-up"></i> {busy ? "Mengupload…" : "Klik atau seret file ke sini"}</strong>
-          <small>{value ? "Klik untuk mengganti file" : "Belum ada file"}</small>
+          <strong><i className="bi bi-cloud-arrow-up"></i> {busy ? "Mengupload…" : "Klik atau seret berkas ke sini"}</strong>
+          <small>{value ? "Klik untuk mengganti berkas" : "Belum ada berkas"}</small>
         </div>
         {value && !busy && (
           <button
             type="button"
             className="dropzone-clear"
-            aria-label="Hapus file"
+            aria-label="Hapus berkas"
             onClick={(e) => {
               e.stopPropagation();
               onChange("");
@@ -104,7 +104,7 @@ export function ImageInput({ value, onChange, folder, fallback, accept = IMAGE_T
       <Form.Control
         className="mt-2"
         size="sm"
-        placeholder="atau tempel URL file"
+        placeholder="atau tempel URL berkas"
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />

@@ -274,8 +274,8 @@ end $$;
 create or replace function public.cvcms_violations(c jsonb, f jsonb) returns text[]
 language sql immutable as $$
   select array_remove(array[
-    case when c ? 'template' and not public.cvcms_allowed(f -> 'templates', c ->> 'template') then 'template situs ini' end,
-    case when c #>> '{settings,cvTemplate}' is not null and not public.cvcms_allowed(f -> 'cv_templates', c #>> '{settings,cvTemplate}') then 'template CV ini' end,
+    case when c ? 'template' and not public.cvcms_allowed(f -> 'templates', c ->> 'template') then 'templat situs ini' end,
+    case when c #>> '{settings,cvTemplate}' is not null and not public.cvcms_allowed(f -> 'cv_templates', c #>> '{settings,cvTemplate}') then 'templat CV ini' end,
     case when c #>> '{settings,cvSource}' = 'upload' and not public.cvcms_feature_on(f, 'cv_upload') then 'CV PDF unggahan' end,
     case when jsonb_typeof(f -> 'portfolio') = 'number' and jsonb_typeof(c -> 'portfolio') = 'array'
           and jsonb_array_length(c -> 'portfolio') > (f ->> 'portfolio')::int then 'lebih dari ' || (f ->> 'portfolio') || ' item portofolio' end,
@@ -1148,7 +1148,7 @@ alter table public.plan_catalog add column if not exists sort int not null defau
 alter table public.plan_catalog add column if not exists price int check (price >= 1000);
 alter table public.plan_catalog alter column price_year drop not null;
 insert into public.plan_catalog (id, kind, name, description, price, max_sites, sort) values
-  ('pro', 'pro', 'Pro', 'Semua template, domain sendiri, dua bahasa, dan statistik 1 tahun.', 249000, null, 1),
+  ('pro', 'pro', 'Pro', 'Semua templat, domain sendiri, dua bahasa, dan statistik 1 tahun.', 249000, null, 1),
   ('agency', 'agency', 'Agensi', 'Hingga 10 situs Pro dalam satu akun, undang klien sebagai editor.', 1490000, 10, 2),
   ('institution', 'institution', 'Institusi', '300 situs siswa, impor daftar siswa dari CSV, dan merek institusi.', 2500000, 300, 3)
 on conflict (id) do nothing;

@@ -121,7 +121,7 @@ export async function handleAi({ token, body = {}, site: siteId }, env, f = fetc
   if (!env.serviceKey || !env.anthropicKey) return reply(503, { error: "Asisten AI belum dikonfigurasi oleh operator." });
   const task = TASKS[body.task];
   if (!task) return reply(400, { error: "Permintaan tidak dikenal." });
-  if (!task.check(body)) return reply(400, { error: body.task === "import" ? "File harus PDF, maksimal 3 MB." : "Isi teks terlalu pendek atau terlalu panjang." });
+  if (!task.check(body)) return reply(400, { error: body.task === "import" ? "Berkas harus PDF, maksimal 3 MB." : "Isi teks terlalu pendek atau terlalu panjang." });
 
   const { sb, getUser, findSite, features } = supabaseAdmin(env, f);
   const user = await getUser(token);
@@ -157,7 +157,7 @@ export async function handleAi({ token, body = {}, site: siteId }, env, f = fetc
     return reply(200, out);
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return failed(503, "Layanan AI sedang sibuk. Coba lagi sebentar.");
-    if (e instanceof Anthropic.BadRequestError) return failed(400, "File atau teks tidak dapat dibaca AI.");
+    if (e instanceof Anthropic.BadRequestError) return failed(400, "Berkas atau teks tidak dapat dibaca AI.");
     if (e instanceof Anthropic.APIError) return failed(502, "Layanan AI sedang bermasalah. Coba lagi nanti.");
     await refund();
     throw e;
