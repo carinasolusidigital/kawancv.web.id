@@ -58,7 +58,7 @@ export default function PayModal({ pay, methods, midtrans = true, onMidtrans, on
 
   return (
     <Modal show onHide={onClose} centered className="pay-modal">
-      <Modal.Header closeButton>
+      <Modal.Header closeButton closeLabel="Tutup">
         <Modal.Title className="modal-title-modern">{order ? `Pesanan ${pay.label || order.method_name || ""}`.trim() : `Bayar ${pay.label}`}</Modal.Title>
       </Modal.Header>
       <Modal.Body>

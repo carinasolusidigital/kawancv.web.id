@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Button, Form, Spinner } from "react-bootstrap";
+import { Button, Form, Modal, Spinner } from "react-bootstrap";
 import { proofUrl, resetPlanCatalog, uploadPaymentImage } from "../../lib/content";
 import { MethodLogo } from "./ManualPay";
 import { toCsv } from "../../lib/csv";
@@ -157,7 +157,7 @@ export function FlagsTab({ rows, rpc, onChanged }) {
 
 const needsReview = (p) => p.method === "manual" && p.status === "pending" && !!p.proof_at;
 
-export function PaymentsTab({ rows, plans = catalogFrom(), rpc, onChanged }) {
+export function PaymentsTab({ rows, plans = catalogFrom(), rpc, onChanged, getProofUrl = proofUrl }) {
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const review = async (p, ok) => {
@@ -174,16 +174,21 @@ export function PaymentsTab({ rows, plans = catalogFrom(), rpc, onChanged }) {
     }
     setBusy("");
   };
+  // Proof opens in a dialog on this page: { p, url } once its 10-minute link is ready, url "" while loading.
+  const [proof, setProof] = useState(null);
   const openProof = async (p) => {
-    const tab = window.open("", "_blank"); // before the await so popup blockers allow it
+    setProof({ p, url: "", err: "" });
     try {
-      const url = await proofUrl(p.proof_path);
-      if (tab) tab.location = url;
-      else window.location.assign(url);
+      const url = await getProofUrl(p.proof_path);
+      setProof((cur) => (cur?.p === p ? { p, url, err: "" } : cur));
     } catch (e) {
-      tab?.close();
-      setErr(e.message);
+      setProof((cur) => (cur?.p === p ? { p, url: "", err: e.message } : cur));
     }
+  };
+  // Close the proof first: the confirm dialog must not open on top of another dialog.
+  const decide = (p, ok) => {
+    setProof(null);
+    review(p, ok);
   };
   const [filter, setFilter] = useState("");
   const shown = rows.filter((p) => !filter || (filter === "review" ? needsReview(p) : filter === "closed" ? ["expired", "failed"].includes(p.status) : p.status === filter));
@@ -228,7 +233,7 @@ export function PaymentsTab({ rows, plans = catalogFrom(), rpc, onChanged }) {
                   {p.note && <div className="small text-danger">{p.note}</div>}
                 </td>
                 <td className="text-end text-nowrap">
-                  {p.proof_path && <Button size="sm" variant="light" onClick={() => openProof(p)}><i className="bi bi-image"></i> Bukti</Button>}{" "}
+                  {p.proof_path && <Button size="sm" variant="light" onClick={() => openProof(p)}><i className="bi bi-image" aria-hidden="true"></i> Lihat bukti</Button>}{" "}
                   {p.method === "manual" && p.status === "pending" && (
                     <>
                       <Button size="sm" variant="outline-success" disabled={!!busy} onClick={() => review(p, true)}>{busy === p.order_id ? <Spinner size="sm" /> : "Setujui"}</Button>{" "}
@@ -243,8 +248,54 @@ export function PaymentsTab({ rows, plans = catalogFrom(), rpc, onChanged }) {
       </div>
       {err && <div className="text-danger small mt-2" role="alert">{err}</div>}
       {shown.length === 0 && <Empty icon="bi-receipt" text="Tidak ada pesanan dengan status ini." />}
+      {proof && <ProofDialog {...proof} plans={plans} onClose={() => setProof(null)} onDecide={decide} />}
       {rows.length === 500 && <p className="small text-muted">Menampilkan 500 pesanan terbaru.</p>}
     </section>
+  );
+}
+
+// A payment proof with the order it belongs to, so the operator can check the amount and decide in one place.
+function ProofDialog({ p, url, err, plans, onClose, onDecide }) {
+  const pdf = /\.pdf$/i.test(p.proof_path);
+  const canDecide = p.method === "manual" && p.status === "pending";
+  return (
+    <Modal show onHide={onClose} size="lg" centered scrollable>
+      <Modal.Header closeButton closeLabel="Tutup">
+        <Modal.Title as="h2" className="h5">Bukti pembayaran <code>{p.order_id}</code></Modal.Title>
+      </Modal.Header>
+      <Modal.Body>
+        <dl className="proof-facts">
+          <div><dt>Jumlah</dt><dd><b>{rupiah(p.amount)}</b></dd></div>
+          <div><dt>Metode</dt><dd>{p.method_name || "Manual"}</dd></div>
+          <div><dt>Paket</dt><dd>{paymentLabel(p, plans)}</dd></div>
+          <div><dt>Akun</dt><dd>{p.email || "akun dihapus"}</dd></div>
+          <div><dt>Situs</dt><dd>{p.slug || "—"}</dd></div>
+          <div><dt>Bukti dikirim</dt><dd>{p.proof_at ? fmtDate(p.proof_at) : "—"}</dd></div>
+        </dl>
+        <div className="proof-view">
+          {err ? (
+            <p className="text-danger small mb-0" role="alert">Bukti tidak dapat dimuat: {err}</p>
+          ) : !url ? (
+            <Spinner animation="border" role="status"><span className="visually-hidden">Memuat bukti…</span></Spinner>
+          ) : pdf ? (
+            <iframe src={url} title={`Bukti pembayaran ${p.order_id} (PDF)`}></iframe>
+          ) : (
+            <img src={url} alt={`Bukti pembayaran ${p.order_id}`} />
+          )}
+        </div>
+        {url && <a className="small" href={url} target="_blank" rel="noopener noreferrer">Buka di tab baru <i className="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>}
+      </Modal.Body>
+      <Modal.Footer>
+        {canDecide ? (
+          <>
+            <Button variant="outline-danger" onClick={() => onDecide(p, false)}>Tolak</Button>
+            <Button variant="success" onClick={() => onDecide(p, true)}>Setujui</Button>
+          </>
+        ) : (
+          <Button variant="light" onClick={onClose}>Tutup</Button>
+        )}
+      </Modal.Footer>
+    </Modal>
   );
 }
 

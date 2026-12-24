@@ -497,7 +497,7 @@ export default function Home({ content, template, ui, lang }) {
       </main>
 
       <Modal show={!!preview} onHide={() => setPreview(null)} size="lg" centered>
-        <Modal.Header closeButton>
+        <Modal.Header closeButton closeLabel={ui.close}>
           <Modal.Title className="modal-title-modern">{preview?.title}</Modal.Title>
         </Modal.Header>
         <Modal.Body>{preview && <Preview project={preview} ui={ui} />}</Modal.Body>

@@ -16,6 +16,10 @@ const rows = {
     { user_id: "u2", email: "tester@contoh.com", signed_up_at: now, last_sign_in_at: now, sites: 1, paid_sites: 0, paid_total: 0, agency_until: null, role: "tester", package: "trial" },
   ],
   admin_revenue: [{ month: "2026-12-01", paid: 12, revenue: 2988000 }],
+  admin_payments: [
+    { order_id: "KCV-2612-0001", created_at: "2026-12-23T07:00:00.000Z", paid_at: null, period: "once", plan: "pro", amount: 251500, status: "pending", method: "manual", method_name: "Transfer BCA", proof_path: "u1/KCV-2612-0001.png", proof_at: "2026-12-23T07:02:00.000Z", note: null, email: "andi@contoh.com", slug: "andi" },
+    { order_id: "KCV-2611-0042", created_at: "2026-11-02T03:00:00.000Z", paid_at: "2026-11-02T03:05:00.000Z", period: "once", plan: "pro", amount: 249000, status: "paid", method: "midtrans", proof_path: null, proof_at: null, note: null, email: "budi@contoh.com", slug: "budi" },
+  ],
 };
 
 // Every call returns a promise that also has .abortSignal(), like the real query builder.
@@ -48,7 +52,7 @@ function rpc(name) {
 export const supabase = {
   from: query,
   rpc,
-  storage: { from: () => ({ list: () => ok([]), getPublicUrl: () => ({ data: { publicUrl: "" } }), upload: () => ok({}), remove: () => ok([]), createSignedUrl: () => ok({ signedUrl: "" }) }) },
+  storage: { from: () => ({ list: () => ok([]), getPublicUrl: () => ({ data: { publicUrl: "" } }), upload: () => ok({}), remove: () => ok([]), createSignedUrl: () => ok({ signedUrl: "/e2e/fixtures/bukti.png" }) }) },
   auth: {
     getSession: () => ok({ session: params().has("keluar") ? null : { access_token: "x", user: { id: "u1", email: "andi@contoh.com", app_metadata: { role: params().get("peran") || "" } } } }),
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),

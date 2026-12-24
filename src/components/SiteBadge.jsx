@@ -45,7 +45,7 @@ export default function SiteBadge({ hideBranding = false, brand = null }) {
       <button type="button" onClick={() => setOpen(true)}>Laporkan situs ini</button>
 
       <Modal show={open} onHide={() => setOpen(false)} centered>
-        <Modal.Header closeButton>
+        <Modal.Header closeButton closeLabel="Tutup">
           <Modal.Title as="h2" className="h5">Laporkan situs ini</Modal.Title>
         </Modal.Header>
         {state === "sent" ? (

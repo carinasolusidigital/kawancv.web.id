@@ -9,6 +9,7 @@ const pages = [
   { name: "dasbor-profil", url: "/users", menu: "Profil" },
   { name: "dasbor-paket", url: "/users", menu: "Paket" },
   { name: "admin-pengguna", url: "/admin?peran=operator", menu: "Pengguna" },
+  { name: "admin-bukti-bayar", url: "/admin?peran=operator", menu: "Pembayaran", click: "Lihat bukti" },
   { name: "situs-developer", url: "/andi?tpl=developer" },
   { name: "situs-hr", url: "/andi?tpl=hr" },
   { name: "cv-ats", url: "/andi/cv?cvt=ats" },
@@ -29,17 +30,22 @@ for (const p of pages) {
     await expect(page.locator(".page-loader")).toHaveCount(0);
     if (p.menu) {
       // By accessible name: on phones the menu is icon-only, so this also checks screen readers still hear the label.
-      await page.getByRole("navigation", { name: /^Menu/ }).getByRole("button", { name: p.menu, exact: true }).click();
+      await page.getByRole("navigation", { name: /^Menu/ }).getByRole("button", { name: new RegExp(`^${p.menu}( \\d+)?$`) }).click(); // a count badge may follow the name
       await expect(page.locator(".page-head h1")).toHaveText(p.menu);
+    }
+    if (p.click) {
+      await page.getByRole("button", { name: p.click }).click();
+      await expect(page.getByRole("dialog").getByRole("img")).toBeVisible();
     }
 
     // Layout rules that hold on every page, whatever the pixels: these caught real regressions.
-    const layout = await page.evaluate(() => ({
-      overflowX: document.documentElement.scrollWidth - window.innerWidth,
+    // Against the configured width: on phones the layout viewport stretches to fit content that is too wide.
+    const layout = await page.evaluate((width) => ({
+      overflowX: document.documentElement.scrollWidth - width,
       bodyText: document.body.innerText.trim().length,
       flatPanels: [...document.querySelectorAll(".panel")].filter((e) => parseFloat(getComputedStyle(e).paddingLeft) < 12).length,
       smallFields: [...document.querySelectorAll(".form-control, .form-select")].filter((e) => e.offsetParent && parseFloat(getComputedStyle(e).fontSize) < 16).length,
-    }));
+    }), page.viewportSize().width);
     expect(layout.bodyText, "halaman kosong").toBeGreaterThan(20);
     expect(layout.overflowX, "halaman meluber ke samping").toBeLessThanOrEqual(0);
     expect(layout.flatPanels, "panel tanpa padding").toBe(0);

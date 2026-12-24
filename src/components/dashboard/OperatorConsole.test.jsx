@@ -138,6 +138,38 @@ test("manual orders with a proof can be approved from the payments tab", async (
 });
 
 
+test("the proof opens on the page with its order, and can be approved there", async () => {
+  const calls = [];
+  const getProofUrl = vi.fn(async (path) => `https://cdn.test/${path}?token=1`);
+  const rows = [{ order_id: "m", created_at: "2026-12-01", plan: "pro", amount: 251500, status: "pending", method: "manual", method_name: "Transfer BCA", proof_path: "s/m.jpg", proof_at: "2026-12-01", email: "a@x.id", slug: "a" }];
+  render(<PaymentsTab rows={rows} plans={plans} rpc={async (n, a) => calls.push({ n, a })} onChanged={vi.fn()} getProofUrl={getProofUrl} />);
+  fireEvent.click(screen.getByRole("button", { name: "Lihat bukti" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(await within(dialog).findByRole("img", { name: "Bukti pembayaran m" })).toHaveAttribute("src", "https://cdn.test/s/m.jpg?token=1");
+  expect(getProofUrl).toHaveBeenCalledWith("s/m.jpg");
+  expect(within(dialog).getByText("Rp251.500")).toBeInTheDocument();
+  expect(within(dialog).getByText("Transfer BCA")).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Setujui" }));
+  await confirmDialog("Setujui");
+  await vi.waitFor(() => expect(calls[0]).toEqual({ n: "admin_review_payment", a: { p_order: "m", p_ok: true, p_note: "" } }));
+});
+
+test("a PDF proof is shown in a frame, and a failed link says why", async () => {
+  const rows = [
+    { order_id: "p", created_at: "2026-12-01", amount: 1, status: "paid", method: "manual", proof_path: "s/p.pdf", proof_at: "2026-12-01" },
+    { order_id: "q", created_at: "2026-12-01", amount: 1, status: "paid", method: "manual", proof_path: "s/q.png", proof_at: "2026-12-01" },
+  ];
+  const getProofUrl = async (path) => { if (path.endsWith(".png")) throw new Error("Object not found"); return "https://cdn.test/p.pdf"; };
+  render(<PaymentsTab rows={rows} plans={plans} getProofUrl={getProofUrl} />);
+  fireEvent.click(screen.getAllByRole("button", { name: "Lihat bukti" })[0]);
+  expect(await screen.findByTitle("Bukti pembayaran p (PDF)")).toHaveAttribute("src", "https://cdn.test/p.pdf");
+  expect(screen.queryByRole("button", { name: "Setujui" })).toBeNull(); // already paid: nothing to decide
+  fireEvent.click(screen.getAllByRole("button", { name: "Tutup" }).at(-1)); // footer; the header X has the same name
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(screen.getAllByRole("button", { name: "Lihat bukti" })[1]);
+  expect(await screen.findByText(/Bukti tidak dapat dimuat: Object not found/)).toBeInTheDocument();
+});
+
 test("methods tab: switch Midtrans and a manual method on/off, warn when nothing is on", async () => {
   const saved = [];
   const setMidtrans = vi.fn(async () => {});
