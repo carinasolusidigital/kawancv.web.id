@@ -1141,6 +1141,32 @@ select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-0000000
 select t_ok(public.admin_review_payment(current_setting('t.mo2'), false, ' Dana belum masuk ') = 'failed', 'operator rejects a manual payment');
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
 select t_ok((select note = 'Dana belum masuk' and status = 'failed' from public.payments where order_id = current_setting('t.mo2')), 'owner sees why it was rejected');
+-- v24: a timed package counts for its unused part; a renewal pays in full; another package starts now.
+reset role;
+update public.sites set pro_until = now() + interval '6 months' where slug = 'andi';
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+select public.admin_save_plan('pro-plus', 'pro', 'Pro Plus', '', 499000, null, true, 5, current_setting('t.prof')::jsonb, 12);
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select t_ok((select package = 'pro' and not lifetime and credit between 120000 and 128000 from public.site_plan(current_setting('t.site_a')::uuid)),
+  'v24: half a year left of a 12-month Pro is about half its price in credit');
+select set_config('t.mo4', (select order_id from public.create_manual_order(current_setting('t.site_a')::uuid, 'pro', 'once', current_setting('t.pm')::uuid)), false);
+select t_ok((select amount = 249000 + 2500 from public.payments where order_id = current_setting('t.mo4')), 'v24: renewing the same package pays in full');
+reset role;
+delete from public.payments where order_id = current_setting('t.mo4');
+set role authenticated;
+select set_config('t.mo5', (select order_id from public.create_manual_order(current_setting('t.site_a')::uuid, 'pro-plus', 'once', current_setting('t.pm')::uuid)), false);
+select t_ok((select amount between 499000 - 128000 + 2500 and 499000 - 120000 + 2500 from public.payments where order_id = current_setting('t.mo5')),
+  'v24: moving to another package pays the price minus the unused part');
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+select t_ok(public.admin_review_payment(current_setting('t.mo5'), true, '') = 'paid', 'v24: the upgrade is approved');
+reset role;
+select t_ok((select package = 'pro-plus' and pro_until between now() + interval '11 months 27 days' and now() + interval '12 months 2 days' from public.sites where slug = 'andi'),
+  'v24: the new package runs 12 months from now, not on top of the credited months');
+update public.sites set package = null, pro_until = null where slug = 'andi';
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+select public.admin_save_plan('pro-plus', 'pro', 'Pro Plus', '', 499000, null, true, 5, current_setting('t.prof')::jsonb, 0);
 -- v16: each package has its own features and templates.
 select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
 select public.admin_save_plan('pro-plus', 'pro', 'Pro Plus', '', 499000, null, true, 5,

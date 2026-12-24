@@ -33,11 +33,12 @@ export default function BillingSettings({ notify, onChange }) {
   const [busy, setBusy] = useState("");
 
   const [plans, setCatalog] = useState(catalogFrom);
-  const credit = site.credit || 0; // what the package bought for good counts toward a higher one
+  const credit = site.credit || 0; // v24: a package bought for good, or the unused part of a timed one, counts toward another
+  const creditFor = (x) => (x.id === site.package ? 0 : credit); // a renewal pays in full
   const current = plans.find((x) => x.id === site.package);
   const trial = plans.find((x) => x.kind === "trial");
-  const offered = plans.filter((x) => x.active && x.kind !== "trial" && (x.id !== site.package || (x.months && !isForever(site.pro_until))) && (!credit || x.price > credit));
-  const toPay = (x) => Math.max(x.price - credit, 1000);
+  const offered = plans.filter((x) => x.active && x.kind !== "trial" && (x.id !== site.package || (x.months && !isForever(site.pro_until))) && (x.id === site.package || !credit || x.price > credit));
+  const toPay = (x) => Math.max(x.price - creditFor(x), 1000);
   const [methods, setMethods] = useState([]);
   const [midtrans, setMidtrans] = useState(true);
   const [pay, setPay] = useState(null); // open payment dialog
@@ -124,7 +125,7 @@ export default function BillingSettings({ notify, onChange }) {
         <Panel
           title={credit ? "Naik paket" : "Pilih paket"}
           desc={credit
-            ? `Bayar selisihnya saja: harga paket dikurangi ${rupiah(credit)} (paket ${current?.name || "Anda"}).`
+            ? `Bayar selisihnya saja: harga paket dikurangi ${rupiah(credit)} (${site.lifetime ? "paket" : "sisa masa aktif paket"} ${current?.name || "Anda"}).${site.lifetime ? "" : " Paket baru aktif mulai hari pembayaran."}`
             : "Sekali bayar untuk masa aktif paket, tanpa tagihan otomatis. QRIS, transfer bank (Virtual Account), atau e-wallet."}
         >
           <div className="pkg-grid">
@@ -133,7 +134,7 @@ export default function BillingSettings({ notify, onChange }) {
                 <strong className="pkg-name">{plan.name}</strong>
                 {plan.description && <p className="text-muted small mb-2">{plan.description}</p>}
                 <div className="pkg-price">
-                  {credit > 0 && <s className="text-muted">{rupiah(plan.price)}</s>}
+                  {creditFor(plan) > 0 && <s className="text-muted">{rupiah(plan.price)}</s>}
                   {rupiah(toPay(plan))}
                 </div>
                 <small className="text-muted d-block mb-2">

@@ -640,6 +640,7 @@ declare
   o uuid;
   u timestamptz;
   iv interval;
+  pk text;
 begin
   select * into p from public.payments where order_id = p_order for update;
   if not found then return 'unknown'; end if;
@@ -665,10 +666,12 @@ begin
     update public.sites set plan = 'business', pro_until = greatest(coalesce(pro_until, u), u)
      where owner_id = o and not (plan = 'business' and pro_until is null);
   elsif p_status = 'paid' then
+    pk := public.cvcms_site_package(p.site_id); -- before the change below
     update public.sites set package = coalesce(p.plan, package) where id = p.site_id; -- v16; v17: also on an upgrade from a lifetime Pro
     update public.sites
        set plan = case when plan = 'free' then 'pro' else plan end,
-           pro_until = greatest(coalesce(pro_until, now()), now()) + iv -- null (lifetime) when iv is null
+           -- v24: a renewal adds to the current end; another package starts now (its unused part was the credit)
+           pro_until = case when coalesce(p.plan, pk) = pk then greatest(coalesce(pro_until, now()), now()) else now() end + iv -- null (lifetime) when iv is null
      where id = p.site_id
        and not (plan <> 'free' and pro_until is null); -- an open-ended plan from the operator stays open-ended
   end if;
@@ -1222,17 +1225,24 @@ begin
 end $$;
 
 -- v16: upgrade = pay the difference. A package bought for good counts as credit at what it costs now.
+-- v24: a package that runs for a set time counts for its unused part (days left / its run), at what it costs now.
 create or replace function public.cvcms_site_credit(p_site uuid)
 returns table (package text, lifetime boolean, credit int)
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
-declare pk text := public.cvcms_site_package(p_site); life boolean;
+declare pk text := public.cvcms_site_package(p_site); life boolean; s public.sites; c public.plan_catalog; cr int := 0;
 begin
-  select (s.plan = 'pro' and s.pro_until is null)
-      or (s.plan = 'business' and exists (select 1 from public.agencies a where a.user_id = s.owner_id and a.until >= '9999-01-01'))
-    into life from public.sites s where s.id = p_site;
-  life := coalesce(life, false) and pk <> 'trial';
-  return query select pk, life, case when life then coalesce((select c.price from public.plan_catalog c where c.id = pk), 0) else 0 end;
+  select * into s from public.sites x where x.id = p_site;
+  select * into c from public.plan_catalog x where x.id = pk;
+  life := coalesce((s.plan = 'pro' and s.pro_until is null)
+      or (s.plan = 'business' and exists (select 1 from public.agencies a where a.user_id = s.owner_id and a.until >= '9999-01-01')), false)
+      and pk <> 'trial';
+  if life then
+    cr := coalesce(c.price, 0);
+  elsif pk <> 'trial' and s.plan = 'pro' and s.pro_until > now() and c.months is not null then
+    cr := floor(c.price * extract(epoch from s.pro_until - now()) / extract(epoch from now() + make_interval(months => c.months) - now()))::int;
+  end if;
+  return query select pk, life, cr;
 end $$;
 
 -- What a site pays now for a package: its price minus the credit. Refuses a package that isn't higher.
@@ -1241,12 +1251,14 @@ create or replace function public.cvcms_quote(p_site uuid, p_plan text)
 returns table (price int, kind text, sites int, name text, credit int, months int)
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
-declare c public.plan_catalog; cr int;
+declare c public.plan_catalog; cr int; pk text; life boolean;
 begin
   select * into c from public.plan_catalog x where x.id = p_plan and x.active and x.kind <> 'trial';
   if not found then raise exception 'Paket ini tidak tersedia. Muat ulang halaman lalu pilih lagi.' using errcode = 'P0001'; end if;
-  select q.credit into cr from public.cvcms_site_credit(p_site) q;
-  if cr > 0 and c.price <= cr then
+  select q.credit, q.package, q.lifetime into cr, pk, life from public.cvcms_site_credit(p_site) q;
+  -- v24: renewing the same timed package pays in full (its months are added to the current end, not credited).
+  if pk = p_plan and not life then cr := 0; end if;
+  if (cr > 0 and c.price <= cr) or (pk = p_plan and life) then
     raise exception 'Paket Anda sudah setara atau lebih tinggi dari paket ini.' using errcode = 'P0001';
   end if;
   return query select greatest(c.price - coalesce(cr, 0), 1000), c.kind, c.max_sites, c.name, coalesce(cr, 0), c.months;
@@ -1687,5 +1699,5 @@ $$;
 revoke all on function public.cvcms_due_reminders() from public, anon, authenticated;
 grant execute on function public.cvcms_due_reminders() to service_role;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 23 $$;
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 24 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;
