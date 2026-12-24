@@ -160,6 +160,10 @@ begin
   if new.draft is distinct from old.draft then new.updated_at := now(); end if;
   -- A new (or removed) domain must be verified again.
   if new.custom_domain is distinct from old.custom_domain then new.domain_verified_at := null; end if;
+  -- v29: a newly set own domain must be .my.id; domains connected before stay.
+  if new.custom_domain is distinct from old.custom_domain and new.custom_domain is not null and new.custom_domain not like '%.my.id' then
+    raise exception 'Domain sendiri harus berakhiran .my.id.' using errcode = 'check_violation';
+  end if;
   return new;
 end $$;
 drop trigger if exists sites_touch_draft on public.sites;
@@ -1812,5 +1816,14 @@ do $$ begin
   end if;
 end $$;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 28 $$;
+-- v29: Pro's own domain is .my.id only (cvcms_touch_draft refuses others); its description says so.
+do $$ begin
+  if not exists (select 1 from public.cvcms_migrations where name = 'v29-myid') then
+    update public.plan_catalog set description = 'Semua fitur Lite ditambah domain .my.id, termasuk gratis namaanda.my.id dari KawanCV selama Pro aktif.'
+     where kind = 'pro' and lower(btrim(name)) = 'pro' and description = 'Semua fitur Lite ditambah domain sendiri, termasuk gratis domain namaanda.my.id selama Pro aktif.';
+    insert into public.cvcms_migrations (name) values ('v29-myid');
+  end if;
+end $$;
+
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 29 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

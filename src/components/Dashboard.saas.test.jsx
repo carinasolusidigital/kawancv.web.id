@@ -40,7 +40,7 @@ vi.mock("../lib/supabase", () => {
       from: (t) => (t === "sites" ? sitesQuery() : anyQuery()),
       rpc: (name, args) => {
         rpcs.push(name);
-        if (name === "cvcms_saas_version") return ok(28);
+        if (name === "cvcms_saas_version") return ok(29);
         if (name === "publish_site") return ok("2026-01-02T00:00:00Z");
         return ok(null);
       },
@@ -99,7 +99,7 @@ test("new SaaS user: address, template, profile, published, then the editor", as
   fireEvent.click(screen.getAllByRole("button", { name: /^Domain/ })[0]); // sidebar (Overview also has a shortcut)
   expect(await screen.findByRole("heading", { name: "Alamat situs" })).toBeInTheDocument();
   expect(screen.getAllByRole("link", { name: "kawancv.web.id/andipratama" }).length).toBeGreaterThan(0);
-  expect(screen.getByText("Domain sendiri khusus Pro")).toBeInTheDocument();
+  expect(screen.getByText("Domain .my.id khusus Pro")).toBeInTheDocument();
 
   // Plan menu: the 30-day trial is running; there is no separate Pro trial to start.
   fireEvent.click(screen.getByRole("button", { name: "Lihat paket" }));
@@ -133,9 +133,11 @@ test("trial over: the dashboard says the site is offline; on Pro the domain form
   // Pro includes a free .my.id domain: asked for by email (registered by hand)
   expect(await screen.findByRole("button", { name: "Minta domain" })).toHaveAttribute("href", expect.stringContaining("mailto:halo@"));
   expect(screen.getByText(/andipratama\.my\.id/)).toBeInTheDocument();
-  const domain = screen.getByLabelText("Domain sendiri");
+  const domain = screen.getByLabelText("Domain .my.id");
   fireEvent.change(domain, { target: { value: "andi.kawancv.web.id" } });
   expect(screen.getByRole("button", { name: /Hubungkan/ })).toBeDisabled();
   fireEvent.change(domain, { target: { value: "andipratama.com" } });
+  expect(screen.getByRole("button", { name: /Hubungkan/ })).toBeDisabled(); // v29: .my.id only
+  fireEvent.change(domain, { target: { value: "andipratama.my.id" } });
   expect(screen.getByRole("button", { name: /Hubungkan/ })).toBeEnabled();
 });

@@ -49,7 +49,8 @@ test("plan catalog seeds in the SQL match the JS defaults; rows override them", 
     expect(sql).toContain(`set sort = ${D[id].sort} where id = '${id}'`);
   }
   expect(sql).toContain(`set name = '${D.trial.name}', description = '${D.trial.description}'`);
-  expect(sql).toContain(`set price = ${D.pro.price}, months = ${D.pro.months}, sort = 2, active = true,\n           description = '${D.pro.description}'`);
+  expect(sql).toContain(`set price = ${D.pro.price}, months = ${D.pro.months}, sort = 2, active = true,\n           description = '`);
+  expect(sql).toContain(`set description = '${D.pro.description}'`); // v29: .my.id only
   expect(sql).toContain(`values ('lite', 'pro', '${D.lite.name}', '${D.lite.description}', ${D.lite.price}, null, true, 1,`);
   expect(sql).toContain(`values ('starter', 'pro', '${D.starter.name}', '${D.starter.description}', ${D.starter.price}, null, true, ${D.starter.sort},`);
   expect(sql).toContain(`'trial'), public.cvcms_trial_features()), ${D.starter.months})`);
@@ -114,13 +115,13 @@ test("a card lists only what it adds to the package it covers", () => {
   expect(plus(agency, pro)).toEqual(["Hingga 10 situs dalam satu akun", "Undang pemilik situs sebagai editor", "Penyimpanan 5 GB", "Buat banyak situs sekaligus dari CSV"]);
   expect(plus(institution, agency)).toEqual(["Hingga 300 situs dalam satu akun"]);
   expect(plus(lite, starter)).toEqual(featureLines(lite.features, { templates: 22, cvTemplates: 9 })); // differs from Starter in every line
-  expect(plus(pro, lite)).toEqual(["Domain sendiri (namaanda.com)"]);
+  expect(plus(pro, lite)).toEqual(["Domain .my.id (namaanda.my.id)"]);
   // the unpaid base is never a card: Starter lists all its lines, after "tampil publik"; Lite builds on Starter
   const counts = { templates: 22, cvTemplates: 9, root: "kawancv.web.id" };
   expect(planCard(list, starter, counts)).toEqual({ base: null, lines: ["Situs tampil publik di kawancv.web.id/nama", ...featureLines(starter.features, counts)] });
   expect(planCard(list, lite, counts).base).toBe(starter);
   expect(planCard(list, trial, counts)).toEqual({ base: null, lines: ["Situs tampil publik 30 hari di kawancv.web.id/nama", ...featureLines(trial.features, counts)] }); // v28
-  expect(planCard(list, pro, { templates: 22, cvTemplates: 9, root: "kawancv.web.id" })).toMatchObject({ base: lite, lines: ["Domain sendiri (namaanda.com)"] });
+  expect(planCard(list, pro, { templates: 22, cvTemplates: 9, root: "kawancv.web.id" })).toMatchObject({ base: lite, lines: ["Domain .my.id (namaanda.my.id)"] });
   // a cheaper package with less storage than Pro does not claim "Semua di Pro"
   const small = { ...pro, id: "kecil", features: { ...pro.features, storage_mb: 512 } };
   expect(planBase([trial, pro, small], small)).toBe(trial);
@@ -141,5 +142,5 @@ test("production's catalog after v27 ('pro' row is Lite, Pro is 'pro-domain'): S
   expect(cards).toEqual(["Starter", "Lite", "Pro"]);
   expect(planCard(list, list.find((x) => x.id === "pro"), { root: "kawancv.web.id" }).base).toMatchObject({ name: "Starter" });
   const pro = list.find((x) => x.id === "pro-domain");
-  expect(planCard(list, pro, { templates: 22, cvTemplates: 9, root: "kawancv.web.id" })).toMatchObject({ base: { name: "Lite" }, lines: ["Domain sendiri (namaanda.com)"] });
+  expect(planCard(list, pro, { templates: 22, cvTemplates: 9, root: "kawancv.web.id" })).toMatchObject({ base: { name: "Lite" }, lines: ["Domain .my.id (namaanda.my.id)"] });
 });

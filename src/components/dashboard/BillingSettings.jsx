@@ -113,7 +113,7 @@ export default function BillingSettings({ notify, onChange }) {
               <strong>{site.pro_until ? `Paket berakhir ${fmtDate(site.pro_until)}` : site.trial_until ? `Trial berakhir ${fmtDate(site.trial_until)}` : "Situs belum tampil publik"}</strong>
               <small>
                 {site.pro_until ? "Situs Anda tidak bisa dibuka publik sampai paket diperpanjang." : "Anda bisa menyusun situs dan melihat pratinjau."}{" "}
-                Pilih Starter atau Lite agar situs tampil di {ROOT_DOMAIN}/{site.slug}, atau Pro untuk memakai domain sendiri. Semua isi tetap tersimpan.
+                Pilih Starter atau Lite agar situs tampil di {ROOT_DOMAIN}/{site.slug}, atau Pro untuk memakai domain .my.id. Semua isi tetap tersimpan.
               </small>
             </div>
           </div>

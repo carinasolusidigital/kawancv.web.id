@@ -25,6 +25,9 @@ export function normalizeDomain(input, rootDomain = "") {
   return d;
 }
 
+// v29: own domains are .my.id only (namaanda.my.id or cv.namaanda.my.id); domains connected before stay.
+export const myId = (d) => !!d && d.endsWith(".my.id");
+
 export async function handleDomain({ method, token, body = {}, site: siteId }, env, f = fetch) {
   if (!env.serviceKey || !env.vercelToken || !env.vercelProject || !env.supabaseUrl) {
     return reply(503, { error: "Fitur domain sendiri belum dikonfigurasi oleh operator." });
@@ -89,7 +92,8 @@ export async function handleDomain({ method, token, body = {}, site: siteId }, e
     if (site.status === "suspended") return reply(403, { error: "Situs sedang dinonaktifkan." });
     if (!(await features(site.id)).domain) return reply(402, { error: "Domain sendiri tidak termasuk paket Anda." });
     const domain = normalizeDomain(body.domain, env.rootDomain);
-    if (!domain) return reply(400, { error: "Domain tidak valid. Contoh: namaanda.com atau cv.namaanda.com" });
+    if (!domain) return reply(400, { error: "Domain tidak valid. Contoh: namaanda.my.id atau cv.namaanda.my.id" });
+    if (!myId(domain)) return reply(400, { error: "Paket Pro khusus domain .my.id, misalnya namaanda.my.id." });
     if (domain === site.custom_domain) return status();
     const taken = await (await sb(`/rest/v1/sites?custom_domain=eq.${encodeURIComponent(domain)}&select=id`)).json();
     if (Array.isArray(taken) && taken.some((t) => t.id !== site.id)) return reply(409, { error: "Domain ini sudah dipakai situs lain." });

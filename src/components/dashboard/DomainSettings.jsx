@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Button, Form, Spinner } from "react-bootstrap";
 import { currentSite, siteFeatures, domainRequest } from "../../lib/content";
-import { normalizeDomain } from "../../lib/domains";
+import { myId, normalizeDomain } from "../../lib/domains";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { siteUrl } from "../../lib/tenant";
 import { CopyButton, Panel } from "./ui";
@@ -51,11 +51,11 @@ export default function DomainSettings({ notify, onChange, go }) {
     if (await run("DELETE")) notify("success", "Domain dilepas.");
   };
 
-  const typed = normalizeDomain(input, ROOT_DOMAIN);
+  const typed = myId(normalizeDomain(input, ROOT_DOMAIN));
 
   return (
     <>
-      <Panel title="Alamat situs" desc="Tampil publik selama paket Starter, Lite, atau Pro aktif, juga setelah domain sendiri terhubung.">
+      <Panel title="Alamat situs" desc="Tampil publik selama Trial atau paket Starter, Lite, atau Pro aktif, juga setelah domain .my.id terhubung.">
         <div className="domain-row">
           <i className="bi bi-link-45deg"></i>
           <a href={free} target="_blank" rel="noopener noreferrer">{free.replace("https://", "")}</a>
@@ -63,7 +63,7 @@ export default function DomainSettings({ notify, onChange, go }) {
         </div>
       </Panel>
 
-      <Panel title="Domain sendiri" desc="Pakai domain Anda, misalnya namaanda.com atau cv.namaanda.com. Domain dibeli terpisah di penyedia domain mana pun.">
+      <Panel title="Domain .my.id" desc="Pakai domain .my.id, misalnya namaanda.my.id atau cv.namaanda.my.id. Domain lain tidak bisa dihubungkan.">
         {!info && (
           <p className="text-muted mb-0"><Spinner size="sm" /> Memeriksa domain…</p>
         )}
@@ -80,7 +80,7 @@ export default function DomainSettings({ notify, onChange, go }) {
         {info && !info.domain && !pro && (
           <div className="trial-box">
             <div>
-              <strong><i className="bi bi-gem"></i> Domain sendiri khusus Pro</strong>
+              <strong><i className="bi bi-gem"></i> Domain .my.id khusus Pro</strong>
               <small>Tersedia di paket Pro, sudah termasuk gratis domain .my.id (misalnya {site.slug}.my.id).</small>
             </div>
             <Button className="btn-save" onClick={() => go("plan")}>Lihat paket</Button>
@@ -90,16 +90,16 @@ export default function DomainSettings({ notify, onChange, go }) {
         {info && !info.domain && pro && (
           <Form onSubmit={connect} className="domain-form">
             <Form.Control
-              placeholder="namaanda.com"
+              placeholder="namaanda.my.id"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              aria-label="Domain sendiri"
+              aria-label="Domain .my.id"
               isInvalid={!!input && !typed}
             />
             <Button type="submit" className="btn-save" disabled={busy || !typed}>
               {busy ? <Spinner size="sm" /> : <><i className="bi bi-plug"></i> Hubungkan</>}
             </Button>
-            <Form.Control.Feedback type="invalid">Domain tidak valid, atau gunakan alamat gratis di atas untuk {ROOT_DOMAIN}.</Form.Control.Feedback>
+            <Form.Control.Feedback type="invalid">Masukkan domain berakhiran .my.id, misalnya namaanda.my.id.</Form.Control.Feedback>
           </Form>
         )}
 

@@ -38,7 +38,7 @@ test("features editor: templates picked by hand, a switch, a limit and the AI pe
   fireEvent.click(screen.getAllByRole("button", { name: /Ubah/ })[0]);
   fireEvent.click(screen.getAllByLabelText("Pilih sendiri")[0]); // site templates: first 3 ticked
   fireEvent.click(screen.getByLabelText(templates[1].name)); // untick the second
-  fireEvent.click(screen.getByLabelText("Domain sendiri"));
+  fireEvent.click(screen.getByLabelText("Domain .my.id"));
   fireEvent.change(screen.getByLabelText("Item portofolio"), { target: { value: "3" } });
   fireEvent.change(screen.getByLabelText("Kuota AI per"), { target: { value: "month" } });
   expect(screen.queryByLabelText("Impor CSV siswa")).toBeNull(); // only for Agency/Institution

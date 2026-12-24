@@ -46,7 +46,7 @@ export function LpFooter() {
 const featureList = (nTpl) => [
   ["bi-window-stack", `${nTpl} templat situs`, "Untuk developer, guru, perawat, desainer, akuntan, teknisi, MUA, dan banyak lagi. Ganti kapan saja."],
   ["bi-file-earmark-pdf", "CV PDF siap kirim", "12 templat CV, termasuk format ramah ATS. Pengunjung bisa mengunduh langsung dari situs Anda."],
-  ["bi-globe2", "Alamat sendiri", `Alamat ${root}/nama, atau hubungkan domain milik Anda (Pro).`],
+  ["bi-globe2", "Alamat sendiri", `Alamat ${root}/nama, atau domain namaanda.my.id (Pro).`],
   ["bi-envelope-paper", "Formulir kontak", "Perekrut bisa menghubungi Anda; pesan masuk ke dasbor."],
   ["bi-translate", "Dua bahasa", "Tampilkan isi dalam Bahasa Indonesia dan Inggris."],
   ["bi-graph-up", "Statistik kunjungan", "Lihat berapa orang yang membuka situs dan mengunduh CV Anda."],
@@ -54,11 +54,11 @@ const featureList = (nTpl) => [
 ];
 
 const faqs = [
-  ["Berapa biayanya?", `Setiap akun baru mendapat Trial ${TRIAL_DAYS} hari: situs tampil publik dengan fitur Starter, tanpa kartu. Setelah itu, agar situs tetap tampil, pilih Starter (fitur dasar, 6 bulan), Lite (semua fitur, 1 tahun), atau Pro bila ingin memakai domain sendiri. Menyusun dan melihat pratinjau tetap tanpa biaya, dan isi Anda tidak pernah dihapus.`],
-  ["Apa beda Lite dan Pro?", "Keduanya membuat situs tampil publik dengan semua templat dan fitur. Pro menambahkan domain sendiri dan sudah termasuk gratis satu domain .my.id, misalnya namaanda.my.id, yang kami daftarkan untuk Anda selama Pro aktif. Domain lain seperti namaanda.com juga bisa dihubungkan. Anda bisa naik dari Lite ke Pro kapan saja dan hanya membayar selisihnya."],
+  ["Berapa biayanya?", `Setiap akun baru mendapat Trial ${TRIAL_DAYS} hari: situs tampil publik dengan fitur Starter, tanpa kartu. Setelah itu, agar situs tetap tampil, pilih Starter (fitur dasar, 6 bulan), Lite (semua fitur, 1 tahun), atau Pro bila ingin memakai domain .my.id. Menyusun dan melihat pratinjau tetap tanpa biaya, dan isi Anda tidak pernah dihapus.`],
+  ["Apa beda Lite dan Pro?", "Keduanya membuat situs tampil publik dengan semua templat dan fitur. Pro menambahkan domain .my.id, misalnya namaanda.my.id, yang kami daftarkan gratis untuk Anda selama Pro aktif. Domain selain .my.id (seperti .com) tidak tersedia. Anda bisa naik dari Lite ke Pro kapan saja dan hanya membayar selisihnya."],
   ["Bagaimana cara bayar?", "Sekali bayar, paket aktif 1 tahun, tanpa tagihan otomatis; perpanjang sendiri bila ingin lanjut. Bayar lewat Midtrans (QRIS, Virtual Account, e-wallet) atau transfer manual. Setelah masa aktif habis, situs tidak bisa dibuka publik sampai Anda memperpanjang, tetapi isinya tidak dihapus."],
   ["Apakah saya perlu bisa coding?", "Tidak. Semua diisi lewat formulir di dasbor, lalu klik Terbitkan."],
-  ["Bisa pakai domain sendiri?", `Bisa, di paket Pro. Beli domain di penyedia mana pun, lalu hubungkan dari menu Domain. Tanpa domain pun situs Anda tetap daring di ${root}/nama.`],
+  ["Bisa pakai domain sendiri?", `Bisa, khusus domain .my.id di paket Pro: kami daftarkan namaanda.my.id gratis, atau hubungkan .my.id milik Anda dari menu Domain. Domain lain seperti .com tidak tersedia. Tanpa domain pun situs Anda tetap daring di ${root}/nama.`],
   ["Bagaimana dengan data saya?", "Isi situs adalah milik Anda. Anda bisa mengubah atau menghapus akun beserta semua datanya kapan saja dari dasbor. Lihat Kebijakan Privasi."],
   ["Apakah CV-nya lolos ATS?", "Templat \"Klasik ATS\" dibuat satu kolom dengan teks asli (bukan gambar), sehingga mudah dibaca sistem ATS."],
 ];

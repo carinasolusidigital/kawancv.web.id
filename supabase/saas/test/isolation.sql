@@ -19,6 +19,7 @@ select t_ok((select price = 50000 and months = 12 and kind = 'pro' and features 
 select t_ok((select price = 100000 and months = 12 and features ->> 'domain' = 'true' and sort = 3 from public.plan_catalog where id = 'pro'),
   'v25: Pro is Rp100.000 for 12 months, with its own domain');
 select t_ok((select name = 'Trial' from public.plan_catalog where id = 'trial'), 'v28: the base package is the 30-day Trial');
+select t_ok((select description like '%domain .my.id%' from public.plan_catalog where kind = 'pro' and name = 'Pro'), 'v29: Pro''s description says .my.id');
 select t_ok((select kind = 'pro' and price = 25000 and months = 6 and active and sort = 1 and features = (select features from public.plan_catalog where id = 'trial')
                from public.plan_catalog where id = 'starter'), 'v27: Starter is Rp25.000 for 6 months with the basic features');
 select t_ok((select array_agg(name order by sort) from public.plan_catalog where kind = 'pro') = array['Starter', 'Lite', 'Pro'], 'v27: Starter, Lite, Pro in that order');
@@ -77,7 +78,7 @@ do $$ begin
 exception when insufficient_privilege then raise notice 'ok - A cannot upgrade their own plan';
 end $$;
 do $$ begin
-  update public.sites set status = 'active', custom_domain = 'andi.com' where slug = 'andi';
+  update public.sites set status = 'active', custom_domain = 'andi.my.id' where slug = 'andi';
   raise exception 'FAIL: status/domain editable';
 exception when insufficient_privilege then raise notice 'ok - A cannot change status or custom domain';
 end $$;
@@ -215,25 +216,25 @@ do $$ begin
 exception when insufficient_privilege then raise notice 'ok - A cannot mark a domain as verified';
 end $$;
 reset role;
-update public.sites set custom_domain = 'andi.com' where slug = 'andi';
+update public.sites set custom_domain = 'andi.my.id' where slug = 'andi';
 set role anon;
 select set_config('request.jwt.claims', '', false);
-select t_ok((select count(*) from public.get_public_site('andi.com')) = 0, 'unverified custom domain does not serve the site');
+select t_ok((select count(*) from public.get_public_site('andi.my.id')) = 0, 'unverified custom domain does not serve the site');
 reset role;
 update public.sites set domain_verified_at = now() where slug = 'andi';
 set role anon;
-select t_ok((select count(*) from public.get_public_site('andi.com')) = 0, 'verified domain on the free plan does not serve the site');
+select t_ok((select count(*) from public.get_public_site('andi.my.id')) = 0, 'verified domain on the free plan does not serve the site');
 reset role;
 update public.sites set plan = 'pro', pro_until = now() + interval '1 day' where slug = 'andi';
 set role anon;
-select t_ok((select count(*) from public.get_public_site('andi.com')) = 1, 'verified custom domain resolves to the site on Pro');
-select t_ok((select data ->> '_domain' from public.get_public_site('andi')) = 'andi.com', 'public data names the active domain (canonical URL)');
-select t_ok((select domain from public.sitemap_sites() where slug = 'andi') = 'andi.com'
+select t_ok((select count(*) from public.get_public_site('andi.my.id')) = 1, 'verified custom domain resolves to the site on Pro');
+select t_ok((select data ->> '_domain' from public.get_public_site('andi')) = 'andi.my.id', 'public data names the active domain (canonical URL)');
+select t_ok((select domain from public.sitemap_sites() where slug = 'andi') = 'andi.my.id'
   and not exists (select 1 from public.sitemap_sites() where slug = 'budi'), 'sitemap lists published sites only, with their active domain');
 reset role;
-update public.sites set custom_domain = 'andi.net' where slug = 'andi';
+update public.sites set custom_domain = 'cv.andi.my.id' where slug = 'andi';
 select t_ok((select domain_verified_at is null from public.sites where slug = 'andi'), 'changing the domain clears its verification');
-update public.sites set custom_domain = 'andi.com', domain_verified_at = now() where slug = 'andi';
+update public.sites set custom_domain = 'andi.my.id', domain_verified_at = now() where slug = 'andi';
 select t_ok((select domain_verified_at is null from public.sites where slug = 'andi'), 'domain change and verification cannot happen in one update');
 update public.sites set domain_verified_at = now() where slug = 'andi';
 
@@ -1288,5 +1289,20 @@ select t_ok((select kind = 'pro' and price = 100000 and months = 12 and active a
 select t_ok((select name = 'Lite' and features ->> 'domain' = 'false' and description like 'Situs tampil publik%' from public.plan_catalog where id = 'pro'), 'v26: the row renamed Lite stays Lite, without a domain, with Lite''s description');
 select t_ok((select name = 'Agensi' and price = 1490000 and not active from public.plan_catalog where id = 'agency'), 'v26: Agency renamed Pro goes back to Agensi, hidden');
 select t_ok(not public.cvcms_restore_pro() and (select count(*) = 1 from public.plan_catalog where lower(name) = 'pro'), 'v26: running it again adds nothing');
+
+-- v29: a newly set own domain must be .my.id; a domain connected before (here written past the trigger) keeps serving.
+do $$ begin
+  update public.sites set custom_domain = 'andi.com' where slug = 'andi';
+  raise exception 'FAIL: a .com domain was set';
+exception when check_violation then raise notice 'ok - v29: only .my.id domains can be set';
+end $$;
+select t_ok((select custom_domain = 'andi.my.id' from public.sites where slug = 'andi'), 'v29: a .my.id domain is kept');
+alter table public.sites disable trigger sites_touch_draft;
+update public.sites set custom_domain = 'lama.com', domain_verified_at = now(), plan = 'pro', package = 'pro-domain', pro_until = now() + interval '1 day', status = 'active', published = coalesce(published, '{"v": 1}') where slug = 'andi';
+alter table public.sites enable trigger sites_touch_draft;
+update public.sites set draft = '{"v": 29}' where slug = 'andi';
+set role anon;
+select t_ok((select count(*) from public.get_public_site('lama.com')) = 1, 'v29: a .com domain connected before still serves the site after other edits');
+reset role;
 
 select 'ALL TENANT ISOLATION TESTS PASSED' as result;

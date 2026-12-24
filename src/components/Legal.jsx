@@ -24,7 +24,7 @@ const terms = [
   ]],
   ["Alamat dan domain", [
     "Alamat situs dipilih saat mendaftar dan tidak dapat dipindahtangankan. Alamat tertentu (misalnya nama merek atau kata terlarang) tidak dapat dipakai.",
-    "Domain sendiri tetap milik Anda dan menjadi tanggung jawab Anda di penyedia domain. Domain yang tidak pernah diverifikasi dapat kami lepaskan.",
+    "Domain sendiri yang dapat dihubungkan hanya domain .my.id. Domain sendiri tetap milik Anda dan menjadi tanggung jawab Anda di penyedia domain. Domain yang tidak pernah diverifikasi dapat kami lepaskan.",
   ]],
   ["Paket dan pembayaran", [
     "Setiap akun mendapat satu Trial 30 hari: situs tampil publik dengan fitur Starter. Setelah Trial berakhir, akun tetap dapat dipakai tanpa batas waktu untuk menyusun situs dan melihat pratinjaunya, tetapi situs tidak dapat dibuka publik sebelum membeli paket. Paket (Starter, Lite, Pro, Agensi, Institusi) dibayar sekali lewat Midtrans atau transfer manual, tanpa tagihan otomatis. Starter aktif 6 bulan, Lite dan Pro aktif 1 tahun sejak pembayaran dan dapat diperpanjang dengan membayar lagi; paket tanpa masa aktif berlaku selama layanan KawanCV beroperasi. Masa coba dan paket yang dimulai sebelum perubahan ini tetap berlaku sampai masa aktifnya habis.",
