@@ -62,6 +62,9 @@ Trial 30 hari (skema v28, `cvcms_migrations` "v28-trial"): baris `trial` menjadi
 
 Domain .my.id saja (skema v29, `cvcms_migrations` "v29-myid"): domain sendiri yang baru dihubungkan atau diganti harus berakhiran .my.id (`myId` di `src/lib/domains.js`, dan `cvcms_touch_draft` menolak yang lain di database). Domain selain .my.id yang terhubung sebelum v29 tetap melayani. Deskripsi paket Pro diperbarui.
 
+Templat Lite (skema v30, `cvcms_migrations` "v30-lite"): Lite berisi 20 templat situs (`LITE_TEMPLATES`, termasuk semua templat Starter) dan 12 templat CV yang ada sekarang (`LITE_CV_TEMPLATES`); Pro membuka semua templat. Situs Lite yang sudah terbit dengan templat khusus Pro tetap tampil dengan templat itu (`sites.kept_template`) sampai diterbitkan ulang. Templat CV baru tidak otomatis masuk Lite: centang di tab Harga bila Lite perlu mendapatkannya (sampai 20).
+
+
 Fitur per paket (skema v16): yang membedakan paket adalah fiturnya, diatur per paket di tab Harga (kolom `plan_catalog.features`): template situs dan CV yang boleh dipakai, batas item portofolio, video, unggah CV PDF, domain sendiri, dua bahasa, notifikasi email, sembunyikan lencana, penyimpanan (MB), kuota AI (per hari/bulan), riwayat revisi, lama statistik, dan impor CSV (Agensi/Institusi). Kunci yang tidak diisi memakai nilai masa coba. Database yang menegakkan semuanya (`cvcms_site_features`): terbit, halaman publik, kuota unggah, revisi, statistik, domain, AI, dan notifikasi. Naik paket (hanya dari paket selamanya ke paket yang lebih mahal) membayar selisih: harga paket baru dikurangi harga paket yang dimiliki saat ini menurut katalog (`cvcms_quote`, minimal Rp1.000). Paket yang dibeli tercatat di `sites.package` / `agencies.package`; pembeli dari sebelum v16 dianggap memiliki paket sesuai jenisnya.
 
 ## 2b-2. Pembayaran manual: QRIS dan transfer bank (skema v14)

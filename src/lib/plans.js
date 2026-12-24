@@ -3,6 +3,9 @@
 
 export const FREE_TEMPLATES = ["developer", "marketing", "designer", "education", "health", "student"];
 export const FREE_CV_TEMPLATES = ["ats", "modern", "sidebar"];
+// v30: Lite = the first 20 site templates (with all of Starter's) and the CV templates there are today; Pro = all.
+export const LITE_TEMPLATES = ["developer", "marketing", "accounting", "sales", "designer", "hr", "education", "content", "health", "engineering", "legal", "admin", "photographer", "data", "itsupport", "pm", "architect", "culinary", "hospitality", "student"];
+export const LITE_CV_TEMPLATES = ["ats", "modern", "sidebar", "dark", "creative", "elegant", "compact", "executive", "timeline", "swiss", "bold", "academic"];
 export const FREE_PORTFOLIO = 6;
 export const FREE_STATS_DAYS = 7;
 // Video file extensions (portfolio videos are Pro only); the SQL cvcms_is_video() uses the same list.
@@ -100,8 +103,8 @@ const PRO_FEATURES = { ...FULL, storage_mb: 2048, csv_import: false };
 export const DEFAULT_PLANS = {
   trial: { kind: "trial", name: "Trial", description: "Coba 30 hari: situs tampil publik dengan fitur Starter. Setelah itu pilih paket agar tetap tampil.", price: 0, max_sites: null, sort: 0, features: TRIAL_FEATURES },
   starter: { kind: "pro", name: "Starter", description: "Situs tampil publik dengan fitur dasar untuk mulai.", price: 25000, max_sites: null, sort: 1, months: 6, features: TRIAL_FEATURES },
-  lite: { kind: "pro", name: "Lite", description: "Situs tampil publik dengan semua templat dan fitur, tanpa domain sendiri.", price: 50000, max_sites: null, sort: 2, months: 12, features: { ...PRO_FEATURES, domain: false } },
-  pro: { kind: "pro", name: "Pro", description: "Semua fitur Lite ditambah domain .my.id, termasuk gratis namaanda.my.id dari KawanCV selama Pro aktif.", price: 100000, max_sites: null, sort: 3, months: 12, features: PRO_FEATURES },
+  lite: { kind: "pro", name: "Lite", description: "Situs tampil publik dengan 20 templat situs, semua templat CV, dan fitur lengkap, tanpa domain sendiri.", price: 50000, max_sites: null, sort: 2, months: 12, features: { ...PRO_FEATURES, domain: false, templates: LITE_TEMPLATES, cv_templates: LITE_CV_TEMPLATES } },
+  pro: { kind: "pro", name: "Pro", description: "Semua templat situs dan CV, ditambah domain .my.id, termasuk gratis namaanda.my.id dari KawanCV selama Pro aktif.", price: 100000, max_sites: null, sort: 3, months: 12, features: PRO_FEATURES },
   agency: { kind: "agency", name: "Agensi", description: `Hingga ${AGENCY_SITES} situs Pro dalam satu akun, undang klien sebagai editor.`, price: 1490000, max_sites: AGENCY_SITES, sort: 4, features: { ...FULL, storage_mb: 5120, csv_import: true } },
   institution: { kind: "institution", name: "Institusi", description: `${INSTITUTION_SITES} situs siswa, impor daftar siswa dari CSV, dan merek institusi.`, price: 2500000, max_sites: INSTITUTION_SITES, sort: 5, features: { ...FULL, storage_mb: 5120, csv_import: true } },
 };

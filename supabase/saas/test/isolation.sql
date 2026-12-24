@@ -1305,4 +1305,21 @@ set role anon;
 select t_ok((select count(*) from public.get_public_site('lama.com')) = 1, 'v29: a .com domain connected before still serves the site after other edits');
 reset role;
 
+-- v30: Lite has 20 site templates (Starter's included) and the CV templates; Pro has every template.
+select t_ok((select jsonb_array_length(features -> 'templates') = 20 and features -> 'templates' @> (select features -> 'templates' from public.plan_catalog where id = 'starter')
+               and jsonb_array_length(features -> 'cv_templates') = 12 from public.plan_catalog where id = 'lite'), 'v30: Lite has 20 site templates, Starter''s among them, and 12 CV templates');
+select t_ok((select features -> 'templates' = 'null'::jsonb or features -> 'templates' is null from public.plan_catalog where id = 'pro-domain'), 'v30: Pro keeps every template');
+update public.sites set plan = 'pro', package = 'lite', pro_until = now() + interval '1 month', status = 'active', published = '{"template": "banking"}' where slug = 'fajar';
+set role anon;
+select t_ok((select data ->> 'template' from public.get_public_site('fajar')) = 'developer', 'v30: a Lite site is shown with a Lite template');
+reset role;
+update public.sites set kept_template = 'banking' where slug = 'fajar';
+set role anon;
+select t_ok((select data ->> 'template' from public.get_public_site('fajar')) = 'banking', 'v30: a kept template is still shown');
+reset role;
+select t_ok((select 'templat situs ini' = any(public.cvcms_violations('{"template": "banking"}', public.cvcms_site_features(id))) from public.sites where slug = 'fajar'),
+  'v30: publishing a Pro-only template on Lite is refused');
+update public.sites set published = '{"template": "developer"}' where slug = 'fajar';
+select t_ok((select kept_template is null from public.sites where slug = 'fajar'), 'v30: publishing again drops the kept template');
+
 select 'ALL TENANT ISOLATION TESTS PASSED' as result;

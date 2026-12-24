@@ -50,6 +50,8 @@ alter table public.sites add column if not exists trial_used_at timestamptz;
 alter table public.sites add column if not exists trial_until timestamptz not null default now() + interval '30 days';
 -- v16: the package (plan_catalog.id) a site bought on its own; null = 'pro' (bought before v16). See cvcms_site_package.
 alter table public.sites add column if not exists package text;
+-- v30: a template the site showed before its package lost it; shown until the next publish (owners cannot write it).
+alter table public.sites add column if not exists kept_template text;
 create table if not exists public.trial_starts (
   user_id uuid primary key references auth.users (id) on delete cascade,
   started_at timestamptz not null default now()
@@ -160,6 +162,8 @@ begin
   if new.draft is distinct from old.draft then new.updated_at := now(); end if;
   -- A new (or removed) domain must be verified again.
   if new.custom_domain is distinct from old.custom_domain then new.domain_verified_at := null; end if;
+  -- v30: publishing again drops the kept template (the new content had to pass the package's list).
+  if new.published is distinct from old.published then new.kept_template := null; end if;
   -- v29: a newly set own domain must be .my.id; domains connected before stay.
   if new.custom_domain is distinct from old.custom_domain and new.custom_domain is not null and new.custom_domain not like '%.my.id' then
     raise exception 'Domain sendiri harus berakhiran .my.id.' using errcode = 'check_violation';
@@ -363,12 +367,19 @@ end $$;
 -- v12: the 14-day Pro trial is replaced by the 30-day trial above (trial_until).
 drop function if exists public.start_trial(uuid);
 
+-- v30: the package's features plus a template the site keeps showing until it publishes again.
+create or replace function public.cvcms_keep_template(f jsonb, t text) returns jsonb
+language sql immutable as $$
+  select case when t is null or jsonb_typeof(f -> 'templates') is distinct from 'array' then f
+              else jsonb_set(f, '{templates}', (f -> 'templates') || to_jsonb(t)) end
+$$;
+
 -- What visitors get: the published content of an active site, by slug or custom domain.
 create or replace function public.get_public_site(p_key text)
 returns table (id uuid, data jsonb)
 language sql stable security definer set search_path = public as $$
   select s.id,
-         public.cvcms_limit_content(s.published, public.cvcms_site_features(s.id))
+         public.cvcms_limit_content(s.published, public.cvcms_keep_template(public.cvcms_site_features(s.id), s.kept_template))
          || coalesce((select jsonb_build_object('_brand', jsonb_build_object('name', a.brand_name, 'url', a.brand_url))
                         from public.agencies a
                        where a.user_id = s.owner_id and a.until > now() and coalesce(a.brand_name, '') <> ''), '{}'::jsonb)
@@ -1825,5 +1836,26 @@ do $$ begin
   end if;
 end $$;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 29 $$;
+-- v30: Lite gets 20 site templates (all of Starter's included) and today's 12 CV templates; Pro keeps all of them.
+-- Lite sites already showing one of the other templates keep it until they publish again (sites.kept_template).
+do $$
+declare
+  lite constant jsonb := '["developer", "marketing", "accounting", "sales", "designer", "hr", "education", "content", "health", "engineering", "legal", "admin", "photographer", "data", "itsupport", "pm", "architect", "culinary", "hospitality", "student"]';
+  cvs constant jsonb := '["ats", "modern", "sidebar", "dark", "creative", "elegant", "compact", "executive", "timeline", "swiss", "bold", "academic"]';
+begin
+  if not exists (select 1 from public.cvcms_migrations where name = 'v30-lite') then
+    update public.sites s set kept_template = s.published ->> 'template'
+     where s.published ? 'template' and not (lite ? (s.published ->> 'template'))
+       and exists (select 1 from public.plan_catalog p where p.id = public.cvcms_site_package(s.id) and p.kind = 'pro' and lower(btrim(p.name)) = 'lite');
+    update public.plan_catalog set features = features || jsonb_build_object('templates', lite, 'cv_templates', cvs)
+     where kind = 'pro' and lower(btrim(name)) = 'lite';
+    update public.plan_catalog set description = 'Situs tampil publik dengan 20 templat situs, semua templat CV, dan fitur lengkap, tanpa domain sendiri.'
+     where kind = 'pro' and lower(btrim(name)) = 'lite' and description = 'Situs tampil publik dengan semua templat dan fitur, tanpa domain sendiri.';
+    update public.plan_catalog set description = 'Semua templat situs dan CV, ditambah domain .my.id, termasuk gratis namaanda.my.id dari KawanCV selama Pro aktif.'
+     where kind = 'pro' and lower(btrim(name)) = 'pro' and description = 'Semua fitur Lite ditambah domain .my.id, termasuk gratis namaanda.my.id dari KawanCV selama Pro aktif.';
+    insert into public.cvcms_migrations (name) values ('v30-lite');
+  end if;
+end $$;
+
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 30 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;
