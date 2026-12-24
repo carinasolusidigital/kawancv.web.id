@@ -15,7 +15,7 @@ export function LpNav() {
   return (
     <header className="lp-nav">
       <div className="lp-wrap">
-        <a href="/" className="lp-brand"><span><i className="bi bi-stars"></i></span> KawanCV</a>
+        <a href="/" className="lp-brand"><img src="/logo-mark.svg" alt="" /> <span>Kawan<b>CV</b></span></a>
         <nav>
           <a href="/#fitur">Fitur</a>
           <a href="/#harga">Harga</a>
@@ -32,7 +32,7 @@ export function LpFooter() {
   return (
     <footer className="lp-footer">
       <div className="lp-wrap">
-        <span>© {new Date().getFullYear()} KawanCV</span>
+        <span>© {new Date().getFullYear()} KawanCV · Sahabat Karier Digitalmu</span>
         <nav>
           <a href="/syarat">Syarat & Ketentuan</a>
           <a href="/privasi">Kebijakan Privasi</a>

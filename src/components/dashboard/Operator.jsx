@@ -13,7 +13,7 @@ import { ask } from "./dialog";
 const reasonLabel = Object.fromEntries(REPORT_REASONS);
 const GROUPS = [["biz", "Bisnis"], ["mod", "Moderasi"]];
 const SECTIONS = [
-  { id: "metrics", group: "biz", label: "Ringkasan", icon: "bi-speedometer2", color: "#6366f1", desc: "Angka utama dan penghasilan 12 bulan terakhir." },
+  { id: "metrics", group: "biz", label: "Ringkasan", icon: "bi-speedometer2", color: "#2563eb", desc: "Angka utama dan penghasilan 12 bulan terakhir." },
   { id: "users", group: "biz", label: "Pengguna", icon: "bi-people", color: "#0ea5e9", desc: "Semua akun, kapan terakhir masuk, dan total pembayarannya." },
   { id: "payments", group: "biz", label: "Pembayaran", icon: "bi-receipt", color: "#10b981", desc: "Pesanan dan statusnya. Bisa difilter dan diunduh sebagai CSV." },
   { id: "methods", group: "biz", label: "Metode bayar", icon: "bi-wallet2", color: "#0d9488", desc: "QRIS dan rekening bank untuk pembayaran manual, di samping Midtrans." },
@@ -269,7 +269,7 @@ export default function Operator() {
               ["Akun", metrics.users, `+${metrics.signups_7d} dalam 7 hari`, "bi-people", "#0ea5e9", "users"],
               ["Situs", metrics.sites, `${metrics.published} sudah terbit`, "bi-globe2", "#8b5cf6", "sites"],
               ["Aktif 7 hari", metrics.active_7d, "situs yang diubah", "bi-activity", "#14b8a6", "sites"],
-              ["Situs Pro", metrics.pro, `${metrics.agencies} akun Agensi/Institusi`, "bi-gem", "#6366f1", "users"],
+              ["Situs Pro", metrics.pro, `${metrics.agencies} akun Agensi/Institusi`, "bi-gem", "#ff6b4a", "users"],
               ["Pendapatan 30 hari", rupiah(metrics.revenue_30d), "pembayaran lunas", "bi-cash-stack", "#10b981", "payments"],
               ["Kunjungan 30 hari", metrics.visits_30d, `${metrics.cv_clicks_30d} klik unduh CV`, "bi-eye", "#f59e0b", null],
               ["Permintaan AI 30 hari", metrics.ai_requests_30d, "semua situs", "bi-stars", "#ec4899", null],

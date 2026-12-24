@@ -57,7 +57,7 @@ export const navGroups = [
 ];
 
 export const sections = [
-  { id: "overview", group: "main", label: "Ringkasan", icon: "bi-grid-1x2", color: "#6366f1", desc: "Gambaran singkat isi situs dan statistik kunjungan." },
+  { id: "overview", group: "main", label: "Ringkasan", icon: "bi-grid-1x2", color: "#2563eb", desc: "Gambaran singkat isi situs dan statistik kunjungan." },
   { id: "messages", group: "main", label: "Pesan", icon: "bi-inbox", color: "#ef4444", desc: "Pesan dari formulir kontak di situs Anda." },
   { id: "profile", group: "content", label: "Profil", icon: "bi-person-circle", color: "#2563eb", desc: "Foto, nama, bio, dan teks di halaman utama." },
   { id: "skills", group: "content", label: "Keahlian", icon: "bi-lightning-charge", color: "#8b5cf6", desc: "Kartu keahlian dan daftar alat." },
@@ -72,7 +72,7 @@ export const sections = [
   { id: "features", group: "cv", label: "Fitur Situs", icon: "bi-toggles", color: "#a855f7", desc: "Tombol Unduh CV, formulir kontak, dan dua bahasa." },
   ...(isSaas ? [{ id: "ai", group: "content", label: "Asisten AI", icon: "bi-stars", color: "#d946ef", desc: "Impor CV dari PDF, perbaiki teks, terjemahkan, dan periksa kata kunci ATS." }] : []),
   // SaaS only: plan and payment, free address and own domain, team (Agency), the account (delete).
-  ...(isSaas ? [{ id: "plan", group: "system", label: "Paket", icon: "bi-gem", color: "#7c3aed", desc: "Starter, Lite, atau Pro, dan pembayaran." },
+  ...(isSaas ? [{ id: "plan", group: "system", label: "Paket", icon: "bi-gem", color: "#ff6b4a", desc: "Starter, Lite, atau Pro, dan pembayaran." },
         { id: "domain", group: "system", label: "Domain", icon: "bi-globe2", color: "#0284c7", desc: "Alamat situs Anda dan domain sendiri." },
         { id: "team", group: "system", label: "Editor Situs", icon: "bi-people", color: "#0d9488", desc: "Undang klien atau siswa sebagai editor situs ini." },
         { id: "clients", group: "system", label: "Klien & Siswa", icon: "bi-buildings", color: "#4f46e5", desc: "Semua situs, impor CSV siswa, dan merek sendiri (Agensi/Institusi)." },
