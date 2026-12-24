@@ -1055,8 +1055,9 @@ select t_ok((select count(*) from storage.objects where bucket_id = 'payment-pro
 select t_ok((select proof_path is not null from public.admin_payments() where order_id = current_setting('t.mo')), 'operator sees the proof on the order');
 select t_ok(public.admin_review_payment(current_setting('t.mo'), true, '') = 'paid', 'operator approves the manual payment');
 reset role;
-select t_ok((select s.plan = 'pro' and s.pro_until is null and p.period = 'once' from public.sites s, public.payments p where s.slug = 'andi' and p.order_id = current_setting('t.mo')),
-  'approving starts the package for good, like Midtrans does');
+select t_ok((select s.plan = 'pro' and p.months = 12 and s.pro_until between now() + interval '11 months 27 days' and now() + interval '12 months 2 days'
+               from public.sites s, public.payments p where s.slug = 'andi' and p.order_id = current_setting('t.mo')),
+  'v22: approving starts Pro for its 12 months, like Midtrans does');
 set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
 select t_ok((select count(*) from storage.objects where bucket_id = 'payment-proofs') = 0, 'a reviewed proof is no longer readable by the site owner');
@@ -1075,7 +1076,44 @@ do $$ begin
   raise exception 'FAIL: reviewed twice';
 exception when sqlstate 'P0001' then raise notice 'ok - an order is reviewed once';
 end $$;
--- v16: upgrades pay the difference.
+-- v22: a package with a set run can be bought again: the renewal adds its months to the current end.
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select set_config('t.mo_renew', (select order_id from public.create_manual_order(current_setting('t.site_a')::uuid, 'pro', 'once', current_setting('t.pm')::uuid)), false);
+reset role;
+select t_ok(public.cvcms_apply_payment(current_setting('t.mo_renew'), 'paid', (select amount from public.payments where order_id = current_setting('t.mo_renew')), '{}') = 'paid',
+  'v22: renewing Pro is a normal order');
+select t_ok((select pro_until between now() + interval '23 months 27 days' and now() + interval '24 months 2 days' from public.sites where slug = 'andi'),
+  'v22: a renewal extends from the current end, not from today');
+-- v22: the operator sets the run per package; leaving it out keeps it (hiding a package must not make it lifetime).
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+set role authenticated;
+select public.admin_save_plan('pro', 'pro', 'Pro', 'x', 249000, null, true, 1, current_setting('t.prof')::jsonb);
+select t_ok((select months = 12 from public.plan_catalog where id = 'pro'), 'v22: saving without a run keeps the package''s 12 months');
+select public.admin_save_plan('pro', 'pro', 'Pro', 'x', 249000, null, true, 1, current_setting('t.prof')::jsonb, 6);
+select t_ok((select months = 6 from public.plan_catalog where id = 'pro'), 'v22: the operator changes the run');
+select public.admin_save_plan('pro', 'pro', 'Pro', 'x', 249000, null, true, 1, current_setting('t.prof')::jsonb, 0);
+select t_ok((select months is null from public.plan_catalog where id = 'pro'), 'v22: 0 makes the package run for good');
+do $$ begin
+  perform public.admin_save_plan('pro', 'pro', 'Pro', 'x', 249000, null, true, 1, current_setting('t.prof')::jsonb, 121);
+  raise exception 'FAIL: a 121-month run';
+exception when sqlstate 'P0001' then raise notice 'ok - a run is 1 to 120 months';
+end $$;
+select public.admin_save_plan('pro', 'pro', 'Pro', 'Semua template, domain sendiri, dua bahasa, dan statistik 1 tahun.', 249000, null, true, 1, current_setting('t.prof')::jsonb, 12);
+-- v22: sites bought for good before become 12 months from that payment; operator/tester open-ended sites keep no end.
+reset role;
+update public.sites set plan = 'pro', pro_until = null where slug in ('andi', 'budi');
+update public.payments set months = null, paid_at = now() - interval '2 months' where order_id = current_setting('t.mo_renew');
+select t_ok(public.cvcms_annualize_lifetime() = 1, 'v22: one lifetime buyer is converted');
+select t_ok((select pro_until between now() + interval '9 months 27 days' and now() + interval '10 months 2 days' from public.sites where slug = 'andi'),
+  'v22: a lifetime Pro now ends 12 months after its payment');
+select t_ok((select plan = 'pro' and pro_until is null from public.sites where slug = 'budi'), 'v22: an open-ended Pro without a lifetime payment keeps no end');
+select t_ok(public.cvcms_annualize_lifetime() = 0, 'v22: converting again changes nothing');
+select t_ok((select count(*) = 1 from public.cvcms_migrations where name = 'v22-annual'), 'v22: the one-time change is recorded, so a re-run skips it');
+update public.sites set plan = 'free', pro_until = null where slug = 'budi';
+-- v16: upgrades pay the difference. Andi's Pro counts as bought for good again here (as before v22), to test the credit.
+update public.sites set pro_until = null where slug = 'andi';
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
 select public.admin_save_plan('pro-plus', 'pro', 'Pro Plus', '', 499000, null, true, 5, current_setting('t.prof')::jsonb);
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
 select t_ok((select package = 'pro' and lifetime and credit = 249000 from public.site_plan(current_setting('t.site_a')::uuid)),

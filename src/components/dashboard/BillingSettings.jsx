@@ -6,7 +6,7 @@ import { cvTemplates } from "../CvPage";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { receiptHtml } from "../../lib/receipt";
 import { supabase } from "../../lib/supabase";
-import { AGENCY_SITES, FEATURE_FIELDS, isForever, featureLines, paymentLabel, TRIAL_DAYS, catalogFrom, isLive, isPro, rupiah, storageLabel } from "../../lib/plans";
+import { AGENCY_SITES, FEATURE_FIELDS, isForever, featureLines, paymentLabel, priceTerm, durationLabel, TRIAL_DAYS, catalogFrom, isLive, isPro, rupiah, storageLabel } from "../../lib/plans";
 import { Panel, fmtDate } from "./ui";
 
 // SaaS: the site's package, the 30-day trial, buying or upgrading a package (paid once; an upgrade pays the
@@ -36,7 +36,7 @@ export default function BillingSettings({ notify, onChange }) {
   const credit = site.credit || 0; // what the package bought for good counts toward a higher one
   const current = plans.find((x) => x.id === site.package);
   const trial = plans.find((x) => x.kind === "trial");
-  const offered = plans.filter((x) => x.active && x.kind !== "trial" && x.id !== site.package && (!credit || x.price > credit));
+  const offered = plans.filter((x) => x.active && x.kind !== "trial" && (x.id !== site.package || (x.months && !isForever(site.pro_until))) && (!credit || x.price > credit));
   const toPay = (x) => Math.max(x.price - credit, 1000);
   const [methods, setMethods] = useState([]);
   const [midtrans, setMidtrans] = useState(true);
@@ -124,8 +124,8 @@ export default function BillingSettings({ notify, onChange }) {
         <Panel
           title={credit ? "Naik paket" : "Pilih paket"}
           desc={credit
-            ? `Bayar selisihnya saja: harga paket dikurangi ${rupiah(credit)} (paket ${current?.name || "Anda"}). Sekali bayar, aktif selamanya.`
-            : "Sekali bayar, aktif selamanya, tanpa langganan. QRIS, transfer bank (Virtual Account), atau e-wallet."}
+            ? `Bayar selisihnya saja: harga paket dikurangi ${rupiah(credit)} (paket ${current?.name || "Anda"}).`
+            : "Sekali bayar untuk masa aktif paket, tanpa tagihan otomatis. QRIS, transfer bank (Virtual Account), atau e-wallet."}
         >
           <div className="pkg-grid">
             {offered.map((plan) => (
@@ -137,18 +137,18 @@ export default function BillingSettings({ notify, onChange }) {
                   {rupiah(toPay(plan))}
                 </div>
                 <small className="text-muted d-block mb-2">
-                  {plan.kind === "institution" ? `${rupiah(Math.round(plan.price / plan.max_sites))}/siswa · ` : ""}sekali bayar, aktif selamanya
+                  {plan.kind === "institution" ? `${rupiah(Math.round(plan.price / plan.max_sites))}/siswa · ` : ""}{priceTerm(plan.months)}
                 </small>
                 <ul className="pkg-features">
                   {featureLines(plan.features, { sites: plan.max_sites, ...counts() }).map((l) => <li key={l}><i className="bi bi-check2"></i> {l}</li>)}
                 </ul>
                 <Button className="btn-save w-100 mt-auto" onClick={() => buy(plan)} disabled={!!busy}>
-                  {busy === plan.id ? <Spinner size="sm" /> : credit ? "Naik ke paket ini" : "Beli paket ini"}
+                  {busy === plan.id ? <Spinner size="sm" /> : plan.id === site.package ? "Perpanjang paket ini" : credit ? "Naik ke paket ini" : "Beli paket ini"}
                 </Button>
               </div>
             ))}
           </div>
-          <p className="text-muted small mt-3 mb-0">Tanpa langganan dan tanpa perpanjangan. Kami tidak menyimpan data kartu atau rekening Anda.</p>
+          <p className="text-muted small mt-3 mb-0">Tidak ada tagihan otomatis: perpanjangan dilakukan sendiri dan menambah masa aktif dari tanggal berakhir. Kami tidak menyimpan data kartu atau rekening Anda.</p>
         </Panel>
       )}
       {offered.length === 0 && pro && (
@@ -164,7 +164,7 @@ export default function BillingSettings({ notify, onChange }) {
                 {COMPARE.map(([k, label, type]) => (
                   <tr key={k}><td>{label}</td>{columns.map((c) => <td key={c.id}>{cell(c.features, k, type)}</td>)}</tr>
                 ))}
-                <tr><td>Situs tampil publik</td>{columns.map((c) => <td key={c.id}>{c.kind === "trial" ? `${TRIAL_DAYS} hari` : "Selamanya"}</td>)}</tr>
+                <tr><td>Situs tampil publik</td>{columns.map((c) => <td key={c.id}>{c.kind === "trial" ? `${TRIAL_DAYS} hari` : durationLabel(c.months).replace(/^./, (x) => x.toUpperCase())}</td>)}</tr>
               </tbody>
             </table>
           </div>

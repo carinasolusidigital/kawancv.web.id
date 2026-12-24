@@ -3,7 +3,7 @@ import { Button, Form, Modal, Spinner } from "react-bootstrap";
 import { proofUrl, resetPlanCatalog, uploadPaymentImage } from "../../lib/content";
 import { MethodLogo } from "./ManualPay";
 import { toCsv } from "../../lib/csv";
-import { DEFAULT_PLANS, FEATURE_FIELDS, PLAN_KINDS, catalogFrom, featuresOf, isForever, paymentLabel, rupiah } from "../../lib/plans";
+import { DEFAULT_PLANS, FEATURE_FIELDS, PLAN_KINDS, catalogFrom, durationLabel, featuresOf, isForever, paymentLabel, rupiah } from "../../lib/plans";
 import templates from "../../data/templates";
 import { cvTemplates } from "../CvPage";
 import { fmtDate } from "./ui";
@@ -362,7 +362,7 @@ function PlanForm({ row, taken, rpc, onDone, onCancel }) {
   const isNew = !row;
   const [f, setF] = useState({
     kind: row?.kind || "pro", name: row?.name || "", description: row?.description || "",
-    price: row?.price ?? "", sites: row?.max_sites ?? 10, sort: row?.sort ?? 0,
+    price: row?.price ?? "", months: row?.months ?? "", sites: row?.max_sites ?? 10, sort: row?.sort ?? 0,
     features: row?.features || DEFAULT_PLANS.pro.features,
   });
   const trial = f.kind === "trial";
@@ -380,7 +380,7 @@ function PlanForm({ row, taken, rpc, onDone, onCancel }) {
         p_id: id, p_kind: f.kind, p_name: f.name, p_description: f.description,
         p_price: trial ? 0 : Number(f.price),
         p_sites: f.kind === "pro" || trial ? null : Number(f.sites), p_active: row ? row.active : true, p_sort: Number(f.sort) || 0,
-        p_features: f.features,
+        p_features: f.features, p_months: trial ? null : Number(f.months) || 0, // 0 = for good
       });
       resetPlanCatalog();
       onDone(isNew ? `Paket ${f.name} ditambahkan.` : "Tersimpan. Harga baru berlaku untuk pesanan berikutnya.");
@@ -409,9 +409,16 @@ function PlanForm({ row, taken, rpc, onDone, onCancel }) {
         )}
         {!trial && (
           <Form.Group className="col-6 col-md-3" controlId={`plan-${pid}-price`}>
-            <Form.Label>Harga sekali bayar (Rp)</Form.Label>
+            <Form.Label>Harga (Rp)</Form.Label>
             <Form.Control required type="number" min={1000} step={1000} value={f.price} onChange={set("price")} />
-            <Form.Text muted>Paket aktif selamanya.</Form.Text>
+            <Form.Text muted>Sekali bayar, tanpa tagihan otomatis.</Form.Text>
+          </Form.Group>
+        )}
+        {!trial && (
+          <Form.Group className="col-6 col-md-3" controlId={`plan-${pid}-months`}>
+            <Form.Label>Masa aktif (bulan)</Form.Label>
+            <Form.Control type="number" min={1} max={120} value={f.months} onChange={set("months")} placeholder="Selamanya" />
+            <Form.Text muted>Kosongkan bila aktif selamanya. Berlaku untuk pesanan berikutnya.</Form.Text>
           </Form.Group>
         )}
         {(f.kind === "agency" || f.kind === "institution") && (
@@ -496,7 +503,7 @@ export function PricesTab({ rows, rpc, onSaved }) {
             <strong className="fs-6">{p.name}</strong>
             <span className="domain-badge">{KIND_LABEL[p.kind]}{p.max_sites ? ` · ${p.max_sites} situs` : ""}</span>
             {!p.active && <span className="domain-badge wait">Disembunyikan</span>}
-            <span className="ms-auto text-muted small">{p.kind === "trial" ? "Gratis 30 hari" : `${rupiah(p.price)} sekali bayar`}</span>
+            <span className="ms-auto text-muted small">{p.kind === "trial" ? "Gratis 30 hari" : `${rupiah(p.price)} · ${durationLabel(p.months)}`}</span>
           </div>
           {editing === p.id ? (
             <div className="mt-3"><PlanForm row={p} taken={[]} rpc={rpc} onDone={done} onCancel={() => setEditing(null)} /></div>

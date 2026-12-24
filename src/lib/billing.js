@@ -1,8 +1,8 @@
 // Pro payments via Midtrans Snap (SaaS): logic behind api/billing.js (checkout) and api/midtrans.js
-// (payment notification). Each package is paid once and never ends (schema v15).
+// (payment notification). Each package is paid once; it runs for its months (v22) or for good.
 // env: { supabaseUrl, anonKey, serviceKey, midtransServerKey, midtransProduction }
 import { createHash, timingSafeEqual } from "node:crypto";
-import { periodOf } from "./plans.js";
+import { durationLabel, periodOf } from "./plans.js";
 import { reply, supabaseAdmin } from "./server.js";
 
 const snapUrl = (env) => `https://app${env.midtransProduction ? "" : ".sandbox"}.midtrans.com/snap/v1/transactions`;
@@ -13,7 +13,6 @@ export async function handleCheckout({ token, body = {}, origin, site: siteId },
   const { sb, getUser, findSite } = supabaseAdmin(env, f);
   const user = await getUser(token);
   if (!user) return reply(401, { error: "Sesi berakhir. Silakan masuk lagi." });
-  // v15: every package is paid once and never ends.
   const planId = typeof body.plan === "string" ? body.plan : "";
   if (!planId) return reply(400, { error: "Pilih paket." });
   // v20: the operator can switch Midtrans off (orders already made still settle through handleMidtrans).
@@ -42,7 +41,7 @@ export async function handleCheckout({ token, body = {}, origin, site: siteId },
   const saved = await sb("/rest/v1/payments", {
     method: "POST",
     headers: { Prefer: "return=minimal" },
-    body: JSON.stringify({ order_id: orderId, site_id: site.id, period, plan: plan.id, sites: plan.max_sites, amount }),
+    body: JSON.stringify({ order_id: orderId, site_id: site.id, period, plan: plan.id, sites: plan.max_sites, amount, months: quote.months ?? null }),
   });
   if (!saved.ok) return reply(502, { error: "Gagal membuat tagihan. Coba lagi." });
 
@@ -51,7 +50,7 @@ export async function handleCheckout({ token, body = {}, origin, site: siteId },
     headers: { Authorization: "Basic " + btoa(env.midtransServerKey + ":"), Accept: "application/json", "content-type": "application/json" },
     body: JSON.stringify({
       transaction_details: { order_id: orderId, gross_amount: amount },
-      item_details: [{ id: plan.id, price: amount, quantity: 1, name: `KawanCV ${quote.name} ${quote.credit ? "(upgrade)" : "selamanya"}`.slice(0, 50) }],
+      item_details: [{ id: plan.id, price: amount, quantity: 1, name: `KawanCV ${quote.name} ${quote.credit ? "(upgrade)" : durationLabel(quote.months)}`.slice(0, 50) }],
       customer_details: { email: user.email },
       callbacks: { finish: `${origin}/users?bayar=selesai` },
     }),

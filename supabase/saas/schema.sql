@@ -620,10 +620,12 @@ alter table public.payments add column if not exists fee int not null default 0 
 alter table public.payments add column if not exists proof_path text;
 alter table public.payments add column if not exists proof_at timestamptz;
 alter table public.payments add column if not exists note text;
+-- v22: months the package runs, copied from plan_catalog.months at checkout; null = for good (period rules, as before).
+alter table public.payments add column if not exists months int check (months between 1 and 120);
 create index if not exists payments_site_idx on public.payments (site_id, created_at desc);
 alter table public.payments enable row level security;
 revoke all on public.payments from anon, authenticated;
-grant select (order_id, site_id, period, plan, amount, status, created_at, paid_at, method, method_id, method_name, fee, proof_at, note) on public.payments to authenticated;
+grant select (order_id, site_id, period, plan, amount, status, created_at, paid_at, method, method_id, method_name, fee, proof_at, note, months) on public.payments to authenticated;
 
 drop policy if exists "owner reads own payments" on public.payments;
 create policy "owner reads own payments" on public.payments
@@ -646,7 +648,9 @@ begin
   update public.payments set status = p_status, raw = p_raw, paid_at = case when p_status = 'paid' then now() end
    where order_id = p_order;
   -- v15: 'once' = lifetime. Agency/Institution: until 9999-12-31 (the column needs a date); Pro: pro_until null.
-  iv := case when p.period like '%once' then null when p.period like '%year' then interval '1 year' else interval '1 month' end;
+  -- v22: an order with months (a package that runs for a set time) adds those months instead.
+  iv := case when p.months is not null then make_interval(months => p.months)
+             when p.period like '%once' then null when p.period like '%year' then interval '1 year' else interval '1 month' end;
   if p_status = 'paid' and (p.period like 'agency-%' or p.period like 'institution-%') then
     -- Agency/Institution: extend the account's period (and site allowance), then lift every site it owns.
     select owner_id into o from public.sites where id = p.site_id;
@@ -1158,6 +1162,8 @@ update public.plan_catalog set kind = id, max_sites = case id when 'agency' then
 update public.plan_catalog set sort = 1 where id = 'pro' and sort = 0;
 update public.plan_catalog set price = price_year where price is null;
 alter table public.plan_catalog alter column price set not null;
+-- v22: how long a package runs once bought, in months; null = for good. Set per package in the admin panel (tab Harga).
+alter table public.plan_catalog add column if not exists months int check (months between 1 and 120);
 -- v16: features per package (see cvcms_trial_features), and the trial itself as a package (id 'trial', price 0,
 -- never sold, never hidden): the operator sets what the 30-day trial includes.
 alter table public.plan_catalog add column if not exists features jsonb not null default '{}'::jsonb check (jsonb_typeof(features) = 'object');
@@ -1187,11 +1193,13 @@ create policy "anyone reads the plan catalog" on public.plan_catalog for select 
 drop function if exists public.admin_set_plan(text, text, text, int, int); -- v13: admin_save_plan
 drop function if exists public.admin_save_plan(text, text, text, text, int, int, int, boolean, int); -- v15: one price
 drop function if exists public.admin_save_plan(text, text, text, text, int, int, boolean, int); -- v16: features
+drop function if exists public.admin_save_plan(text, text, text, text, int, int, boolean, int, jsonb); -- v22: months
 -- Add (new id) or edit a package and its features. The kind of an existing package never changes.
 -- Hiding (p_active false) keeps the row: old payments and receipts still name it, buyers keep what they paid for.
 -- The trial: name, description and features only (price 0, always on).
+-- v22: p_months = how long it runs (0 = for good); left out (null) keeps what the package has, so older callers can't reset it.
 create or replace function public.admin_save_plan(p_id text, p_kind text, p_name text, p_description text,
-  p_price int, p_sites int, p_active boolean, p_sort int, p_features jsonb)
+  p_price int, p_sites int, p_active boolean, p_sort int, p_features jsonb, p_months int default null)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   perform public.cvcms_require_operator();
@@ -1203,12 +1211,14 @@ begin
     raise exception 'Jenis paket yang sudah ada tidak bisa diubah. Buat paket baru.' using errcode = 'P0001';
   end if;
   if jsonb_typeof(p_features) is distinct from 'object' then raise exception 'Fitur paket tidak valid.' using errcode = 'P0001'; end if;
-  insert into public.plan_catalog (id, kind, name, description, price, max_sites, active, sort, features, updated_at)
+  if p_months not between 0 and 120 then raise exception 'Masa aktif 1 sampai 120 bulan, atau kosong untuk selamanya.' using errcode = 'P0001'; end if;
+  insert into public.plan_catalog (id, kind, name, description, price, max_sites, active, sort, features, months, updated_at)
   values (p_id, p_kind, btrim(p_name), btrim(coalesce(p_description, '')), case when p_kind = 'trial' then 0 else p_price end,
           case when p_kind in ('pro', 'trial') then null else p_sites end, p_kind = 'trial' or coalesce(p_active, true),
-          coalesce(p_sort, 0), p_features, now())
+          coalesce(p_sort, 0), p_features, case when p_kind = 'trial' then null else nullif(p_months, 0) end, now())
   on conflict (id) do update set name = excluded.name, description = excluded.description, price = excluded.price,
-    max_sites = excluded.max_sites, active = excluded.active, sort = excluded.sort, features = excluded.features, updated_at = now();
+    max_sites = excluded.max_sites, active = excluded.active, sort = excluded.sort, features = excluded.features,
+    months = case when p_months is null then public.plan_catalog.months else excluded.months end, updated_at = now();
 end $$;
 
 -- v16: upgrade = pay the difference. A package bought for good counts as credit at what it costs now.
@@ -1226,9 +1236,9 @@ begin
 end $$;
 
 -- What a site pays now for a package: its price minus the credit. Refuses a package that isn't higher.
-drop function if exists public.cvcms_quote(uuid, text); -- v18: without the referral balance column of v17
+drop function if exists public.cvcms_quote(uuid, text); -- v18: without the referral balance column of v17; v22: + months
 create or replace function public.cvcms_quote(p_site uuid, p_plan text)
-returns table (price int, kind text, sites int, name text, credit int)
+returns table (price int, kind text, sites int, name text, credit int, months int)
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
 declare c public.plan_catalog; cr int;
@@ -1239,7 +1249,7 @@ begin
   if cr > 0 and c.price <= cr then
     raise exception 'Paket Anda sudah setara atau lebih tinggi dari paket ini.' using errcode = 'P0001';
   end if;
-  return query select greatest(c.price - coalesce(cr, 0), 1000), c.kind, c.max_sites, c.name, coalesce(cr, 0);
+  return query select greatest(c.price - coalesce(cr, 0), 1000), c.kind, c.max_sites, c.name, coalesce(cr, 0), c.months;
 end $$;
 revoke all on function public.cvcms_site_credit(uuid), public.cvcms_quote(uuid, text) from public, anon, authenticated;
 grant execute on function public.cvcms_quote(uuid, text) to service_role;
@@ -1269,17 +1279,17 @@ begin
 end $$;
 
 -- Orders (every payment row, newest first); p_status '' = all.
-drop function if exists public.admin_payments(text); -- v13 added plan, v14 the manual payment columns
+drop function if exists public.admin_payments(text); -- v13 added plan, v14 the manual payment columns, v22 months
 create or replace function public.admin_payments(p_status text default '')
 returns table (order_id text, created_at timestamptz, paid_at timestamptz, period text, plan text, amount int, status text, email text, slug text,
-               method text, method_name text, proof_path text, proof_at timestamptz, note text)
+               method text, method_name text, proof_path text, proof_at timestamptz, note text, months int)
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
 begin
   perform public.cvcms_require_operator();
   return query
     select p.order_id, p.created_at, p.paid_at, p.period, p.plan, p.amount, p.status, u.email::text, s.slug,
-           p.method, p.method_name, p.proof_path, p.proof_at, p.note
+           p.method, p.method_name, p.proof_path, p.proof_at, p.note, p.months
       from public.payments p
       left join public.sites s on s.id = p.site_id
       left join auth.users u on u.id = s.owner_id
@@ -1305,9 +1315,9 @@ begin
        and not exists (select 1 from public.sites s where s.id = p.site_id and public.cvcms_is_tester_user(s.owner_id)) -- v21
      group by 1 order by 1 desc;
 end $$;
-revoke all on function public.admin_save_plan(text, text, text, text, int, int, boolean, int, jsonb), public.admin_users(text),
+revoke all on function public.admin_save_plan(text, text, text, text, int, int, boolean, int, jsonb, int), public.admin_users(text),
   public.admin_payments(text), public.admin_revenue() from public;
-grant execute on function public.admin_save_plan(text, text, text, text, int, int, boolean, int, jsonb), public.admin_users(text),
+grant execute on function public.admin_save_plan(text, text, text, text, int, int, boolean, int, jsonb, int), public.admin_users(text),
   public.admin_payments(text), public.admin_revenue() to authenticated;
 
 -- ---------- v14: manual payment methods (QRIS / bank transfer) next to Midtrans ----------
@@ -1362,9 +1372,10 @@ begin
     raise exception 'Masih ada 3 pesanan manual yang menunggu. Selesaikan atau tunggu konfirmasi dulu.' using errcode = 'P0001';
   end if;
   o := 'kcv-' || left(p_site::text, 8) || '-' || to_hex((extract(epoch from clock_timestamp()) * 1000)::bigint);
-  insert into public.payments (order_id, site_id, period, plan, sites, amount, method, method_id, method_name, fee)
+  insert into public.payments (order_id, site_id, period, plan, sites, amount, method, method_id, method_name, fee, months)
   values (o, p_site, case when c.kind = 'pro' then 'once' else c.kind || '-once' end, c.id, c.max_sites, price + m.fee, 'manual', m.id,
-          m.name || case when m.kind = 'bank' then ' · ' || m.bank_name || ' ' || m.account_number || ' a.n. ' || m.account_name else '' end, m.fee);
+          m.name || case when m.kind = 'bank' then ' · ' || m.bank_name || ' ' || m.account_number || ' a.n. ' || m.account_name else '' end, m.fee,
+          c.months);
   return query select o, price + m.fee;
 end $$;
 
@@ -1579,5 +1590,35 @@ grant usage on schema public to service_role;
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 21 $$;
+-- v22: Pro and Lite run for 12 months. Sites bought "for good" before: 12 months from that payment (owner's decision,
+-- Des 2026). Sites made open-ended by the operator or as testers (no such payment) keep no end. Returns sites changed.
+create or replace function public.cvcms_annualize_lifetime() returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  update public.sites s set pro_until = x.paid_at + make_interval(months => c.months)
+    from (select distinct on (site_id) site_id, plan, paid_at from public.payments
+           where status = 'paid' and period = 'once' and months is null and site_id is not null
+           order by site_id, paid_at desc) x
+    join public.plan_catalog c on c.id = coalesce(x.plan, 'pro')
+   where s.id = x.site_id and s.plan = 'pro' and s.pro_until is null and c.months is not null;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function public.cvcms_annualize_lifetime() from public, anon, authenticated;
+
+-- One-time data changes, recorded so a re-run of this file never repeats them (or undoes the operator's later edits).
+create table if not exists public.cvcms_migrations (name text primary key, done_at timestamptz not null default now());
+alter table public.cvcms_migrations enable row level security;
+revoke all on public.cvcms_migrations from anon, authenticated;
+do $$ begin
+  if not exists (select 1 from public.cvcms_migrations where name = 'v22-annual') then
+    update public.plan_catalog set months = 12
+     where kind = 'pro' and months is null and (id in ('pro', 'lite') or lower(btrim(name)) in ('pro', 'lite'));
+    perform public.cvcms_annualize_lifetime();
+    insert into public.cvcms_migrations (name) values ('v22-annual');
+  end if;
+end $$;
+
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 22 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

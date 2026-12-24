@@ -4,7 +4,7 @@ import { listShowcase, loadAccess, planCatalog, shownTemplateCount } from "../li
 import { dashboardUrl, siteUrl } from "../lib/tenant";
 import templates, { getTemplate } from "../data/templates";
 import { cvTemplates } from "./CvPage";
-import { TRIAL_DAYS, catalogFrom, featureLines, rupiah } from "../lib/plans";
+import { TRIAL_DAYS, catalogFrom, durationLabel, featureLines, priceTerm, rupiah } from "../lib/plans";
 
 // SaaS: marketing page on the root domain (no site lives there).
 const root = ROOT_DOMAIN || "kawancv.web.id";
@@ -55,7 +55,7 @@ const featureList = (nTpl) => [
 
 const faqs = [
   ["Apakah gratis?", `Gratis ${TRIAL_DAYS} hari tanpa kartu, dengan fitur dasar. Setelah itu situs tampil publik selama Pro aktif. Isi Anda tidak pernah dihapus.`],
-  ["Bagaimana cara bayar Pro?", "Sekali bayar, Pro aktif selamanya, tanpa langganan. Bayar lewat Midtrans (QRIS, Virtual Account, e-wallet) atau transfer manual. Setelah masa coba habis, situs tidak bisa dibuka publik sampai Anda membayar, tetapi isinya tidak dihapus."],
+  ["Bagaimana cara bayar Pro?", "Sekali bayar, Pro aktif 1 tahun, tanpa tagihan otomatis; perpanjang sendiri bila ingin lanjut. Bayar lewat Midtrans (QRIS, Virtual Account, e-wallet) atau transfer manual. Setelah masa coba habis, situs tidak bisa dibuka publik sampai Anda membayar, tetapi isinya tidak dihapus."],
   ["Apakah saya perlu bisa coding?", "Tidak. Semua diisi lewat formulir di dasbor, lalu klik Terbitkan."],
   ["Bisa pakai domain sendiri?", `Bisa, di paket Pro. Beli domain di penyedia mana pun, lalu hubungkan dari menu Domain. Tanpa domain pun situs Anda tetap daring di ${root}/nama.`],
   ["Bagaimana dengan data saya?", "Isi situs adalah milik Anda. Anda bisa mengubah atau menghapus akun beserta semua datanya kapan saja dari dasbor. Lihat Kebijakan Privasi."],
@@ -94,7 +94,7 @@ export default function Landing() {
   const offered = catalog.filter((x) => x.active && x.kind !== "trial");
   const trial = catalog.find((x) => x.kind === "trial");
   const lines = (x) => featureLines(x.features, { sites: x.max_sites, templates: nTpl, cvTemplates: cvTemplates.length });
-  const price = (x) => <>{rupiah(x.price)}<small> sekali bayar</small></>;
+  const price = (x) => <>{rupiah(x.price)}<small>{x.months === 12 ? " per tahun" : x.months ? ` / ${durationLabel(x.months)}` : " sekali bayar"}</small></>;
   useEffect(() => {
     document.title = "KawanCV — Situs CV dan portofolio daring";
     planCatalog().then(setCatalog);
@@ -164,7 +164,7 @@ export default function Landing() {
                 <div key={x.id} className={`lp-plan ${i === 0 ? "featured" : ""}`}>
                   <h3>{x.name}</h3>
                   <div className="lp-price">{price(x)}</div>
-                  <p className="lp-muted">Aktif selamanya, tanpa langganan</p>
+                  <p className="lp-muted">{x.months ? `Aktif ${durationLabel(x.months)}, tanpa tagihan otomatis` : "Aktif selamanya, tanpa langganan"}</p>
                   {x.description && <p className="lp-muted">{x.description}</p>}
                   <ul>
                     {lines(x).map((l) => <li key={l}><i className="bi bi-check2"></i> {l}</li>)}
@@ -177,7 +177,7 @@ export default function Landing() {
             </div>
             {offered.filter((x) => x.kind === "institution").map((x) => (
               <p key={x.id} className="lp-muted text-center mt-4 mb-0">
-                Kampus atau SMK? Paket <b>{x.name}</b> {rupiah(x.price)} sekali bayar, aktif selamanya. {x.description}
+                Kampus atau SMK? Paket <b>{x.name}</b> {rupiah(x.price)}, {priceTerm(x.months)}. {x.description}
               </p>
             ))}
           </div>

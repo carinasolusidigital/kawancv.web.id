@@ -17,7 +17,7 @@ function world({ site = { id: "1234567890ab", slug: "andi", status: "active" }, 
     if (u.pathname === "/rest/v1/rpc/cvcms_quote") {
       // like the SQL: the active package's price minus the credit (0 here)
       const c = catalogFrom(catalog).find((x) => x.id === body.p_plan && x.active && x.kind !== "trial");
-      return c ? res(200, [{ price: c.price, kind: c.kind, sites: c.max_sites, name: c.name, credit: 0 }]) : res(400, { code: "P0001", message: "Paket ini tidak tersedia. Muat ulang halaman lalu pilih lagi." });
+      return c ? res(200, [{ price: c.price, kind: c.kind, sites: c.max_sites, name: c.name, months: c.months ?? null, credit: 0 }]) : res(400, { code: "P0001", message: "Paket ini tidak tersedia. Muat ulang halaman lalu pilih lagi." });
     }
     if (u.pathname === "/rest/v1/payments" && method === "POST") return state.payments.push(body), res(201, null);
     if (u.pathname === "/rest/v1/payments") return res(200, Array.from({ length: pending }, (_, i) => ({ order_id: `p${i}` })));
@@ -37,7 +37,7 @@ test("checkout: pending payment row, then the Midtrans payment page", async () =
   const r = await handleCheckout({ token: "good", body: { plan: "pro" }, origin: "https://app.kawancv.web.id" }, env, f);
   expect(r.status).toBe(200);
   expect(r.json.redirect_url).toContain("midtrans.com");
-  expect(state.payments).toEqual([{ order_id: r.json.order_id, site_id: "1234567890ab", period: "once", plan: "pro", sites: null, amount: 249000 }]);
+  expect(state.payments).toEqual([{ order_id: r.json.order_id, site_id: "1234567890ab", period: "once", plan: "pro", sites: null, amount: 249000, months: 12 }]);
   expect(state.snap.body.transaction_details).toEqual({ order_id: r.json.order_id, gross_amount: 249000 });
   expect(state.snap.body.callbacks.finish).toBe("https://app.kawancv.web.id/users?bayar=selesai");
   expect(state.snap.auth).toBe("Basic " + btoa("SB-Mid-server-xyz:"));
@@ -50,7 +50,7 @@ test("checkout charges the operator's price and name; falls back to the defaults
   const set = world({ catalog: [{ id: "pro", name: "Premium", price: 399000 }] });
   await handleCheckout({ token: "good", body: { plan: "pro" }, origin: "https://app.kawancv.web.id" }, env, set.f);
   expect(set.state.payments[0].amount).toBe(399000);
-  expect(set.state.snap.body.item_details[0]).toMatchObject({ price: 399000, name: "KawanCV Premium selamanya" });
+  expect(set.state.snap.body.item_details[0]).toMatchObject({ price: 399000, name: "KawanCV Premium 1 tahun" });
   const seeded = world({ catalog: [] });
   await handleCheckout({ token: "good", body: { plan: "agency" }, origin: "https://app.kawancv.web.id" }, env, seeded.f);
   expect(seeded.state.payments[0]).toMatchObject({ amount: 1490000, period: "agency-once", sites: 10 });

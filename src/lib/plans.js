@@ -14,6 +14,10 @@ export const PERIOD_LABEL = {
   month: "1 bulan", year: "1 tahun", "agency-month": "1 bulan", "agency-year": "1 tahun", "institution-month": "1 bulan", "institution-year": "1 tahun",
   once: "selamanya", "agency-once": "selamanya", "institution-once": "selamanya",
 };
+// v22: how long a package runs (plan_catalog.months, copied to payments.months); null = for good.
+export const durationLabel = (m) => (!m ? "selamanya" : m % 12 === 0 ? `${m / 12} tahun` : `${m} bulan`);
+// Under a price: "aktif 1 tahun" or "sekali bayar, aktif selamanya".
+export const priceTerm = (m) => (m ? `aktif ${durationLabel(m)}` : "sekali bayar, aktif selamanya");
 // Sites per account on these plans when a payment has no site count of its own (cvcms_apply_payment).
 export const AGENCY_SITES = 10;
 export const INSTITUTION_SITES = 300;
@@ -68,10 +72,10 @@ export function featureLines(f, { sites = null, templates = 0, cvTemplates = 0 }
     x.csv_import && "Impor daftar siswa dari CSV",
   ].filter(Boolean);
 }
-// The seeded packages; also the fallback when plan_catalog can't be read. One price each, paid once.
+// The seeded packages; also the fallback when plan_catalog can't be read. One price each; v22: Pro runs 12 months.
 export const DEFAULT_PLANS = {
   trial: { kind: "trial", name: "Masa coba", description: "Gratis 30 hari untuk mencoba.", price: 0, max_sites: null, sort: 0, features: TRIAL_FEATURES },
-  pro: { kind: "pro", name: "Pro", description: "Semua templat, domain sendiri, dua bahasa, dan statistik 1 tahun.", price: 249000, max_sites: null, sort: 1, features: { ...FULL, storage_mb: 2048, csv_import: false } },
+  pro: { kind: "pro", name: "Pro", description: "Semua templat, domain sendiri, dua bahasa, dan statistik 1 tahun.", price: 249000, max_sites: null, sort: 1, months: 12, features: { ...FULL, storage_mb: 2048, csv_import: false } },
   agency: { kind: "agency", name: "Agensi", description: `Hingga ${AGENCY_SITES} situs Pro dalam satu akun, undang klien sebagai editor.`, price: 1490000, max_sites: AGENCY_SITES, sort: 2, features: { ...FULL, storage_mb: 5120, csv_import: true } },
   institution: { kind: "institution", name: "Institusi", description: `${INSTITUTION_SITES} situs siswa, impor daftar siswa dari CSV, dan merek institusi.`, price: 2500000, max_sites: INSTITUTION_SITES, sort: 3, features: { ...FULL, storage_mb: 5120, csv_import: true } },
 };
@@ -91,10 +95,10 @@ export function catalogFrom(rows) {
     })
     .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || a.price - b.price);
 }
-// "Pro selamanya" (or "Pro 1 tahun" for an old order) for a payment row { plan, period }.
+// "Pro 1 tahun" (v22: the order's own months), "Agensi selamanya", or an old order's period, for a payment row.
 export function paymentLabel(p = {}, list = catalogFrom()) {
   const plan = list.find((x) => x.id === (p.plan || planOf(p.period))) || DEFAULT_PLANS[planOf(p.period)];
-  return `${plan.name} ${PERIOD_LABEL[p.period] || p.period || ""}`.trim();
+  return `${plan.name} ${p.months ? durationLabel(p.months) : PERIOD_LABEL[p.period] || p.period || ""}`.trim();
 }
 // No free-forever plan: one 30-day trial per account with the trial package's features (trial_until, set by the SQL).
 export const TRIAL_DAYS = 30;

@@ -9,7 +9,7 @@ import templates from "../../data/templates";
 vi.mock("../../lib/supabase", () => ({ supabase: null }));
 
 const plans = [
-  { id: "pro", kind: "pro", name: "Pro", description: "x", price: 249000, active: true, sort: 1, updated_at: "2026-12-01T00:00:00Z" },
+  { id: "pro", kind: "pro", name: "Pro", description: "x", price: 249000, months: 12, active: true, sort: 1, updated_at: "2026-12-01T00:00:00Z" },
   { id: "institution", kind: "institution", name: "Institusi", description: "", price: 2500000, max_sites: 300, active: true, sort: 3, updated_at: "2026-12-01T00:00:00Z" },
 ];
 
@@ -21,11 +21,13 @@ test("prices tab edits a package, keeping its id, kind and visibility", async ()
   fireEvent.click(screen.getAllByRole("button", { name: /Ubah/ })[0]);
   expect(screen.getByLabelText("Jenis")).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Nama paket"), { target: { value: "Premium" } });
-  fireEvent.change(screen.getByLabelText("Harga sekali bayar (Rp)"), { target: { value: "399000" } });
+  fireEvent.change(screen.getByLabelText("Harga (Rp)"), { target: { value: "399000" } });
+  expect(screen.getByLabelText("Masa aktif (bulan)")).toHaveValue(12);
+  fireEvent.change(screen.getByLabelText("Masa aktif (bulan)"), { target: { value: "24" } });
   fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
   expect(await screen.findByText(/Tersimpan/)).toBeInTheDocument();
   const { p_features, ...args } = calls[0].args;
-  expect(args).toEqual({ p_id: "pro", p_kind: "pro", p_name: "Premium", p_description: "x", p_price: 399000, p_sites: null, p_active: true, p_sort: 1 });
+  expect(args).toEqual({ p_id: "pro", p_kind: "pro", p_name: "Premium", p_description: "x", p_price: 399000, p_sites: null, p_active: true, p_sort: 1, p_months: 24 });
   expect(p_features).toEqual(featuresOf(DEFAULT_PLANS.pro.features)); // a row without features gets Pro's
   expect(onSaved).toHaveBeenCalled();
 });
@@ -52,11 +54,11 @@ test("prices tab adds a package with an id from its name, and hides one after co
   fireEvent.click(screen.getByRole("button", { name: /Tambah paket/ }));
   fireEvent.change(screen.getByLabelText("Nama paket"), { target: { value: "Agensi Besar" } });
   fireEvent.change(screen.getByLabelText("Jenis"), { target: { value: "agency" } });
-  fireEvent.change(screen.getByLabelText("Harga sekali bayar (Rp)"), { target: { value: "2900000" } });
+  fireEvent.change(screen.getByLabelText("Harga (Rp)"), { target: { value: "2900000" } });
   fireEvent.change(screen.getByLabelText("Jumlah situs"), { target: { value: "25" } });
   fireEvent.click(screen.getAllByRole("button", { name: "Tambah paket" }).at(-1));
   expect(await screen.findByText("Paket Agensi Besar ditambahkan.")).toBeInTheDocument();
-  expect(calls[0].args).toMatchObject({ p_id: "agensi-besar", p_kind: "agency", p_price: 2900000, p_sites: 25, p_active: true });
+  expect(calls[0].args).toMatchObject({ p_id: "agensi-besar", p_kind: "agency", p_price: 2900000, p_sites: 25, p_active: true, p_months: 0 });
 
   fireEvent.click(screen.getAllByRole("button", { name: /Sembunyikan/ })[1]);
   await confirmDialog();
