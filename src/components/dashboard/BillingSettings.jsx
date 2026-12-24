@@ -6,7 +6,7 @@ import { cvTemplates } from "../CvPage";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { receiptHtml } from "../../lib/receipt";
 import { supabase } from "../../lib/supabase";
-import { AGENCY_SITES, FEATURE_FIELDS, isForever, planCard, paymentLabel, priceTerm, durationLabel, catalogFrom, isLive, isPro, rupiah, storageLabel } from "../../lib/plans";
+import { AGENCY_SITES, FEATURE_FIELDS, isForever, planCard, paymentLabel, priceTerm, durationLabel, catalogFrom, isLive, isPro, rupiah, storageLabel, TRIAL_DAYS } from "../../lib/plans";
 import { Panel, fmtDate } from "./ui";
 
 // SaaS: the site's package, the 30-day trial, buying or upgrading a package (paid once; an upgrade pays the
@@ -92,7 +92,7 @@ export default function BillingSettings({ notify, onChange }) {
     <>
       <Panel title="Paket Anda">
         <div className="domain-row">
-          <span className={`plan-badge ${pro ? "pro" : ""}`}><i className={`bi ${pro ? "bi-gem" : "bi-person"}`}></i> {pro ? current?.name || "Pro" : trial?.name || "Tanpa paket"}</span>
+          <span className={`plan-badge ${pro ? "pro" : ""}`}><i className={`bi ${pro ? "bi-gem" : "bi-person"}`}></i> {pro ? current?.name || "Pro" : trial?.name || "Trial"}</span>
           {pro && !forever && (
             <span className="text-muted fw-normal">
               {trialing ? "Masa coba" : "Aktif"} sampai {fmtDate(site.pro_until)}
@@ -102,7 +102,7 @@ export default function BillingSettings({ notify, onChange }) {
           {forever && <span className="text-muted fw-normal">aktif selamanya</span>}
           {!pro && isLive(site) && (
             <span className="text-muted fw-normal">
-              Masa coba tampil publik sampai {fmtDate(site.trial_until)}
+              Trial tampil publik sampai {fmtDate(site.trial_until)}
               {trialLeft <= 7 && <b className="text-danger"> · tinggal {trialLeft} hari</b>}
             </span>
           )}
@@ -110,7 +110,7 @@ export default function BillingSettings({ notify, onChange }) {
         {!isLive(site) && (
           <div className="trial-box">
             <div>
-              <strong>{site.pro_until ? `Paket berakhir ${fmtDate(site.pro_until)}` : "Situs belum tampil publik"}</strong>
+              <strong>{site.pro_until ? `Paket berakhir ${fmtDate(site.pro_until)}` : site.trial_until ? `Trial berakhir ${fmtDate(site.trial_until)}` : "Situs belum tampil publik"}</strong>
               <small>
                 {site.pro_until ? "Situs Anda tidak bisa dibuka publik sampai paket diperpanjang." : "Anda bisa menyusun situs dan melihat pratinjau."}{" "}
                 Pilih Starter atau Lite agar situs tampil di {ROOT_DOMAIN}/{site.slug}, atau Pro untuk memakai domain sendiri. Semua isi tetap tersimpan.
@@ -171,7 +171,7 @@ export default function BillingSettings({ notify, onChange }) {
                 {COMPARE.map(([k, label, type]) => (
                   <tr key={k}><td>{label}</td>{columns.map((c) => <td key={c.id}>{cell(c.features, k, type)}</td>)}</tr>
                 ))}
-                <tr><td>Situs tampil publik</td>{columns.map((c) => <td key={c.id}>{c.kind === "trial" ? "Tidak" : durationLabel(c.months).replace(/^./, (x) => x.toUpperCase())}</td>)}</tr>
+                <tr><td>Situs tampil publik</td>{columns.map((c) => <td key={c.id}>{c.kind === "trial" ? `${TRIAL_DAYS} hari` : durationLabel(c.months).replace(/^./, (x) => x.toUpperCase())}</td>)}</tr>
               </tbody>
             </table>
           </div>

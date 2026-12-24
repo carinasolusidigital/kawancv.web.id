@@ -119,6 +119,7 @@ test("a card lists only what it adds to the package it covers", () => {
   const counts = { templates: 22, cvTemplates: 9, root: "kawancv.web.id" };
   expect(planCard(list, starter, counts)).toEqual({ base: null, lines: ["Situs tampil publik di kawancv.web.id/nama", ...featureLines(starter.features, counts)] });
   expect(planCard(list, lite, counts).base).toBe(starter);
+  expect(planCard(list, trial, counts)).toEqual({ base: null, lines: ["Situs tampil publik 30 hari di kawancv.web.id/nama", ...featureLines(trial.features, counts)] }); // v28
   expect(planCard(list, pro, { templates: 22, cvTemplates: 9, root: "kawancv.web.id" })).toMatchObject({ base: lite, lines: ["Domain sendiri (namaanda.com)"] });
   // a cheaper package with less storage than Pro does not claim "Semua di Pro"
   const small = { ...pro, id: "kecil", features: { ...pro.features, storage_mb: 512 } };

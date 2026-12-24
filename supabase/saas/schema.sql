@@ -64,12 +64,8 @@ language plpgsql security definer set search_path = public as $$
 declare t timestamptz;
 begin
   insert into public.trial_starts (user_id) values (new.owner_id) on conflict do nothing;
-  -- v25: no public trial any more (a free site is not public until Lite/Pro); accounts started before v25 keep their 30 days.
-  -- cvcms_migrations is created further down this file: to_regclass keeps the first run of the file working.
-  select started_at + case when to_regclass('public.cvcms_migrations') is null
-                             or started_at < coalesce((select m.done_at from public.cvcms_migrations m where m.name = 'v25-free'), 'infinity')
-                           then interval '30 days' else interval '0' end
-    into t from public.trial_starts where user_id = new.owner_id;
+  -- v28: one 30-day public trial per account (the trial row's features, = Starter's), from the account's first site.
+  select started_at + interval '30 days' into t from public.trial_starts where user_id = new.owner_id;
   new.trial_until := t;
   return new;
 end $$;
@@ -1785,5 +1781,36 @@ do $$ begin
   end if;
 end $$;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 27 $$;
+-- v28: the 30-day trial is back, public, with Starter's features. Accounts started after v25 that never had a
+-- package (no paid order, no Agency, no site ever on a package) get theirs from now. Returns how many accounts.
+create or replace function public.cvcms_grant_trial() returns int
+language plpgsql security definer set search_path = public as $$
+declare cut timestamptz := (select done_at from public.cvcms_migrations where name = 'v25-free'); n int;
+begin
+  if cut is null then return 0; end if;
+  with fresh as (
+    select t.user_id from public.trial_starts t
+     where t.started_at >= cut
+       and not exists (select 1 from public.agencies a where a.user_id = t.user_id)
+       and not exists (select 1 from public.sites s where s.owner_id = t.user_id and (s.plan <> 'free' or s.pro_until is not null))
+       and not exists (select 1 from public.payments p join public.sites s on s.id = p.site_id where s.owner_id = t.user_id and p.status = 'paid')
+  ), moved as (
+    update public.trial_starts t set started_at = now() from fresh f where t.user_id = f.user_id returning t.user_id
+  ), sites as (
+    update public.sites s set trial_until = now() + interval '30 days' from moved m where s.owner_id = m.user_id returning 1
+  )
+  select count(*) into n from moved;
+  return n;
+end $$;
+revoke all on function public.cvcms_grant_trial() from public, anon, authenticated;
+do $$ begin
+  if not exists (select 1 from public.cvcms_migrations where name = 'v28-trial') then
+    perform public.cvcms_grant_trial();
+    update public.plan_catalog set name = 'Trial', description = 'Coba 30 hari: situs tampil publik dengan fitur Starter. Setelah itu pilih paket agar tetap tampil.'
+     where id = 'trial';
+    insert into public.cvcms_migrations (name) values ('v28-trial');
+  end if;
+end $$;
+
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 28 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

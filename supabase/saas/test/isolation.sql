@@ -18,12 +18,10 @@ select t_ok((select price = 50000 and months = 12 and kind = 'pro' and features 
   'v25: Lite is Rp50.000 for 12 months, without its own domain');
 select t_ok((select price = 100000 and months = 12 and features ->> 'domain' = 'true' and sort = 3 from public.plan_catalog where id = 'pro'),
   'v25: Pro is Rp100.000 for 12 months, with its own domain');
-select t_ok((select name = 'Tanpa paket' from public.plan_catalog where id = 'trial'), 'v27: the base package (before buying) is called Tanpa paket');
+select t_ok((select name = 'Trial' from public.plan_catalog where id = 'trial'), 'v28: the base package is the 30-day Trial');
 select t_ok((select kind = 'pro' and price = 25000 and months = 6 and active and sort = 1 and features = (select features from public.plan_catalog where id = 'trial')
                from public.plan_catalog where id = 'starter'), 'v27: Starter is Rp25.000 for 6 months with the basic features');
 select t_ok((select array_agg(name order by sort) from public.plan_catalog where kind = 'pro') = array['Starter', 'Lite', 'Pro'], 'v27: Starter, Lite, Pro in that order');
--- The accounts below count as started before v25, so they keep the old 30-day public trial; the v25 test at the end moves the cut-off back.
-update public.cvcms_migrations set done_at = now() + interval '1 day' where name = 'v25-free';
 
 -- ---------- Creating sites ----------
 set role authenticated;
@@ -1249,19 +1247,32 @@ select t_ok((select count(*) from public.site_messages) = 0 and (select count(*)
   'deleting a site removes its messages, visits and reports');
 select t_ok((select count(*) from public.payments where site_id is null) = 2, 'payment records are kept (tax) without the site');
 
--- v25: an account started after the change gets no public trial: its site is not public until Lite or Pro.
-update public.cvcms_migrations set done_at = now() - interval '1 second' where name = 'v25-free';
+-- v28: a new account is public for 30 days with the trial (= Starter) features; after that not until it buys a package.
 insert into auth.users (id, email) values ('ffffffff-0000-0000-0000-000000000006', 'fajar@contoh.com');
 set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"ffffffff-0000-0000-0000-000000000006"}', false);
 insert into public.sites (slug) values ('fajar');
 reset role;
 update public.sites set published = '{"v": 1}', published_at = now() where slug = 'fajar';
-select t_ok((select not public.cvcms_live(plan, pro_until, trial_until) from public.sites where slug = 'fajar'), 'v25: a new free site is not live');
+select t_ok((select trial_until between now() + interval '29 days 23 hours' and now() + interval '30 days 1 hour' from public.sites where slug = 'fajar'), 'v28: a new site gets 30 days');
+select t_ok((select public.cvcms_site_features(id) = (select features from public.plan_catalog where id = 'starter') from public.sites where slug = 'fajar'), 'v28: the trial has Starter''s features');
 set role anon;
-select t_ok((select count(*) from public.get_public_site('fajar')) = 0, 'v25: visitors cannot open a free site');
+select t_ok((select count(*) from public.get_public_site('fajar')) = 1, 'v28: visitors can open a site in its trial');
 reset role;
-select t_ok((select count(*) from public.cvcms_due_reminders() where subject = 'fajar') = 0, 'v25: no trial reminder for a free site');
+update public.sites set trial_until = now() - interval '1 second' where slug = 'fajar';
+set role anon;
+select t_ok((select count(*) from public.get_public_site('fajar')) = 0, 'v28: visitors cannot open it after the trial');
+reset role;
+select t_ok((select count(*) from public.cvcms_due_reminders() where subject = 'fajar') = 0, 'v28: no trial reminder after the trial');
+-- v28: an account started after v25 that never had a package gets 30 days from now, once; one that paid does not.
+update public.cvcms_migrations set done_at = now() - interval '1 day' where name = 'v25-free';
+update public.trial_starts set started_at = now() - interval '2 hours' where user_id = 'ffffffff-0000-0000-0000-000000000006';
+select t_ok(public.cvcms_grant_trial() >= 1, 'v28: unpaid accounts since v25 are counted');
+select t_ok((select trial_until > now() + interval '29 days 23 hours' from public.sites where slug = 'fajar'), 'v28: an unpaid account since v25 gets its trial from now');
+update public.trial_starts set started_at = now() - interval '2 hours' where user_id = (select owner_id from public.sites where slug = 'andi');
+update public.sites set trial_until = now() - interval '1 second' where slug = 'andi';
+select public.cvcms_grant_trial();
+select t_ok((select trial_until < now() from public.sites where slug = 'andi'), 'v28: an account that paid gets no new trial');
 update public.sites set plan = 'pro', package = 'lite', pro_until = now() + interval '12 months' where slug = 'fajar';
 set role anon;
 select t_ok((select count(*) from public.get_public_site('fajar')) = 1, 'v25: on Lite the site is public');

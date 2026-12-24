@@ -40,7 +40,7 @@ vi.mock("../lib/supabase", () => {
       from: (t) => (t === "sites" ? sitesQuery() : anyQuery()),
       rpc: (name, args) => {
         rpcs.push(name);
-        if (name === "cvcms_saas_version") return ok(27);
+        if (name === "cvcms_saas_version") return ok(28);
         if (name === "publish_site") return ok("2026-01-02T00:00:00Z");
         return ok(null);
       },
@@ -104,8 +104,8 @@ test("new SaaS user: address, template, profile, published, then the editor", as
   // Plan menu: the 30-day trial is running; there is no separate Pro trial to start.
   fireEvent.click(screen.getByRole("button", { name: "Lihat paket" }));
   expect(await screen.findByRole("heading", { name: "Paket Anda" })).toBeInTheDocument();
-  expect(screen.getByText(/Masa coba tampil publik sampai/)).toBeInTheDocument();
-  expect(screen.queryByText(/Situs belum tampil publik/)).toBeNull();
+  expect(screen.getByText(/Trial tampil publik sampai/)).toBeInTheDocument();
+  expect(screen.queryByText(/Trial berakhir/)).toBeNull();
 
   // Account menu: delete needs the slug typed exactly.
   fireEvent.click(screen.getAllByRole("button", { name: /^Akun/ })[0]);
@@ -123,7 +123,7 @@ test("trial over: the dashboard says the site is offline; on Pro the domain form
   const { unmount } = render(<Dashboard />);
   expect(await screen.findByText(/Belum tampil publik/)).toBeInTheDocument();
   fireEvent.click(screen.getAllByRole("button", { name: /^Paket/ })[0]);
-  expect(await screen.findByText(/Situs belum tampil publik/)).toBeInTheDocument();
+  expect(await screen.findByText(/Trial berakhir/)).toBeInTheDocument();
   unmount();
 
   mySite = { ...mySite, plan: "pro", pro_until: new Date(Date.now() + 30 * 864e5).toISOString() };

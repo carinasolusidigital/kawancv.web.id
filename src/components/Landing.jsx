@@ -4,7 +4,7 @@ import { listShowcase, loadAccess, planCatalog, shownTemplateCount } from "../li
 import { dashboardUrl, siteUrl } from "../lib/tenant";
 import templates, { getTemplate } from "../data/templates";
 import { cvTemplates } from "./CvPage";
-import { catalogFrom, durationLabel, planCard, priceTerm, rupiah } from "../lib/plans";
+import { catalogFrom, durationLabel, planCard, priceTerm, rupiah, TRIAL_DAYS } from "../lib/plans";
 
 // SaaS: marketing page on the root domain (no site lives there).
 const root = ROOT_DOMAIN || "kawancv.web.id";
@@ -54,7 +54,7 @@ const featureList = (nTpl) => [
 ];
 
 const faqs = [
-  ["Berapa biayanya?", "Daftar, menyusun situs, dan melihat pratinjaunya tidak dipungut biaya. Agar situs bisa dibuka publik, pilih Starter (fitur dasar, 6 bulan), Lite (semua fitur, 1 tahun), atau Pro bila ingin memakai domain sendiri. Isi Anda tidak pernah dihapus."],
+  ["Berapa biayanya?", `Setiap akun baru mendapat Trial ${TRIAL_DAYS} hari: situs tampil publik dengan fitur Starter, tanpa kartu. Setelah itu, agar situs tetap tampil, pilih Starter (fitur dasar, 6 bulan), Lite (semua fitur, 1 tahun), atau Pro bila ingin memakai domain sendiri. Menyusun dan melihat pratinjau tetap tanpa biaya, dan isi Anda tidak pernah dihapus.`],
   ["Apa beda Lite dan Pro?", "Keduanya membuat situs tampil publik dengan semua templat dan fitur. Pro menambahkan domain sendiri dan sudah termasuk gratis satu domain .my.id, misalnya namaanda.my.id, yang kami daftarkan untuk Anda selama Pro aktif. Domain lain seperti namaanda.com juga bisa dihubungkan. Anda bisa naik dari Lite ke Pro kapan saja dan hanya membayar selisihnya."],
   ["Bagaimana cara bayar?", "Sekali bayar, paket aktif 1 tahun, tanpa tagihan otomatis; perpanjang sendiri bila ingin lanjut. Bayar lewat Midtrans (QRIS, Virtual Account, e-wallet) atau transfer manual. Setelah masa aktif habis, situs tidak bisa dibuka publik sampai Anda memperpanjang, tetapi isinya tidak dihapus."],
   ["Apakah saya perlu bisa coding?", "Tidak. Semua diisi lewat formulir di dasbor, lalu klik Terbitkan."],
@@ -92,8 +92,8 @@ function Showcase() {
 export default function Landing() {
   const [catalog, setCatalog] = useState(catalogFrom);
   const [nTpl, setNTpl] = useState(templates.length); // v21: released templates only, once the flags are read
-  // v27: cards for one person (Starter, Lite, Pro); Agency and Institution as a line under them.
-  const cards = catalog.filter((x) => x.active && x.kind === "pro");
+  // v28: cards for one person (Trial, Starter, Lite, Pro); Agency and Institution as a line under them.
+  const cards = catalog.filter((x) => x.active && (x.kind === "trial" || x.kind === "pro"));
   const teams = catalog.filter((x) => x.active && (x.kind === "agency" || x.kind === "institution"));
   const counts = { templates: nTpl, cvTemplates: cvTemplates.length, root };
   const price = (x) => <>{rupiah(x.price)}<small>{x.months === 12 ? " per tahun" : x.months ? ` / ${durationLabel(x.months)}` : " sekali bayar"}</small></>;
@@ -108,11 +108,11 @@ export default function Landing() {
       <main>
         <section className="lp-hero">
           <div className="lp-wrap">
-            <span className="lp-pill"><i className="bi bi-lightning-charge-fill"></i> Sekali bayar · tanpa langganan</span>
+            <span className="lp-pill"><i className="bi bi-lightning-charge-fill"></i> Coba gratis {TRIAL_DAYS} hari · tanpa kartu</span>
             <h1>Situs CV dan portofolio Anda, siap tayang dalam 5 menit</h1>
             <p>Pilih templat sesuai profesi, isi profil, lalu bagikan satu tautan ke perekrut. CV PDF siap unduh sudah termasuk.</p>
             <div className="lp-actions">
-              <a href={`${appHref()}?daftar=1`} className="lp-btn">Mulai sekarang <i className="bi bi-arrow-right"></i></a>
+              <a href={`${appHref()}?daftar=1`} className="lp-btn">Coba gratis {TRIAL_DAYS} hari <i className="bi bi-arrow-right"></i></a>
               <a href="#cara" className="lp-btn ghost">Lihat caranya</a>
             </div>
             <div className="lp-url" aria-hidden="true">
@@ -159,15 +159,15 @@ export default function Landing() {
                 return (
                   <div key={x.id} className={`lp-plan ${featured ? "featured" : ""}`}>
                     <h3>{x.name}</h3>
-                    <div className="lp-price">{price(x)}</div>
-                    <p className="lp-muted">{x.months ? `Aktif ${durationLabel(x.months)}, tanpa tagihan otomatis` : "Aktif selamanya, tanpa langganan"}</p>
+                    <div className="lp-price">{x.kind === "trial" ? <>Rp0<small> / {TRIAL_DAYS} hari</small></> : price(x)}</div>
+                    <p className="lp-muted">{x.kind === "trial" ? "Sekali per akun, tanpa kartu" : x.months ? `Aktif ${durationLabel(x.months)}, tanpa tagihan otomatis` : "Aktif selamanya, tanpa langganan"}</p>
                     {x.description && <p className="lp-muted">{x.description}</p>}
                     {base && <p className="lp-plus">Semua di {base.name}, plus:</p>}
                     <ul>
                       {lines.map((l) => <li key={l}><i className="bi bi-check2"></i> {l}</li>)}
                     </ul>
                     <a href={`${appHref()}?daftar=1`} className={`lp-btn w-100 ${featured ? "" : "ghost"}`}>
-                      {`Mulai dengan ${x.name}`}
+                      {x.kind === "trial" ? `Coba gratis ${TRIAL_DAYS} hari` : `Mulai dengan ${x.name}`}
                     </a>
                   </div>
                 );
