@@ -1779,15 +1779,18 @@ body[data-preview] .reveal { opacity: 1; transform: none; }
 .lp-site-initial { display: grid; place-items: center; font-size: 28px; font-weight: 800; color: #fff; background: linear-gradient(135deg, var(--lp), var(--lp2)); }
 .lp-site b { color: var(--ink); }
 .lp-site small { font-size: 12px; }
-.lp-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 360px)); justify-content: center; gap: 20px; }
-.lp-plan { padding: 28px; border-radius: 18px; border: 1px solid var(--line); background: #fff; }
+.lp-plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+@media (max-width: 991px) { .lp-plans { grid-template-columns: minmax(0, 420px); justify-content: center; } }
+.lp-plan { padding: 28px; border-radius: 18px; border: 1px solid var(--line); background: #fff; display: flex; flex-direction: column; }
+.lp-plan > .lp-btn { margin-top: auto; } /* buttons line up at the bottom of the row */
 .lp-plan.featured { border: 2px solid var(--lp); box-shadow: 0 20px 40px rgba(79, 70, 229, 0.12); }
 .lp-plan h3 { font-size: 20px; font-weight: 800; color: var(--ink); }
 .lp-price { font-size: 36px; font-weight: 800; color: var(--ink); margin: 4px 0 16px; }
 .lp-price small { font-size: 16px; font-weight: 600; color: var(--muted); }
 .lp-price + .lp-muted { margin: -14px 0 16px; }
 .lp-plan ul { list-style: none; padding: 0; margin: 0 0 20px; display: grid; gap: 10px; }
-.lp-plan li i { color: #16a34a; margin-right: 6px; }
+.lp-plan li { display: flex; gap: 8px; }
+.lp-plan li i { color: #16a34a; flex: none; }
 .lp-faq { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; margin-bottom: 12px; }
 .lp-faq summary { font-weight: 700; color: var(--ink); cursor: pointer; }
 .lp-faq p { margin: 10px 0 0; color: var(--muted); }
