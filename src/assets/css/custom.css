@@ -1855,5 +1855,34 @@ body[data-preview] .reveal { opacity: 1; transform: none; }
 /* Landing: a lone last feature card spans the row instead of hanging under the first column. */
 @media (min-width: 992px) { .lp-grid > .lp-card:last-child:nth-child(3n + 1) { grid-column: 1 / -1; } }
 /* The public site's `section { padding: 88px 0; overflow: hidden }` must not reach the dashboards. */
-.dash section { padding: 0; overflow: visible; }
+.dash section:not(.panel) { padding: 0; overflow: visible; }
+/* Phones (mobile audit Des 2026). */
+@media (max-width: 575px) {
+  /* iOS Safari zooms into any field under 16px. */
+  .dash .form-control, .dash .form-select, .dash .form-control-sm, .dash .form-select-sm { font-size: 16px; }
+  /* Finger-sized targets (~40px). */
+  .dash .btn { min-height: 40px; }
+  .dash .btn-light:has(> i:only-child), .dash-nav button { min-width: 40px; }
+  .dropzone-clear { width: 36px; height: 36px; }
+  .form-switch .form-check-input { width: 2.6em; height: 1.4em; }
+  /* Menu gets its own row with a fade, so it is clear that it scrolls. */
+  .dash-side { flex-wrap: wrap; overflow-x: visible; }
+  .dash-nav { order: 10; flex: 1 0 100%; padding-right: 24px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+  /* Readable small text. */
+  .dash .table th, .op .table thead th, .quick-group h3, .template-badge, .nav-group-label { font-size: 12px; }
+  /* Wide tables: first column stays put while the rest scrolls. */
+  .plan-table th:first-child, .plan-table td:first-child, .op .table th:first-child, .op .table td:first-child { position: sticky; left: 0; z-index: 1; background: #fff; box-shadow: 1px 0 0 #e8ebf3; }
+  .plan-table td:not(:first-child), .plan-table th { white-space: nowrap; }
+  .op .table thead th:first-child { background: #f8fafc; z-index: 2; }
+  .plan-table td:first-child { min-width: 128px; }
+}
+.input-toggle { min-width: 40px; }
+.login-switch, .login-back { padding-block: 10px; }
+.login-back { margin-top: 6px; }
+.login-switch { margin-top: 4px; }
+.lp-login { display: inline-block; padding: 10px 4px; }
+.lp-footer nav a { display: inline-block; padding: 10px 0; }
+/* The price unit sits on its own line instead of breaking mid-phrase. */
+.lp-price small { display: block; margin-top: 2px; }
+.visit-empty { min-height: 0; padding: 22px 16px; border-radius: 12px; background: #f8fafc; color: var(--muted); font-size: 14px; text-align: center; margin: 12px 0 0; }
 .op .table td.small { white-space: nowrap; }

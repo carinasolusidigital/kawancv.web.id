@@ -29,11 +29,15 @@ function Visits() {
         <span><strong>{week}</strong> 7 hari</span>
         <span><strong>{last[last.length - 1].count}</strong> hari ini</span>
       </div>
-      <div className="visit-chart" role="img" aria-label={`Kunjungan 30 hari terakhir: total ${total}`}>
-        {last.map((d) => (
-          <span key={d.day} title={`${d.day}: ${d.count}`} style={{ height: `${(d.count / max) * 100}%` }}></span>
-        ))}
-      </div>
+      {total ? (
+        <div className="visit-chart" role="img" aria-label={`Kunjungan 30 hari terakhir: total ${total}`}>
+          {last.map((d) => (
+            <span key={d.day} title={`${d.day}: ${d.count}`} style={{ height: `${(d.count / max) * 100}%` }}></span>
+          ))}
+        </div>
+      ) : (
+        <p className="visit-empty">Belum ada kunjungan dalam 30 hari terakhir. Bagikan tautan situs Anda agar mulai dikunjungi.</p>
+      )}
       {isSaas && <Events pro={year} />}
       {isSaas && days <= 7 && <p className="text-muted small mt-2 mb-0">Paket Anda menyimpan statistik {days} hari terakhir. Paket yang lebih lengkap: lebih lama dan sumber kunjungan.</p>}
     </>

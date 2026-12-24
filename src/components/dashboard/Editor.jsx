@@ -44,6 +44,10 @@ export default function Editor({ session, onAddSite }) {
   const [agency, setAgency] = useState(null); // SaaS: running Agency/Institution plan, or null
   const [managedBy, setManagedBy] = useState(""); // SaaS editors: the managing agency's white-label name
   const [publishing, setPublishing] = useState(false);
+  // Phones: the top menu scrolls sideways; keep the current page's icon in view.
+  useEffect(() => {
+    document.querySelector(".dash-nav .active")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [active]);
 
   useEffect(() => {
     if (supabase) countUnread().then(setUnread);
