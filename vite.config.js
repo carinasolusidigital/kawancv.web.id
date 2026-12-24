@@ -11,6 +11,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
+    exclude: ["**/node_modules/**", "e2e/**"], // e2e/ is Playwright (pnpm run test:visual)
     setupFiles: fileURLToPath(new URL("./src/setupTests.js", import.meta.url)), // a relative path resolved against the parent repo when this one sat inside it,
   },
 });

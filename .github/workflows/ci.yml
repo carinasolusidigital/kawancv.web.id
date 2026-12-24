@@ -1,4 +1,4 @@
-# Every push and pull request: unit tests, the SaaS tenant-isolation tests on a throwaway Postgres,
+# Every push and pull request: lint, unit tests, the SaaS tenant-isolation tests on a throwaway Postgres,
 # both builds, and a check that no server secret name ends up in the browser bundle.
 name: CI
 on:
@@ -19,6 +19,9 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+
+      - name: Lint (rules of hooks)
+        run: pnpm run lint
 
       - name: Unit tests
         run: pnpm test
@@ -44,3 +47,28 @@ jobs:
               echo "::error::Nama rahasia server ikut ke bundle browser ($edition)"; exit 1
             fi
           done
+
+  # Screenshots of key pages on a phone and a laptop, compared with e2e/visual.spec.js-snapshots/.
+  # Same image as `pnpm run test:visual`, so baselines made locally match CI pixel for pixel.
+  visual:
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - name: Visual tests
+        run: pnpm exec playwright test
+        env:
+          CI: "1"
+      - name: Upload diff report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7

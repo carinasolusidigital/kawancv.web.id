@@ -30,3 +30,7 @@ yarn-error.log*
 
 # Real keys live in Vercel, never in git
 .env.production
+
+# Playwright output
+/test-results
+/playwright-report

@@ -1,0 +1,56 @@
+// Visual tests only: a fake Supabase client, so every page renders the same data without a backend.
+// URL switches: ?keluar (signed out), ?baru (no site yet), ?peran=operator (admin), ?tpl= / ?cvt= (public site and CV template).
+import defaultContent from "../src/data/defaultContent";
+
+const now = "2026-12-01T08:15:00.000Z";
+const params = () => new URLSearchParams(location.search);
+const site = {
+  id: "11111111-2222-3333-4444-555555555555", owner_id: "u1", slug: "andi", custom_domain: null, domain_verified_at: null, plan: "pro", pro_until: null,
+  trial_used_at: null, trial_until: "2026-12-20T00:00:00.000Z", status: "active", published_at: now, updated_at: now, showcase: false, showcase_ok: false,
+  notify_email: true, draft: defaultContent, published: defaultContent,
+};
+const rows = {
+  admin_metrics: [{ users: 128, signups_7d: 14, sites: 131, published: 97, active_7d: 41, pro: 36, agencies: 3, revenue_30d: 8940000, cv_clicks_30d: 312, visits_30d: 5210, ai_requests_30d: 640 }],
+  admin_users: [
+    { user_id: "u1", email: "andi@contoh.com", signed_up_at: now, last_sign_in_at: now, sites: 1, paid_sites: 1, paid_total: 249000, agency_until: null, role: "", package: "pro" },
+    { user_id: "u2", email: "tester@contoh.com", signed_up_at: now, last_sign_in_at: now, sites: 1, paid_sites: 0, paid_total: 0, agency_until: null, role: "tester", package: "trial" },
+  ],
+  admin_revenue: [{ month: "2026-12-01", paid: 12, revenue: 2988000 }],
+};
+
+// Every call returns a promise that also has .abortSignal(), like the real query builder.
+const ok = (data) => Object.assign(Promise.resolve({ data, error: null, count: Array.isArray(data) ? data.length : 0 }), { abortSignal() { return this; } });
+
+function query(table) {
+  const data = table === "sites" ? (params().has("baru") ? [] : [site])
+    : table === "feature_flags" ? [{ key: "templates-2026-12", name: "Templat Desember 2026", description: "4 templat baru.", status: "all" }]
+    : [];
+  const q = new Proxy({}, { get: (_, p) => {
+    if (p === "then") return (a, b) => ok(data).then(a, b);
+    if (p === "single" || p === "maybeSingle") return () => ok(data[0] || null);
+    return () => q;
+  } });
+  return q;
+}
+
+function rpc(name) {
+  const u = params();
+  if (name === "get_public_site") {
+    return ok([{ id: site.id, data: { ...defaultContent, template: u.get("tpl") || defaultContent.template, settings: { ...defaultContent.settings, cvTemplate: u.get("cvt") || "ats" } } }]);
+  }
+  if (name === "cvcms_saas_version") return ok(21);
+  if (name === "my_role") return ok(u.get("peran") || "");
+  if (name === "site_plan") return ok([{ package: "pro", lifetime: true, credit: 249000, features: null }]);
+  return ok(rows[name] ?? (name.startsWith("admin_") || name.startsWith("list_") ? [] : null));
+}
+
+export const supabase = {
+  from: query,
+  rpc,
+  storage: { from: () => ({ list: () => ok([]), getPublicUrl: () => ({ data: { publicUrl: "" } }), upload: () => ok({}), remove: () => ok([]), createSignedUrl: () => ok({ signedUrl: "" }) }) },
+  auth: {
+    getSession: () => ok({ session: params().has("keluar") ? null : { access_token: "x", user: { id: "u1", email: "andi@contoh.com", app_metadata: { role: params().get("peran") || "" } } } }),
+    onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+    signOut: () => ok(null), signInWithPassword: () => ok({}), signUp: () => ok({}), resetPasswordForEmail: () => ok({}),
+  },
+};

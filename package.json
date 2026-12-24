@@ -18,13 +18,19 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:db": "sh scripts/test-saas-db.sh",
-    "smoke": "node scripts/smoke-saas.mjs"
+    "smoke": "node scripts/smoke-saas.mjs",
+    "lint": "eslint .",
+    "test:visual": "docker run --rm --ipc=host -e OWNER=\"$(id -u):$(id -g)\" -v \"$PWD\":/work -v /work/node_modules -w /work mcr.microsoft.com/playwright:v1.66.1-noble sh -c 'npx -y pnpm@12.30.1 install --frozen-lockfile >/dev/null && npx -y pnpm@12.30.1 exec playwright test; s=$?; chown -R \"$OWNER\" e2e test-results playwright-report 2>/dev/null; exit $s'",
+    "test:visual:update": "docker run --rm --ipc=host -e OWNER=\"$(id -u):$(id -g)\" -v \"$PWD\":/work -v /work/node_modules -w /work mcr.microsoft.com/playwright:v1.66.1-noble sh -c 'npx -y pnpm@12.30.1 install --frozen-lockfile >/dev/null && npx -y pnpm@12.30.1 exec playwright test --update-snapshots; s=$?; chown -R \"$OWNER\" e2e test-results playwright-report 2>/dev/null; exit $s'"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@testing-library/dom": "^10",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16",
     "@vitejs/plugin-react": "^6",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "jsdom": "^31",
     "vite": "^8",
     "vitest": "^5"
