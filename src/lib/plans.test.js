@@ -117,3 +117,17 @@ test("a card lists only what it adds to the package it covers", () => {
   expect(planBase([trial, pro, small], small)).toBe(trial);
   expect(covers({ ai_quota: 100, ai_per: "month" }, { ai_quota: 5, ai_per: "day" })).toBe(false); // 100/month < 150/month
 });
+
+test("production's catalog after v26 ('pro' row is Lite, Pro is 'pro-domain'): Pro is a card on top of Lite", () => {
+  const lite = { ...DEFAULT_PLANS.pro.features, domain: false };
+  const list = catalogFrom([
+    { id: "trial", kind: "trial", name: "Gratis", price: 0, active: true, sort: 0, features: TRIAL_FEATURES },
+    { id: "pro", kind: "pro", name: "Lite", price: 50000, active: true, sort: 1, months: 12, features: lite },
+    { id: "pro-domain", kind: "pro", name: "Pro", price: 100000, active: true, sort: 2, months: 12, features: { ...lite, domain: true } },
+    { id: "agency", kind: "agency", name: "Agensi", price: 1490000, max_sites: 10, active: false, sort: 3 },
+  ]);
+  const cards = list.filter((x) => x.active && (x.kind === "trial" || x.kind === "pro")).map((x) => x.name);
+  expect(cards).toEqual(["Gratis", "Lite", "Pro"]);
+  const pro = list.find((x) => x.id === "pro-domain");
+  expect(planCard(list, pro, { templates: 22, cvTemplates: 9, root: "kawancv.web.id" })).toMatchObject({ base: { name: "Lite" }, lines: ["Domain sendiri (namaanda.com)"] });
+});

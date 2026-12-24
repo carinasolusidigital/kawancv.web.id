@@ -1732,5 +1732,38 @@ begin
   end if;
 end $$;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 25 $$;
+-- v26: a catalog where the 'pro' row had been renamed Lite (so v25 reused it as Lite) has no one-site package called Pro:
+-- add it (Lite's features + own domain), keeping the 'pro' row and its buyers on Lite. An Agency row renamed "Pro" goes
+-- back to Agensi, hidden (its buyers stay active). Returns whether Pro was added.
+create or replace function public.cvcms_restore_pro() returns boolean
+language plpgsql security definer set search_path = public as $$
+declare added boolean := false;
+begin
+  if not exists (select 1 from public.plan_catalog where kind = 'pro' and lower(btrim(name)) = 'pro') then
+    insert into public.plan_catalog (id, kind, name, description, price, max_sites, active, sort, features, months)
+    select 'pro-domain', 'pro', 'Pro', 'Semua fitur Lite ditambah domain sendiri, termasuk gratis domain namaanda.my.id selama Pro aktif.',
+           100000, null, true, 2, coalesce(l.features, '{}') || '{"domain": true}', 12
+      from (select features from public.plan_catalog where kind = 'pro' and lower(btrim(name)) = 'lite' order by sort limit 1) l
+     right join (select 1) one on true
+    on conflict (id) do nothing;
+    added := found;
+  end if;
+  -- v25 gave the row renamed Lite Pro's description.
+  update public.plan_catalog set description = 'Situs tampil publik dengan semua templat dan fitur, tanpa domain sendiri.'
+   where kind = 'pro' and lower(btrim(name)) = 'lite' and description like 'Semua fitur Lite%';
+  update public.plan_catalog
+     set name = 'Agensi', price = 1490000, active = false,
+         description = 'Hingga 10 situs Pro dalam satu akun, undang klien sebagai editor.'
+   where kind = 'agency' and lower(btrim(name)) = 'pro';
+  return added;
+end $$;
+revoke all on function public.cvcms_restore_pro() from public, anon, authenticated;
+do $$ begin
+  if not exists (select 1 from public.cvcms_migrations where name = 'v26-pro') then
+    perform public.cvcms_restore_pro();
+    insert into public.cvcms_migrations (name) values ('v26-pro');
+  end if;
+end $$;
+
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 26 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

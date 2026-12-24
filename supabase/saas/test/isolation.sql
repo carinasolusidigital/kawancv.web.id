@@ -1265,4 +1265,14 @@ select t_ok((select count(*) from public.get_public_site('fajar')) = 1, 'v25: on
 reset role;
 select t_ok((select public.cvcms_site_features(id) ->> 'domain' = 'false' from public.sites where slug = 'fajar'), 'v25: Lite has no own domain');
 
+-- v26: a catalog like production's (the 'pro' row renamed Lite, Agency renamed "Pro" at Rp49.000) gets a real Pro back.
+update public.plan_catalog set name = 'Lite', features = features || '{"domain": false}', description = 'Semua fitur Lite ditambah domain sendiri (namaanda.com).' where id = 'pro';
+update public.plan_catalog set name = 'Pro', price = 49000 where id = 'agency';
+select t_ok(public.cvcms_restore_pro(), 'v26: a missing one-site Pro is added');
+select t_ok((select kind = 'pro' and price = 100000 and months = 12 and active and features ->> 'domain' = 'true' from public.plan_catalog where id = 'pro-domain'),
+  'v26: Pro is Rp100.000 for 12 months with its own domain');
+select t_ok((select name = 'Lite' and features ->> 'domain' = 'false' and description like 'Situs tampil publik%' from public.plan_catalog where id = 'pro'), 'v26: the row renamed Lite stays Lite, without a domain, with Lite''s description');
+select t_ok((select name = 'Agensi' and price = 1490000 and not active from public.plan_catalog where id = 'agency'), 'v26: Agency renamed Pro goes back to Agensi, hidden');
+select t_ok(not public.cvcms_restore_pro() and (select count(*) = 1 from public.plan_catalog where lower(name) = 'pro'), 'v26: running it again adds nothing');
+
 select 'ALL TENANT ISOLATION TESTS PASSED' as result;
