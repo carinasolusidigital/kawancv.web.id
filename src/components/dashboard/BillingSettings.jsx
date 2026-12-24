@@ -6,7 +6,7 @@ import { cvTemplates } from "../CvPage";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { receiptHtml } from "../../lib/receipt";
 import { supabase } from "../../lib/supabase";
-import { AGENCY_SITES, FEATURE_FIELDS, isForever, featureLines, planBase, paymentLabel, priceTerm, durationLabel, TRIAL_DAYS, catalogFrom, isLive, isPro, rupiah, storageLabel } from "../../lib/plans";
+import { AGENCY_SITES, FEATURE_FIELDS, isForever, planCard, paymentLabel, priceTerm, durationLabel, catalogFrom, isLive, isPro, rupiah, storageLabel } from "../../lib/plans";
 import { Panel, fmtDate } from "./ui";
 
 // SaaS: the site's package, the 30-day trial, buying or upgrading a package (paid once; an upgrade pays the
@@ -38,12 +38,8 @@ export default function BillingSettings({ notify, onChange }) {
   const current = plans.find((x) => x.id === site.package);
   const trial = plans.find((x) => x.kind === "trial");
   const offered = plans.filter((x) => x.active && x.kind !== "trial" && (x.id !== site.package || (x.months && !isForever(site.pro_until))) && (x.id === site.package || !credit || x.price > credit));
-  // Each card lists only what it adds to the package before it ("Semua di Pro, plus:").
-  const baseOf = (x) => planBase(plans.filter((p) => p.active), x);
-  const linesOf = (x) => {
-    const b = baseOf(x);
-    return featureLines(x.features, { sites: x.max_sites, ...counts() }, b && { features: b.features, sites: b.max_sites });
-  };
+  // Each card lists only what it adds to the package before it ("Semua di Lite, plus:").
+  const cardOf = (x) => planCard(plans, x, { ...counts(), root: ROOT_DOMAIN });
   const toPay = (x) => Math.max(x.price - creditFor(x), 1000);
   const [methods, setMethods] = useState([]);
   const [midtrans, setMidtrans] = useState(true);
@@ -96,7 +92,7 @@ export default function BillingSettings({ notify, onChange }) {
     <>
       <Panel title="Paket Anda">
         <div className="domain-row">
-          <span className={`plan-badge ${pro ? "pro" : ""}`}><i className={`bi ${pro ? "bi-gem" : "bi-person"}`}></i> {pro ? current?.name || "Pro" : trial?.name || "Masa coba"}</span>
+          <span className={`plan-badge ${pro ? "pro" : ""}`}><i className={`bi ${pro ? "bi-gem" : "bi-person"}`}></i> {pro ? current?.name || "Pro" : trial?.name || "Gratis"}</span>
           {pro && !forever && (
             <span className="text-muted fw-normal">
               {trialing ? "Masa coba" : "Aktif"} sampai {fmtDate(site.pro_until)}
@@ -106,7 +102,7 @@ export default function BillingSettings({ notify, onChange }) {
           {forever && <span className="text-muted fw-normal">aktif selamanya</span>}
           {!pro && isLive(site) && (
             <span className="text-muted fw-normal">
-              Gratis sampai {fmtDate(site.trial_until)}
+              Masa coba tampil publik sampai {fmtDate(site.trial_until)}
               {trialLeft <= 7 && <b className="text-danger"> · tinggal {trialLeft} hari</b>}
             </span>
           )}
@@ -114,8 +110,11 @@ export default function BillingSettings({ notify, onChange }) {
         {!isLive(site) && (
           <div className="trial-box">
             <div>
-              <strong>{site.pro_until ? `Paket berakhir ${fmtDate(site.pro_until)}` : `Masa coba ${TRIAL_DAYS} hari sudah habis`}</strong>
-              <small>Situs Anda tidak bisa dibuka publik. Semua isi tetap tersimpan dan langsung tampil lagi setelah Anda membeli paket.</small>
+              <strong>{site.pro_until ? `Paket berakhir ${fmtDate(site.pro_until)}` : "Situs belum tampil publik"}</strong>
+              <small>
+                {site.pro_until ? "Situs Anda tidak bisa dibuka publik sampai paket diperpanjang." : "Paket Gratis untuk menyusun situs dan melihat pratinjau."}{" "}
+                Pilih Lite agar situs tampil di {ROOT_DOMAIN}/{site.slug}, atau Pro untuk memakai domain sendiri. Semua isi tetap tersimpan.
+              </small>
             </div>
           </div>
         )}
@@ -146,9 +145,9 @@ export default function BillingSettings({ notify, onChange }) {
                 <small className="text-muted d-block mb-2">
                   {plan.kind === "institution" ? `${rupiah(Math.round(plan.price / plan.max_sites))}/siswa · ` : ""}{priceTerm(plan.months)}
                 </small>
-                {baseOf(plan) && <p className="small fw-semibold mb-1">Semua di {baseOf(plan).name}, plus:</p>}
+                {cardOf(plan).base && <p className="small fw-semibold mb-1">Semua di {cardOf(plan).base.name}, plus:</p>}
                 <ul className="pkg-features">
-                  {linesOf(plan).map((l) => <li key={l}><i className="bi bi-check2"></i> {l}</li>)}
+                  {cardOf(plan).lines.map((l) => <li key={l}><i className="bi bi-check2"></i> {l}</li>)}
                 </ul>
                 <Button className="btn-save w-100 mt-auto" onClick={() => buy(plan)} disabled={!!busy}>
                   {busy === plan.id ? <Spinner size="sm" /> : plan.id === site.package ? "Perpanjang paket ini" : credit ? "Naik ke paket ini" : "Beli paket ini"}
@@ -172,7 +171,7 @@ export default function BillingSettings({ notify, onChange }) {
                 {COMPARE.map(([k, label, type]) => (
                   <tr key={k}><td>{label}</td>{columns.map((c) => <td key={c.id}>{cell(c.features, k, type)}</td>)}</tr>
                 ))}
-                <tr><td>Situs tampil publik</td>{columns.map((c) => <td key={c.id}>{c.kind === "trial" ? `${TRIAL_DAYS} hari` : durationLabel(c.months).replace(/^./, (x) => x.toUpperCase())}</td>)}</tr>
+                <tr><td>Situs tampil publik</td>{columns.map((c) => <td key={c.id}>{c.kind === "trial" ? "Tidak" : durationLabel(c.months).replace(/^./, (x) => x.toUpperCase())}</td>)}</tr>
               </tbody>
             </table>
           </div>

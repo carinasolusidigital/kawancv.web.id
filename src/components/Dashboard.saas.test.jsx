@@ -40,7 +40,7 @@ vi.mock("../lib/supabase", () => {
       from: (t) => (t === "sites" ? sitesQuery() : anyQuery()),
       rpc: (name, args) => {
         rpcs.push(name);
-        if (name === "cvcms_saas_version") return ok(24);
+        if (name === "cvcms_saas_version") return ok(25);
         if (name === "publish_site") return ok("2026-01-02T00:00:00Z");
         return ok(null);
       },
@@ -97,15 +97,15 @@ test("new SaaS user: address, template, profile, published, then the editor", as
   fireEvent.click(screen.getAllByRole("button", { name: /^Templat/ })[0]);
   expect((await screen.findAllByText("Paket lain")).length).toBe(templates.length - 6); // 6 in the trial
   fireEvent.click(screen.getAllByRole("button", { name: /^Domain/ })[0]); // sidebar (Overview also has a shortcut)
-  expect(await screen.findByRole("heading", { name: "Alamat gratis" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Alamat situs" })).toBeInTheDocument();
   expect(screen.getAllByRole("link", { name: "kawancv.web.id/andipratama" }).length).toBeGreaterThan(0);
   expect(screen.getByText("Domain sendiri khusus Pro")).toBeInTheDocument();
 
   // Plan menu: the 30-day trial is running; there is no separate Pro trial to start.
   fireEvent.click(screen.getByRole("button", { name: "Lihat paket" }));
   expect(await screen.findByRole("heading", { name: "Paket Anda" })).toBeInTheDocument();
-  expect(screen.getByText(/Gratis sampai/)).toBeInTheDocument();
-  expect(screen.queryByText(/sudah habis/)).toBeNull();
+  expect(screen.getByText(/Masa coba tampil publik sampai/)).toBeInTheDocument();
+  expect(screen.queryByText(/Situs belum tampil publik/)).toBeNull();
 
   // Account menu: delete needs the slug typed exactly.
   fireEvent.click(screen.getAllByRole("button", { name: /^Akun/ })[0]);
@@ -121,15 +121,18 @@ test("trial over: the dashboard says the site is offline; on Pro the domain form
   mySite = { id: "site-1", owner_id: "user-1", slug: "andipratama", plan: "free", pro_until: null, trial_until: "2026-01-01T00:00:00Z",
     status: "active", published_at: "2026-01-02T00:00:00Z", updated_at: "2026-01-02T00:00:00Z" };
   const { unmount } = render(<Dashboard />);
-  expect(await screen.findByText(/situs tidak tampil publik/)).toBeInTheDocument();
+  expect(await screen.findByText(/Belum tampil publik/)).toBeInTheDocument();
   fireEvent.click(screen.getAllByRole("button", { name: /^Paket/ })[0]);
-  expect(await screen.findByText(/sudah habis/)).toBeInTheDocument();
+  expect(await screen.findByText(/Situs belum tampil publik/)).toBeInTheDocument();
   unmount();
 
   mySite = { ...mySite, plan: "pro", pro_until: new Date(Date.now() + 30 * 864e5).toISOString() };
   render(<Dashboard />);
   fireEvent.click((await screen.findAllByRole("button", { name: /^Domain/ }))[0]);
-  await screen.findByRole("heading", { name: "Alamat gratis" });
+  await screen.findByRole("heading", { name: "Alamat situs" });
+  // Pro includes a free .my.id domain: asked for by email (registered by hand)
+  expect(await screen.findByRole("button", { name: "Minta domain" })).toHaveAttribute("href", expect.stringContaining("mailto:halo@"));
+  expect(screen.getByText(/andipratama\.my\.id/)).toBeInTheDocument();
   const domain = screen.getByLabelText("Domain sendiri");
   fireEvent.change(domain, { target: { value: "andi.kawancv.web.id" } });
   expect(screen.getByRole("button", { name: /Hubungkan/ })).toBeDisabled();

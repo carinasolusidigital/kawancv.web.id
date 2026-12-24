@@ -13,6 +13,15 @@ insert into auth.users (id, email) values
   ('bbbbbbbb-0000-0000-0000-000000000002', 'budi@contoh.com');
 insert into auth.users (id, email, raw_app_meta_data) values ('cccccccc-0000-0000-0000-000000000003', 'op@contoh.com', '{"role": "operator"}');
 
+-- v25: the package line-up after the schema runs.
+select t_ok((select price = 50000 and months = 12 and kind = 'pro' and features ->> 'domain' = 'false' and sort = 1 from public.plan_catalog where id = 'lite'),
+  'v25: Lite is Rp50.000 for 12 months, without its own domain');
+select t_ok((select price = 100000 and months = 12 and features ->> 'domain' = 'true' and sort = 2 from public.plan_catalog where id = 'pro'),
+  'v25: Pro is Rp100.000 for 12 months, with its own domain');
+select t_ok((select name = 'Gratis' from public.plan_catalog where id = 'trial'), 'v25: the free package is called Gratis');
+-- The accounts below count as started before v25, so they keep the old 30-day public trial; the v25 test at the end moves the cut-off back.
+update public.cvcms_migrations set done_at = now() + interval '1 day' where name = 'v25-free';
+
 -- ---------- Creating sites ----------
 set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
@@ -875,7 +884,7 @@ reset role;
 select set_config('t.prof', (select features::text from public.plan_catalog where id = 'pro'), false);
 set role anon;
 select set_config('request.jwt.claims', '', false);
-select t_ok((select price from public.plan_catalog where id = 'pro') = 249000, 'anyone reads the plan catalog');
+select t_ok((select price from public.plan_catalog where id = 'pro') = 100000, 'anyone reads the plan catalog');
 do $$ begin
   update public.plan_catalog set price = 1000 where id = 'pro';
   raise exception 'FAIL: anon changed a price';
@@ -920,7 +929,7 @@ do $$ begin
 exception when check_violation then raise notice 'ok - package ids are lowercase slugs';
 end $$;
 select public.admin_save_plan('agensi-besar', 'agency', 'Agensi Besar', '', 2900000, 25, false, 4, '{}'::jsonb);
-select t_ok((select not active from public.plan_catalog where id = 'agensi-besar') and (select count(*) from public.plan_catalog) = 5,
+select t_ok((select not active from public.plan_catalog where id = 'agensi-besar') and (select count(*) from public.plan_catalog) = 6,
   'hiding a package keeps its row');
 reset role;
 insert into public.payments (order_id, site_id, period, plan, sites, amount)
@@ -1236,5 +1245,24 @@ select t_ok((select count(*) from public.site_messages) = 0 and (select count(*)
   and (select count(*) from public.site_reports) = 0,
   'deleting a site removes its messages, visits and reports');
 select t_ok((select count(*) from public.payments where site_id is null) = 2, 'payment records are kept (tax) without the site');
+
+-- v25: an account started after the change gets no public trial: its site is not public until Lite or Pro.
+update public.cvcms_migrations set done_at = now() - interval '1 second' where name = 'v25-free';
+insert into auth.users (id, email) values ('ffffffff-0000-0000-0000-000000000006', 'fajar@contoh.com');
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"ffffffff-0000-0000-0000-000000000006"}', false);
+insert into public.sites (slug) values ('fajar');
+reset role;
+update public.sites set published = '{"v": 1}', published_at = now() where slug = 'fajar';
+select t_ok((select not public.cvcms_live(plan, pro_until, trial_until) from public.sites where slug = 'fajar'), 'v25: a new free site is not live');
+set role anon;
+select t_ok((select count(*) from public.get_public_site('fajar')) = 0, 'v25: visitors cannot open a free site');
+reset role;
+select t_ok((select count(*) from public.cvcms_due_reminders() where subject = 'fajar') = 0, 'v25: no trial reminder for a free site');
+update public.sites set plan = 'pro', package = 'lite', pro_until = now() + interval '12 months' where slug = 'fajar';
+set role anon;
+select t_ok((select count(*) from public.get_public_site('fajar')) = 1, 'v25: on Lite the site is public');
+reset role;
+select t_ok((select public.cvcms_site_features(id) ->> 'domain' = 'false' from public.sites where slug = 'fajar'), 'v25: Lite has no own domain');
 
 select 'ALL TENANT ISOLATION TESTS PASSED' as result;

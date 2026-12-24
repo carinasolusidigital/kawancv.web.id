@@ -55,7 +55,7 @@ export default function DomainSettings({ notify, onChange, go }) {
 
   return (
     <>
-      <Panel title="Alamat gratis" desc="Selalu aktif, juga setelah domain sendiri terhubung.">
+      <Panel title="Alamat situs" desc="Tampil publik selama paket Lite atau Pro aktif, juga setelah domain sendiri terhubung.">
         <div className="domain-row">
           <i className="bi bi-link-45deg"></i>
           <a href={free} target="_blank" rel="noopener noreferrer">{free.replace("https://", "")}</a>
@@ -68,11 +68,20 @@ export default function DomainSettings({ notify, onChange, go }) {
           <p className="text-muted mb-0"><Spinner size="sm" /> Memeriksa domain…</p>
         )}
 
+        {info && !info.domain && pro && site.plan === "pro" && (
+          <div className="trial-box">
+            <div>
+              <strong><i className="bi bi-gift"></i> Gratis domain .my.id</strong>
+              <small>Paket Pro sudah termasuk satu domain, misalnya {site.slug}.my.id. Kirim nama domain pilihan Anda; kami daftarkan dan hubungkan ke situs ini.</small>
+            </div>
+            <Button className="btn-save" href={`mailto:halo@${ROOT_DOMAIN}?subject=${encodeURIComponent(`Domain .my.id untuk ${site.slug}`)}`}>Minta domain</Button>
+          </div>
+        )}
         {info && !info.domain && !pro && (
           <div className="trial-box">
             <div>
               <strong><i className="bi bi-gem"></i> Domain sendiri khusus Pro</strong>
-              <small>Tersedia mulai paket Pro.</small>
+              <small>Tersedia di paket Pro, sudah termasuk gratis domain .my.id (misalnya {site.slug}.my.id).</small>
             </div>
             <Button className="btn-save" onClick={() => go("plan")}>Lihat paket</Button>
           </div>

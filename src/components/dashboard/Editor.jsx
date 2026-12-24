@@ -169,7 +169,7 @@ export default function Editor({ session, onAddSite }) {
     }
   };
   const pubState = isSaas ? (dirty ? "dirty" : publishState(site)) : null;
-  const pubLabel = { dirty: "Ada perubahan belum disimpan", never: "Belum diterbitkan", changes: "Ada perubahan belum terbit", live: "Sudah terbit", offline: "Masa coba habis: situs tidak tampil publik. Pilih paket" }[pubState];
+  const pubLabel = { dirty: "Ada perubahan belum disimpan", never: "Belum diterbitkan", changes: "Ada perubahan belum terbit", live: "Sudah terbit", offline: "Belum tampil publik: pilih paket Lite atau Pro" }[pubState];
   const feat = siteFeatures(); // v16: what this site's package allows
   const needsPro = isSaas && content ? violations(content, feat) : [];
   const locked = (list, id) => isSaas && !allowed(list, id);

@@ -64,7 +64,12 @@ language plpgsql security definer set search_path = public as $$
 declare t timestamptz;
 begin
   insert into public.trial_starts (user_id) values (new.owner_id) on conflict do nothing;
-  select started_at + interval '30 days' into t from public.trial_starts where user_id = new.owner_id;
+  -- v25: no public trial any more (a free site is not public until Lite/Pro); accounts started before v25 keep their 30 days.
+  -- cvcms_migrations is created further down this file: to_regclass keeps the first run of the file working.
+  select started_at + case when to_regclass('public.cvcms_migrations') is null
+                             or started_at < coalesce((select m.done_at from public.cvcms_migrations m where m.name = 'v25-free'), 'infinity')
+                           then interval '30 days' else interval '0' end
+    into t from public.trial_starts where user_id = new.owner_id;
   new.trial_until := t;
   return new;
 end $$;
@@ -1699,5 +1704,33 @@ $$;
 revoke all on function public.cvcms_due_reminders() from public, anon, authenticated;
 grant execute on function public.cvcms_due_reminders() to service_role;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 24 $$;
+-- v25: Gratis (not public, no end) / Lite Rp50.000 (public, no own domain) / Pro Rp100.000 (+ own domain), 12 months each.
+-- Lite = Pro's features without the domain; an existing package named Lite is reused. Recorded once: the operator's later
+-- edits in the Harga tab stay. Its done_at is also the cut-off for the old 30-day public trial (cvcms_trial_site).
+do $$
+declare lid text; pf jsonb;
+begin
+  if not exists (select 1 from public.cvcms_migrations where name = 'v25-free') then
+    update public.plan_catalog set name = 'Gratis', description = 'Susun situs dan lihat pratinjau. Tampil publik mulai paket Lite.'
+     where id = 'trial';
+    update public.plan_catalog set price = 100000, months = 12, sort = 2, active = true,
+           description = 'Semua fitur Lite ditambah domain sendiri, termasuk gratis domain namaanda.my.id selama Pro aktif.', features = features || '{"domain": true}'
+     where id = 'pro' returning features into pf;
+    select id into lid from public.plan_catalog where kind = 'pro' and (id = 'lite' or lower(btrim(name)) = 'lite')
+     order by (id = 'lite') desc limit 1;
+    if lid is null then
+      insert into public.plan_catalog (id, kind, name, description, price, max_sites, active, sort, features, months)
+      values ('lite', 'pro', 'Lite', 'Situs tampil publik dengan semua templat dan fitur, tanpa domain sendiri.', 50000, null, true, 1,
+              coalesce(pf, '{}') || '{"domain": false}', 12);
+    else
+      update public.plan_catalog set price = 50000, months = 12, sort = 1, active = true, features = coalesce(pf, features) || '{"domain": false}'
+       where id = lid;
+    end if;
+    update public.plan_catalog set sort = 3 where id = 'agency';
+    update public.plan_catalog set sort = 4 where id = 'institution';
+    insert into public.cvcms_migrations (name) values ('v25-free');
+  end if;
+end $$;
+
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 25 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

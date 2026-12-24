@@ -19,7 +19,7 @@ vi.mock("../../lib/content", () => ({
 test("a timed Pro: the renewal pays in full, another package pays minus the unused part", async () => {
   render(<BillingSettings notify={() => {}} onChange={() => {}} />);
   const renew = (await screen.findByRole("button", { name: "Perpanjang paket ini" })).closest(".pkg-card");
-  expect(within(renew).getByText("Rp249.000")).toBeInTheDocument();
+  expect(within(renew).getByText("Rp100.000")).toBeInTheDocument();
   expect(within(renew).queryByRole("deletion")).toBeNull();
   const agency = screen.getAllByRole("button", { name: "Naik ke paket ini" })[0].closest(".pkg-card");
   expect(within(agency).getByText("Rp1.365.500")).toBeInTheDocument(); // 1.490.000 - 124.500

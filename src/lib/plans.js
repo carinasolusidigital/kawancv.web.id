@@ -93,13 +93,25 @@ export function covers(f, b) {
 // The package a card can say "Semua di …, plus:" about: the nearest one before it (catalog order) that it covers.
 export const planBase = (list, p) =>
   list.slice(0, list.indexOf(p)).reverse().find((b) => covers(p.features, b.features) && (p.max_sites || 1) >= (b.max_sites || 1)) || null;
-// The seeded packages; also the fallback when plan_catalog can't be read. One price each; v22: Pro runs 12 months.
+// The seeded packages (as schema v25 leaves them); also the fallback when plan_catalog can't be read.
+// v25: Gratis is never public; Lite (public, no own domain) and Pro (+ own domain) run 12 months.
+const PRO_FEATURES = { ...FULL, storage_mb: 2048, csv_import: false };
 export const DEFAULT_PLANS = {
-  trial: { kind: "trial", name: "Masa coba", description: "Gratis 30 hari untuk mencoba.", price: 0, max_sites: null, sort: 0, features: TRIAL_FEATURES },
-  pro: { kind: "pro", name: "Pro", description: "Semua templat, domain sendiri, dua bahasa, dan statistik 1 tahun.", price: 249000, max_sites: null, sort: 1, months: 12, features: { ...FULL, storage_mb: 2048, csv_import: false } },
-  agency: { kind: "agency", name: "Agensi", description: `Hingga ${AGENCY_SITES} situs Pro dalam satu akun, undang klien sebagai editor.`, price: 1490000, max_sites: AGENCY_SITES, sort: 2, features: { ...FULL, storage_mb: 5120, csv_import: true } },
-  institution: { kind: "institution", name: "Institusi", description: `${INSTITUTION_SITES} situs siswa, impor daftar siswa dari CSV, dan merek institusi.`, price: 2500000, max_sites: INSTITUTION_SITES, sort: 3, features: { ...FULL, storage_mb: 5120, csv_import: true } },
+  trial: { kind: "trial", name: "Gratis", description: "Susun situs dan lihat pratinjau. Tampil publik mulai paket Lite.", price: 0, max_sites: null, sort: 0, features: TRIAL_FEATURES },
+  lite: { kind: "pro", name: "Lite", description: "Situs tampil publik dengan semua templat dan fitur, tanpa domain sendiri.", price: 50000, max_sites: null, sort: 1, months: 12, features: { ...PRO_FEATURES, domain: false } },
+  pro: { kind: "pro", name: "Pro", description: "Semua fitur Lite ditambah domain sendiri, termasuk gratis domain namaanda.my.id selama Pro aktif.", price: 100000, max_sites: null, sort: 2, months: 12, features: PRO_FEATURES },
+  agency: { kind: "agency", name: "Agensi", description: `Hingga ${AGENCY_SITES} situs Pro dalam satu akun, undang klien sebagai editor.`, price: 1490000, max_sites: AGENCY_SITES, sort: 3, features: { ...FULL, storage_mb: 5120, csv_import: true } },
+  institution: { kind: "institution", name: "Institusi", description: `${INSTITUTION_SITES} situs siswa, impor daftar siswa dari CSV, dan merek institusi.`, price: 2500000, max_sites: INSTITUTION_SITES, sort: 4, features: { ...FULL, storage_mb: 5120, csv_import: true } },
 };
+// A package card: "Semua di <base>, plus:" and its lines. A paid package says the site goes public when the
+// package it builds on (or nothing) isn't public; Gratis says it is not public. One place for the landing and the dashboard.
+export function planCard(list, p, counts) {
+  const shown = list.filter((x) => x.active);
+  const base = p.kind === "trial" ? null : planBase(shown, p);
+  const lines = featureLines(p.features, { sites: p.max_sites, ...counts }, base && { features: base.features, sites: base.max_sites });
+  const live = p.kind === "trial" ? [] : !base || base.kind === "trial" ? [`Situs tampil publik di ${counts.root}/nama`] : [];
+  return { base, lines: [...live, ...lines] };
+}
 // Legacy payment period -> kind ("agency-year" -> agency). New payments also carry plan and sites.
 export const planOf = (period = "") => (period.startsWith("institution") ? "institution" : period.startsWith("agency") ? "agency" : "pro");
 // Kind + "once" (or an old "month"|"year") -> the payments.period value the SQL understands.
