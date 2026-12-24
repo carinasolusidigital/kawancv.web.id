@@ -1109,6 +1109,17 @@ select t_ok((select pro_until between now() + interval '9 months 27 days' and no
 select t_ok((select plan = 'pro' and pro_until is null from public.sites where slug = 'budi'), 'v22: an open-ended Pro without a lifetime payment keeps no end');
 select t_ok(public.cvcms_annualize_lifetime() = 0, 'v22: converting again changes nothing');
 select t_ok((select count(*) = 1 from public.cvcms_migrations where name = 'v22-annual'), 'v22: the one-time change is recorded, so a re-run skips it');
+-- v23: at least 30 days from the change, and one notice email per converted site.
+update public.payments set paid_at = now() - interval '13 months' where order_id = current_setting('t.mo_renew');
+update public.sites set pro_until = (select paid_at + interval '12 months' from public.payments where order_id = current_setting('t.mo_renew')) where slug = 'andi';
+select t_ok(public.cvcms_grace_lifetime() = 1, 'v23: the converted site gets the grace');
+select t_ok((select pro_until between now() + interval '29 days' and now() + interval '31 days' from public.sites where slug = 'andi'),
+  'v23: a payment older than 12 months still gives 30 days from the change');
+select t_ok((select count(*) = 0 from public.plan_change_notices n join public.sites s on s.id = n.site_id where s.slug = 'budi'), 'v23: no notice for an open-ended site');
+select t_ok((select count(*) from public.cvcms_due_reminders() where kind = 'change' and subject = 'andi' and email = 'andi@contoh.com') = 1, 'v23: the change notice is due');
+insert into public.reminders_sent (key) select key from public.cvcms_due_reminders() where kind = 'change';
+select t_ok((select count(*) from public.cvcms_due_reminders() where kind = 'change') = 0, 'v23: the notice goes out once');
+select t_ok(public.cvcms_grace_lifetime() = 0, 'v23: running the grace again changes nothing');
 update public.sites set plan = 'free', pro_until = null where slug = 'budi';
 -- v16: upgrades pay the difference. Andi's Pro counts as bought for good again here (as before v22), to test the credit.
 update public.sites set pro_until = null where slug = 'andi';

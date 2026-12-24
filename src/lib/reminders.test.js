@@ -51,3 +51,12 @@ test("email text names the date and what happens after", () => {
   expect(m.text).toContain("tidak dihapus");
   expect(m.text).toContain("tidak bisa dibuka publik");
 });
+
+test("pro ending asks to renew; the v23 change notice names the new end and the reminders to come", () => {
+  expect(reminderEmail({ ...due[0], trial: false }, "kawancv.web.id").text).toContain("Perpanjang di https://app.kawancv.web.id/users");
+  const m = reminderEmail({ key: "change:s1", kind: "change", ends_at: "2027-01-23T00:00:00Z", subject: "andi", trial: false }, "kawancv.web.id");
+  expect(m.subject).toBe("Perubahan paket Pro untuk kawancv.web.id/andi");
+  expect(m.text).toContain("aktif sampai 23 Januari 2027");
+  expect(m.text).toContain("tidak dihapus");
+  expect(m.text).toContain("Tidak ada tagihan otomatis");
+});

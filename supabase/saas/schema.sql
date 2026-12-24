@@ -1620,5 +1620,72 @@ do $$ begin
   end if;
 end $$;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 22 $$;
+-- v23: sites converted by v22 get at least 30 days from the change (so a payment older than 12 months does not
+-- end the site at once) and one notice email (plan_change_notices, sent by the daily cron as reminder kind 'change').
+create table if not exists public.plan_change_notices (
+  site_id uuid primary key references public.sites (id) on delete cascade,
+  ends_at timestamptz not null
+);
+alter table public.plan_change_notices enable row level security;
+revoke all on public.plan_change_notices from anon, authenticated;
+create or replace function public.cvcms_grace_lifetime() returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  with conv as (
+    update public.sites s set pro_until = greatest(s.pro_until, now() + interval '30 days')
+      from (select distinct on (site_id) site_id, plan, paid_at from public.payments
+             where status = 'paid' and period = 'once' and months is null and site_id is not null
+             order by site_id, paid_at desc) x
+      join public.plan_catalog c on c.id = coalesce(x.plan, 'pro')
+     where s.id = x.site_id and s.plan = 'pro' and c.months is not null
+       and s.pro_until = x.paid_at + make_interval(months => c.months) -- exactly what v22 set
+    returning s.id, s.pro_until
+  )
+  insert into public.plan_change_notices (site_id, ends_at) select id, pro_until from conv
+    on conflict (site_id) do update set ends_at = excluded.ends_at;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function public.cvcms_grace_lifetime() from public, anon, authenticated;
+do $$ begin
+  if not exists (select 1 from public.cvcms_migrations where name = 'v23-grace') then
+    perform public.cvcms_grace_lifetime();
+    insert into public.cvcms_migrations (name) values ('v23-grace');
+  end if;
+end $$;
+
+-- v23: + 'change' (the v22 notice, once per site, while the new end is ahead).
+create or replace function public.cvcms_due_reminders()
+returns table (key text, email text, kind text, ends_at timestamptz, subject text, trial boolean)
+language sql stable security definer set search_path = public as $$
+  with due as (
+    select 'site:' || s.id || ':' || k.kind || ':' || s.pro_until::date as key, u.email::text, k.kind, s.pro_until as ends_at,
+           s.slug as subject, (s.trial_used_at is not null and s.pro_until - s.trial_used_at <= interval '15 days') as trial
+      from public.sites s join auth.users u on u.id = s.owner_id
+     cross join (values ('7d', interval '7 days', interval '1 day'), ('1d', interval '1 day', interval '0 days')) k(kind, hi, lo)
+     where s.plan = 'pro' and s.status = 'active' and s.pro_until > now() + k.lo and s.pro_until <= now() + k.hi
+    union all
+    select 'agency:' || a.user_id || ':' || k.kind || ':' || a.until::date, u.email::text, k.kind, a.until,
+           case when coalesce(a.kind = 'institution', a.max_sites > 10) then 'Institusi' else 'Agensi' end, false
+      from public.agencies a join auth.users u on u.id = a.user_id
+     cross join (values ('7d', interval '7 days', interval '1 day'), ('1d', interval '1 day', interval '0 days')) k(kind, hi, lo)
+     where a.until > now() + k.lo and a.until <= now() + k.hi
+    union all
+    select 'trial:' || s.id || ':' || k.kind || ':' || s.trial_until::date, u.email::text, k.kind, s.trial_until, s.slug, true
+      from public.sites s join auth.users u on u.id = s.owner_id
+     cross join (values ('7d', interval '7 days', interval '1 day'), ('1d', interval '1 day', interval '0 days')) k(kind, hi, lo)
+     where s.status = 'active' and not public.cvcms_pro(s.plan, s.pro_until)
+       and s.trial_until > now() + k.lo and s.trial_until <= now() + k.hi
+    union all
+    select 'change:' || s.id, u.email::text, 'change', s.pro_until, s.slug, false
+      from public.plan_change_notices n join public.sites s on s.id = n.site_id join auth.users u on u.id = s.owner_id
+     where s.status = 'active' and s.pro_until > now()
+  )
+  select * from due where not exists (select 1 from public.reminders_sent r where r.key = due.key)
+$$;
+revoke all on function public.cvcms_due_reminders() from public, anon, authenticated;
+grant execute on function public.cvcms_due_reminders() to service_role;
+
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 23 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;
