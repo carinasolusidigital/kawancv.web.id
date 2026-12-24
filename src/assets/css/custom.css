@@ -1528,6 +1528,11 @@ body[data-preview] .reveal { opacity: 1; transform: none; }
   box-shadow: 0 30px 60px rgba(30, 27, 75, 0.35); animation: fadeUp 0.5s var(--ease) both;
 }
 .login-card h1 { font-size: 24px; font-weight: 800; margin-bottom: 4px; }
+.brand-lockup { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0 auto 24px; }
+.brand-lockup img { width: 64px; height: 64px; flex: none; }
+.brand-lockup strong { display: block; font-size: 32px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; color: #0f172a; }
+.brand-lockup strong b { color: #2563eb; }
+.brand-lockup small { display: block; margin-top: 6px; font-size: 13.5px; font-weight: 600; color: #1e293b; }
 .login-card > p { margin-bottom: 22px; }
 .input-icon { position: relative; }
 .input-icon > i { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: #94a3b8; }
@@ -1739,6 +1744,7 @@ body[data-preview] .reveal { opacity: 1; transform: none; }
 .site-badge { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; }
 .site-badge a { color: var(--muted); }
 .site-badge a b { color: var(--accent); }
+.site-badge a img { vertical-align: -3px; margin-right: 2px; }
 .site-badge button { border: 0; background: none; padding: 0; color: var(--muted); text-decoration: underline; font-size: 13px; }
 
 /* ---------- SaaS marketing page and legal pages ---------- */

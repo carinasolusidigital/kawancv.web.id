@@ -15,7 +15,7 @@ export function LpNav() {
   return (
     <header className="lp-nav">
       <div className="lp-wrap">
-        <a href="/" className="lp-brand"><img src="/logo-mark.svg" alt="" /> <span>Kawan<b>CV</b></span></a>
+        <a href="/" className="lp-brand"><img src="/logo-mark.png" alt="" /> <span>Kawan<b>CV</b></span></a>
         <nav>
           <a href="/#fitur">Fitur</a>
           <a href="/#harga">Harga</a>

@@ -37,7 +37,7 @@ export default function SiteBadge({ hideBranding = false, brand = null }) {
       {!hideBranding && !brand?.name && (
         <>
           <a href={ROOT_DOMAIN ? `https://${ROOT_DOMAIN}` : "/"} target="_blank" rel="noopener">
-            Dibuat dengan <b>KawanCV</b>
+            <img src="/logo-mark.png" alt="" width="16" height="16" /> Dibuat dengan <b>KawanCV</b>
           </a>
           <span aria-hidden="true">·</span>
         </>

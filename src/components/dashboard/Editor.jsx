@@ -205,7 +205,7 @@ export default function Editor({ session, onAddSite }) {
     <div className="dash">
       <aside className="dash-side">
         <div className="dash-brand">
-          <img className="brand-mark" src="/logo-mark.svg" alt="" />
+          <img className="brand-mark" src="/logo-mark.png" alt="" />
           <div>
             <strong>Kawan<b>CV</b></strong>
             <small>{managedBy ? `Dikelola oleh ${managedBy}` : content.profile.name}</small>

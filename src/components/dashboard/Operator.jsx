@@ -129,9 +129,9 @@ export default function Operator() {
     <div className="dash op">
       <aside className="dash-side">
         <div className="dash-brand">
-          <span className="dash-logo"><i className="bi bi-shield-lock"></i></span>
+          <img className="brand-mark" src="/logo-mark.png" alt="" />
           <div>
-            <strong>KawanCV</strong>
+            <strong>Kawan<b>CV</b></strong>
             <small>Panel admin</small>
           </div>
         </div>

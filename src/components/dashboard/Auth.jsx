@@ -61,7 +61,13 @@ export function Login({ allowSignup = false }) {
   return (
     <div className="dash-login">
       <Form onSubmit={submit} className="login-card">
-        <img className="brand-mark lg" src="/logo-mark.svg" alt="" />
+        <div className="brand-lockup">
+          <img src="/logo-mark.png" alt="" />
+          <span>
+            <strong>Kawan<b>CV</b></strong>
+            <small>Sahabat Karier Digitalmu</small>
+          </span>
+        </div>
         <h1>{signup ? "Buat akun gratis" : "Selamat datang kembali"}</h1>
         <p className="text-muted">{signup ? "Punya situs CV sendiri dalam beberapa menit." : "Masuk untuk mengelola portofolio Anda."}</p>
         <Form.Group className="field" controlId="login-email">
@@ -217,7 +223,7 @@ export function SetupWizard({ initial, onDone }) {
   return (
     <div className="dash-login">
       <div className="login-card setup-card">
-        <img className="brand-mark lg" src="/logo-mark.svg" alt="" />
+        <img className="brand-mark lg" src="/logo-mark.png" alt="" />
         <h1>{status.upgrade ? "Perbarui basis data" : "Instalasi KawanCV"}</h1>
         <p className="text-muted">
           {status.upgrade
