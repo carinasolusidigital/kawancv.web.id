@@ -5,7 +5,7 @@ const pages = [
   { name: "landing", url: "/" },
   { name: "masuk", url: "/users?keluar" },
   { name: "buat-situs", url: "/users?baru" },
-  { name: "dasbor-ringkasan", url: "/users" },
+  { name: "dasbor-ringkasan", url: "/users?pesan" }, // unread badge on the Pesan menu
   { name: "dasbor-profil", url: "/users", menu: "Profil" },
   { name: "dasbor-paket", url: "/users", menu: "Paket" },
   { name: "admin-pengguna", url: "/admin?peran=operator", menu: "Pengguna" },
@@ -28,7 +28,8 @@ for (const p of pages) {
     await page.waitForLoadState("networkidle");
     await expect(page.locator(".page-loader")).toHaveCount(0);
     if (p.menu) {
-      await page.locator(".dash-nav button", { hasText: p.menu }).first().click();
+      // By accessible name: on phones the menu is icon-only, so this also checks screen readers still hear the label.
+      await page.getByRole("navigation", { name: /^Menu/ }).getByRole("button", { name: p.menu, exact: true }).click();
       await expect(page.locator(".page-head h1")).toHaveText(p.menu);
     }
 

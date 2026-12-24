@@ -1,5 +1,5 @@
 // Visual tests only: a fake Supabase client, so every page renders the same data without a backend.
-// URL switches: ?keluar (signed out), ?baru (no site yet), ?peran=operator (admin), ?tpl= / ?cvt= (public site and CV template).
+// URL switches: ?keluar (signed out), ?baru (no site yet), ?pesan (3 unread messages), ?peran=operator (admin), ?tpl= / ?cvt= (public site and CV template).
 import defaultContent from "../src/data/defaultContent";
 
 const now = "2026-12-01T08:15:00.000Z";
@@ -23,6 +23,7 @@ const ok = (data) => Object.assign(Promise.resolve({ data, error: null, count: A
 
 function query(table) {
   const data = table === "sites" ? (params().has("baru") ? [] : [site])
+    : table === "site_messages" && params().has("pesan") ? [1, 2, 3].map((i) => ({ id: `m${i}`, site_id: site.id, name: `Pengirim ${i}`, email: `p${i}@contoh.com`, message: "Halo, saya tertarik bekerja sama.", read: false, created_at: now }))
     : table === "feature_flags" ? [{ key: "templates-2026-12", name: "Templat Desember 2026", description: "4 templat baru.", status: "all" }]
     : [];
   const q = new Proxy({}, { get: (_, p) => {

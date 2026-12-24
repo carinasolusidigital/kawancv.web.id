@@ -233,8 +233,8 @@ export default function Editor({ session, onAddSite }) {
                   style={{ "--c": s.color }}
                   onClick={() => go(s.id)}
                 >
-                  <span className="nav-icon"><i className={`bi ${s.icon}`}></i></span>
-                  <span>{s.label}</span>
+                  <span className="nav-icon" aria-hidden="true"><i className={`bi ${s.icon}`}></i></span>
+                  <span className="nav-label">{s.label}</span>
                   {s.id === "messages" && unread > 0 && <span className="nav-badge">{unread}</span>}
                 </button>
               ))}

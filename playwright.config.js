@@ -10,7 +10,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
-  expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01, animations: "disabled", caret: "hide" } },
+  expect: { toHaveScreenshot: { maxDiffPixels: 20, animations: "disabled", caret: "hide" } },
   use: { baseURL: "http://localhost:4322", reducedMotion: "reduce", locale: "id-ID", timezoneId: "Asia/Jakarta" },
   projects: [
     { name: "ponsel", use: { browserName: "chromium", viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true } },

@@ -142,8 +142,8 @@ export default function Operator() {
               {SECTIONS.filter((s) => s.group === gid).map((s) => (
                 <button key={s.id} type="button" className={tab === s.id ? "active" : ""} aria-current={tab === s.id ? "page" : undefined}
                   style={{ "--c": s.color }} onClick={() => go(s.id)}>
-                  <span className="nav-icon"><i className={`bi ${s.icon}`}></i></span>
-                  <span>{s.label}</span>
+                  <span className="nav-icon" aria-hidden="true"><i className={`bi ${s.icon}`}></i></span>
+                  <span className="nav-label">{s.label}</span>
                   {badge[s.id] > 0 && <span className="nav-badge">{badge[s.id]}</span>}
                 </button>
               ))}
