@@ -947,7 +947,7 @@ body[data-preview] .reveal { opacity: 1; transform: none; }
 }
 .cv-tool:hover { color: var(--accent); }
 .cv-toolbar .btn-primary-modern { border: 0; }
-.cv-hint { text-align: center; color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+.cv-hint { text-align: center; color: #475569; font-size: 13px; margin-bottom: 16px; }
 .cv-sheet {
   width: 210mm; max-width: 100%; min-height: 297mm; margin: 0 auto; padding: 16mm 16mm 14mm;
   background: #fff; color: #111827; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.15);
@@ -1909,6 +1909,10 @@ body[data-preview] .reveal { opacity: 1; transform: none; }
   .cv-cols > .cv-side { order: 2; } /* name and experience first, contact and skills after */
   .cvt-swiss .cv-section { grid-template-columns: 1fr; gap: 4px; }
   .cvt-swiss .cv-section h2 { font-size: 9.5pt; }
+  /* A4 margins (16mm) leave a narrow column on a phone: screen margins instead, and no empty A4 height. */
+  .cv-sheet, .cv-sheet.cvt-compact { padding: 8mm 6mm; min-height: 0; }
+  .cvt-modern .cv-head, .cvt-executive .cv-head { margin: -8mm -6mm 16px; padding: 8mm 6mm; }
+  .cv-main, .cv-side, .cvt-creative .cv-main, .cvt-creative .cv-side { padding: 8mm 6mm; }
 }
 /* Admin › Pembayaran: proof dialog. */
 .proof-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 16px; margin: 0 0 16px; }
@@ -1920,3 +1924,14 @@ body[data-preview] .reveal { opacity: 1; transform: none; }
 /* Segmented filters never widen the page on phones: they scroll within their own width. */
 .segmented { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .segmented > button { flex-shrink: 0; white-space: nowrap; }
+
+/* Templates (public site). Sidebar layout: next to the 300px menu the area is narrower than Bootstrap's
+   container, which then ran edge to edge (12px from the menu and the screen edge). */
+@media (min-width: 1200px) {
+  body[data-layout="sidebar"] #main .container { max-width: 1120px; padding-inline: 48px; }
+}
+@media (max-width: 575px) { body[data-template] #main .container { padding-inline: 20px; } }
+/* Secondary text meets WCAG AA (4.5:1) on the tinted sections too; dark templates set their own --muted. */
+body:where([data-template]) { --muted: #556377; }
+body[data-template="artist"] .timeline-period { color: color-mix(in srgb, var(--accent) 55%, #fff); }
+.cvt-sidebar .cv-side .cv-section h2 { color: color-mix(in srgb, var(--cv-accent) 75%, #0f172a); }
