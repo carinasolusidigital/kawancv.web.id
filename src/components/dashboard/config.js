@@ -72,7 +72,7 @@ export const sections = [
   { id: "features", group: "cv", label: "Fitur Situs", icon: "bi-toggles", color: "#a855f7", desc: "Tombol Unduh CV, formulir kontak, dan dua bahasa." },
   ...(isSaas ? [{ id: "ai", group: "content", label: "Asisten AI", icon: "bi-stars", color: "#d946ef", desc: "Impor CV dari PDF, perbaiki teks, terjemahkan, dan periksa kata kunci ATS." }] : []),
   // SaaS only: plan and payment, free address and own domain, team (Agency), the account (delete).
-  ...(isSaas ? [{ id: "plan", group: "system", label: "Paket", icon: "bi-gem", color: "#7c3aed", desc: "Gratis, Lite, atau Pro, dan pembayaran." },
+  ...(isSaas ? [{ id: "plan", group: "system", label: "Paket", icon: "bi-gem", color: "#7c3aed", desc: "Starter, Lite, atau Pro, dan pembayaran." },
         { id: "domain", group: "system", label: "Domain", icon: "bi-globe2", color: "#0284c7", desc: "Alamat situs Anda dan domain sendiri." },
         { id: "team", group: "system", label: "Editor Situs", icon: "bi-people", color: "#0d9488", desc: "Undang klien atau siswa sebagai editor situs ini." },
         { id: "clients", group: "system", label: "Klien & Siswa", icon: "bi-buildings", color: "#4f46e5", desc: "Semua situs, impor CSV siswa, dan merek sendiri (Agensi/Institusi)." },

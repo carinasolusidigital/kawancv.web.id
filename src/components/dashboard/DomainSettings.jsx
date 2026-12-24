@@ -55,7 +55,7 @@ export default function DomainSettings({ notify, onChange, go }) {
 
   return (
     <>
-      <Panel title="Alamat situs" desc="Tampil publik selama paket Lite atau Pro aktif, juga setelah domain sendiri terhubung.">
+      <Panel title="Alamat situs" desc="Tampil publik selama paket Starter, Lite, atau Pro aktif, juga setelah domain sendiri terhubung.">
         <div className="domain-row">
           <i className="bi bi-link-45deg"></i>
           <a href={free} target="_blank" rel="noopener noreferrer">{free.replace("https://", "")}</a>

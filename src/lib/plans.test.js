@@ -41,16 +41,20 @@ test("isPro", () => {
 
 test("plan catalog seeds in the SQL match the JS defaults; rows override them", () => {
   const list = catalogFrom([]);
-  expect(list.map((x) => x.id)).toEqual(["trial", "lite", "pro", "agency", "institution"]);
-  // Agency and Institution as seeded; Gratis, Lite and Pro as the one-time v25 block leaves them.
+  expect(list.map((x) => x.id)).toEqual(["trial", "starter", "lite", "pro", "agency", "institution"]);
+  // Agency and Institution as seeded; Lite and Pro as the one-time v25 block leaves them; the base row, Starter and the order as v27 does.
   const D = DEFAULT_PLANS;
   for (const id of ["agency", "institution"]) {
     expect(sql).toContain(`('${id}', '${D[id].kind}', '${D[id].name}', '${D[id].description}', ${D[id].price}, ${D[id].max_sites}, `);
     expect(sql).toContain(`set sort = ${D[id].sort} where id = '${id}'`);
   }
   expect(sql).toContain(`set name = '${D.trial.name}', description = '${D.trial.description}'`);
-  expect(sql).toContain(`set price = ${D.pro.price}, months = ${D.pro.months}, sort = ${D.pro.sort}, active = true,\n           description = '${D.pro.description}'`);
-  expect(sql).toContain(`values ('lite', 'pro', '${D.lite.name}', '${D.lite.description}', ${D.lite.price}, null, true, ${D.lite.sort},`);
+  expect(sql).toContain(`set price = ${D.pro.price}, months = ${D.pro.months}, sort = 2, active = true,\n           description = '${D.pro.description}'`);
+  expect(sql).toContain(`values ('lite', 'pro', '${D.lite.name}', '${D.lite.description}', ${D.lite.price}, null, true, 1,`);
+  expect(sql).toContain(`values ('starter', 'pro', '${D.starter.name}', '${D.starter.description}', ${D.starter.price}, null, true, ${D.starter.sort},`);
+  expect(sql).toContain(`'trial'), public.cvcms_trial_features()), ${D.starter.months})`);
+  for (const id of ["lite", "pro"]) expect(sql).toContain(`set sort = ${D[id].sort} where kind = 'pro' and lower(btrim(name)) = '${id}'`);
+  expect(D.starter.features).toEqual(D.trial.features); // Starter = the basic features, public
   expect(D.lite.features).toEqual({ ...D.pro.features, domain: false }); // Lite = Pro without the own domain
   const c = catalogFrom([
     { id: "pro", name: "Premium", description: "", price: 399000, sort: 1 },
@@ -99,35 +103,42 @@ test("featureLines describes a package", () => {
 
 test("a card lists only what it adds to the package it covers", () => {
   const list = catalogFrom();
-  const [trial, lite, pro, agency, institution] = ["trial", "lite", "pro", "agency", "institution"].map((id) => list.find((p) => p.id === id));
+  const [trial, starter, lite, pro, agency, institution] = ["trial", "starter", "lite", "pro", "agency", "institution"].map((id) => list.find((p) => p.id === id));
   expect(planBase(list, trial)).toBe(null);
-  expect(planBase(list, lite)).toBe(trial);
+  expect(planBase(list, starter)).toBe(trial);
+  expect(planBase(list, lite)).toBe(starter);
   expect(planBase(list, pro)).toBe(lite);
   expect(planBase(list, agency)).toBe(pro);
   expect(planBase(list, institution)).toBe(agency);
   const plus = (p, b) => featureLines(p.features, { sites: p.max_sites, templates: 22, cvTemplates: 9 }, { features: b.features, sites: b.max_sites });
   expect(plus(agency, pro)).toEqual(["Hingga 10 situs dalam satu akun", "Undang pemilik situs sebagai editor", "Penyimpanan 5 GB", "Buat banyak situs sekaligus dari CSV"]);
   expect(plus(institution, agency)).toEqual(["Hingga 300 situs dalam satu akun"]);
-  expect(plus(lite, trial)).toEqual(featureLines(lite.features, { templates: 22, cvTemplates: 9 })); // differs from Gratis in every line
+  expect(plus(lite, starter)).toEqual(featureLines(lite.features, { templates: 22, cvTemplates: 9 })); // differs from Starter in every line
   expect(plus(pro, lite)).toEqual(["Domain sendiri (namaanda.com)"]);
-  expect(planCard(list, lite, { templates: 22, cvTemplates: 9, root: "kawancv.web.id" }).lines[0]).toBe("Situs tampil publik di kawancv.web.id/nama");
+  // the unpaid base is never a card: Starter lists all its lines, after "tampil publik"; Lite builds on Starter
+  const counts = { templates: 22, cvTemplates: 9, root: "kawancv.web.id" };
+  expect(planCard(list, starter, counts)).toEqual({ base: null, lines: ["Situs tampil publik di kawancv.web.id/nama", ...featureLines(starter.features, counts)] });
+  expect(planCard(list, lite, counts).base).toBe(starter);
   expect(planCard(list, pro, { templates: 22, cvTemplates: 9, root: "kawancv.web.id" })).toMatchObject({ base: lite, lines: ["Domain sendiri (namaanda.com)"] });
   // a cheaper package with less storage than Pro does not claim "Semua di Pro"
   const small = { ...pro, id: "kecil", features: { ...pro.features, storage_mb: 512 } };
   expect(planBase([trial, pro, small], small)).toBe(trial);
+  expect(planCard([trial, pro, small], small, counts).base).toBe(null);
   expect(covers({ ai_quota: 100, ai_per: "month" }, { ai_quota: 5, ai_per: "day" })).toBe(false); // 100/month < 150/month
 });
 
-test("production's catalog after v26 ('pro' row is Lite, Pro is 'pro-domain'): Pro is a card on top of Lite", () => {
+test("production's catalog after v27 ('pro' row is Lite, Pro is 'pro-domain'): Starter, then Lite, then Pro on top", () => {
   const lite = { ...DEFAULT_PLANS.pro.features, domain: false };
   const list = catalogFrom([
-    { id: "trial", kind: "trial", name: "Gratis", price: 0, active: true, sort: 0, features: TRIAL_FEATURES },
-    { id: "pro", kind: "pro", name: "Lite", price: 50000, active: true, sort: 1, months: 12, features: lite },
-    { id: "pro-domain", kind: "pro", name: "Pro", price: 100000, active: true, sort: 2, months: 12, features: { ...lite, domain: true } },
-    { id: "agency", kind: "agency", name: "Agensi", price: 1490000, max_sites: 10, active: false, sort: 3 },
+    { id: "trial", kind: "trial", name: "Tanpa paket", price: 0, active: true, sort: 0, features: TRIAL_FEATURES },
+    { id: "starter", kind: "pro", name: "Starter", price: 25000, active: true, sort: 1, months: 6, features: TRIAL_FEATURES },
+    { id: "pro", kind: "pro", name: "Lite", price: 50000, active: true, sort: 2, months: 12, features: lite },
+    { id: "pro-domain", kind: "pro", name: "Pro", price: 100000, active: true, sort: 3, months: 12, features: { ...lite, domain: true } },
+    { id: "agency", kind: "agency", name: "Agensi", price: 1490000, max_sites: 10, active: false, sort: 4 },
   ]);
-  const cards = list.filter((x) => x.active && (x.kind === "trial" || x.kind === "pro")).map((x) => x.name);
-  expect(cards).toEqual(["Gratis", "Lite", "Pro"]);
+  const cards = list.filter((x) => x.active && x.kind === "pro").map((x) => x.name); // as the landing picks them
+  expect(cards).toEqual(["Starter", "Lite", "Pro"]);
+  expect(planCard(list, list.find((x) => x.id === "pro"), { root: "kawancv.web.id" }).base).toMatchObject({ name: "Starter" });
   const pro = list.find((x) => x.id === "pro-domain");
   expect(planCard(list, pro, { templates: 22, cvTemplates: 9, root: "kawancv.web.id" })).toMatchObject({ base: { name: "Lite" }, lines: ["Domain sendiri (namaanda.com)"] });
 });

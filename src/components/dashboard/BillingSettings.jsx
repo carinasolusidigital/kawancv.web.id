@@ -92,7 +92,7 @@ export default function BillingSettings({ notify, onChange }) {
     <>
       <Panel title="Paket Anda">
         <div className="domain-row">
-          <span className={`plan-badge ${pro ? "pro" : ""}`}><i className={`bi ${pro ? "bi-gem" : "bi-person"}`}></i> {pro ? current?.name || "Pro" : trial?.name || "Gratis"}</span>
+          <span className={`plan-badge ${pro ? "pro" : ""}`}><i className={`bi ${pro ? "bi-gem" : "bi-person"}`}></i> {pro ? current?.name || "Pro" : trial?.name || "Tanpa paket"}</span>
           {pro && !forever && (
             <span className="text-muted fw-normal">
               {trialing ? "Masa coba" : "Aktif"} sampai {fmtDate(site.pro_until)}
@@ -112,8 +112,8 @@ export default function BillingSettings({ notify, onChange }) {
             <div>
               <strong>{site.pro_until ? `Paket berakhir ${fmtDate(site.pro_until)}` : "Situs belum tampil publik"}</strong>
               <small>
-                {site.pro_until ? "Situs Anda tidak bisa dibuka publik sampai paket diperpanjang." : "Paket Gratis untuk menyusun situs dan melihat pratinjau."}{" "}
-                Pilih Lite agar situs tampil di {ROOT_DOMAIN}/{site.slug}, atau Pro untuk memakai domain sendiri. Semua isi tetap tersimpan.
+                {site.pro_until ? "Situs Anda tidak bisa dibuka publik sampai paket diperpanjang." : "Anda bisa menyusun situs dan melihat pratinjau."}{" "}
+                Pilih Starter atau Lite agar situs tampil di {ROOT_DOMAIN}/{site.slug}, atau Pro untuk memakai domain sendiri. Semua isi tetap tersimpan.
               </small>
             </div>
           </div>

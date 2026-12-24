@@ -28,7 +28,7 @@ test("landing sends sign-ups to the dashboard and links the legal pages", () => 
   render(<Landing />);
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("siap tayang dalam 5 menit");
   // jsdom host is localhost, so the dashboard stays on this origin
-  expect(screen.getAllByRole("link", { name: /Coba gratis|Mulai coba gratis/ }).every((a) => a.getAttribute("href") === "/users?daftar=1")).toBe(true);
+  expect(screen.getAllByRole("link", { name: /^Daftar$|Mulai sekarang|Mulai dengan/ }).every((a) => a.getAttribute("href") === "/users?daftar=1")).toBe(true);
   expect(screen.getByRole("link", { name: "Kebijakan Privasi" })).toHaveAttribute("href", "/privasi");
 });
 

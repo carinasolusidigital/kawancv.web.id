@@ -1765,5 +1765,25 @@ do $$ begin
   end if;
 end $$;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 26 $$;
+-- v27: no free package on sale. The 'trial' row stays (what a site has before it buys anything: build and preview,
+-- not public) as "Tanpa paket"; Starter Rp25.000 for 6 months = those basic features, public. Order: Starter, Lite, Pro.
+do $$ begin
+  if not exists (select 1 from public.cvcms_migrations where name = 'v27-starter') then
+    update public.plan_catalog set name = 'Tanpa paket', description = 'Menyusun situs dan melihat pratinjau sebelum membeli paket. Situs tidak tampil publik.'
+     where id = 'trial';
+    if not exists (select 1 from public.plan_catalog where kind = 'pro' and lower(btrim(name)) = 'starter') then
+      insert into public.plan_catalog (id, kind, name, description, price, max_sites, active, sort, features, months)
+      values ('starter', 'pro', 'Starter', 'Situs tampil publik dengan fitur dasar untuk mulai.', 25000, null, true, 1,
+              coalesce((select features from public.plan_catalog where id = 'trial'), public.cvcms_trial_features()), 6)
+      on conflict (id) do nothing;
+    end if;
+    update public.plan_catalog set sort = 2 where kind = 'pro' and lower(btrim(name)) = 'lite';
+    update public.plan_catalog set sort = 3 where kind = 'pro' and lower(btrim(name)) = 'pro';
+    update public.plan_catalog set sort = 4 where id = 'agency';
+    update public.plan_catalog set sort = 5 where id = 'institution';
+    insert into public.cvcms_migrations (name) values ('v27-starter');
+  end if;
+end $$;
+
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 27 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

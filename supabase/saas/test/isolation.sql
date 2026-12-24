@@ -14,11 +14,14 @@ insert into auth.users (id, email) values
 insert into auth.users (id, email, raw_app_meta_data) values ('cccccccc-0000-0000-0000-000000000003', 'op@contoh.com', '{"role": "operator"}');
 
 -- v25: the package line-up after the schema runs.
-select t_ok((select price = 50000 and months = 12 and kind = 'pro' and features ->> 'domain' = 'false' and sort = 1 from public.plan_catalog where id = 'lite'),
+select t_ok((select price = 50000 and months = 12 and kind = 'pro' and features ->> 'domain' = 'false' and sort = 2 from public.plan_catalog where id = 'lite'),
   'v25: Lite is Rp50.000 for 12 months, without its own domain');
-select t_ok((select price = 100000 and months = 12 and features ->> 'domain' = 'true' and sort = 2 from public.plan_catalog where id = 'pro'),
+select t_ok((select price = 100000 and months = 12 and features ->> 'domain' = 'true' and sort = 3 from public.plan_catalog where id = 'pro'),
   'v25: Pro is Rp100.000 for 12 months, with its own domain');
-select t_ok((select name = 'Gratis' from public.plan_catalog where id = 'trial'), 'v25: the free package is called Gratis');
+select t_ok((select name = 'Tanpa paket' from public.plan_catalog where id = 'trial'), 'v27: the base package (before buying) is called Tanpa paket');
+select t_ok((select kind = 'pro' and price = 25000 and months = 6 and active and sort = 1 and features = (select features from public.plan_catalog where id = 'trial')
+               from public.plan_catalog where id = 'starter'), 'v27: Starter is Rp25.000 for 6 months with the basic features');
+select t_ok((select array_agg(name order by sort) from public.plan_catalog where kind = 'pro') = array['Starter', 'Lite', 'Pro'], 'v27: Starter, Lite, Pro in that order');
 -- The accounts below count as started before v25, so they keep the old 30-day public trial; the v25 test at the end moves the cut-off back.
 update public.cvcms_migrations set done_at = now() + interval '1 day' where name = 'v25-free';
 
@@ -929,7 +932,7 @@ do $$ begin
 exception when check_violation then raise notice 'ok - package ids are lowercase slugs';
 end $$;
 select public.admin_save_plan('agensi-besar', 'agency', 'Agensi Besar', '', 2900000, 25, false, 4, '{}'::jsonb);
-select t_ok((select not active from public.plan_catalog where id = 'agensi-besar') and (select count(*) from public.plan_catalog) = 6,
+select t_ok((select not active from public.plan_catalog where id = 'agensi-besar') and (select count(*) from public.plan_catalog) = 7,
   'hiding a package keeps its row');
 reset role;
 insert into public.payments (order_id, site_id, period, plan, sites, amount)
