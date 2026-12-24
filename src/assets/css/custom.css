@@ -1886,3 +1886,21 @@ body[data-preview] .reveal { opacity: 1; transform: none; }
 .lp-price small { display: block; margin-top: 2px; }
 .visit-empty { min-height: 0; padding: 22px 16px; border-radius: 12px; background: #f8fafc; color: var(--muted); font-size: 14px; text-align: center; margin: 12px 0 0; }
 .op .table td.small { white-space: nowrap; }
+/* ---------- Public site and CV on phones (mobile audit Des 2026) ---------- */
+/* The quote mark sits in the corner; keep the first line of text clear of it. */
+.quote-card blockquote { padding-right: 40px; }
+.site-badge a, .site-badge button { display: inline-block; padding-block: 10px; }
+.hero-scroll { display: inline-flex; justify-content: center; min-width: 40px; padding: 4px 0; }
+@media (max-width: 575px) {
+  /* Contact cards: icon beside the text instead of a tall card per line. */
+  .contact-card { display: grid; grid-template-columns: 48px 1fr; column-gap: 14px; align-items: center; padding: 16px 18px; }
+  .contact-card i { grid-row: span 2; margin: 0; }
+  .contact-card h3 { margin: 0; font-size: 16px; }
+}
+/* CV on a phone screen: two-column templates stack, Swiss labels go above their text. Print stays A4 as designed. */
+@media screen and (max-width: 575px) {
+  .cv-cols, .cvt-creative .cv-cols { grid-template-columns: 1fr; }
+  .cv-cols > .cv-side { order: 2; } /* name and experience first, contact and skills after */
+  .cvt-swiss .cv-section { grid-template-columns: 1fr; gap: 4px; }
+  .cvt-swiss .cv-section h2 { font-size: 9.5pt; }
+}

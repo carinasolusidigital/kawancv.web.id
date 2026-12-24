@@ -1,7 +1,7 @@
 // UI strings for the public site and CV page. Content translations live in each item's `en` field.
 const strings = {
   id: {
-    home: "Home",
+    home: "Beranda",
     all: "Semua",
     contactMe: "Hubungi Saya",
     downloadCv: "Unduh CV",
