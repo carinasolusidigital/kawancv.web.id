@@ -1,7 +1,7 @@
 import fs from "fs";
 import templates from "../data/templates";
 import { cvTemplates } from "../components/CvPage";
-import { AGENCY_SITES, INSTITUTION_SITES, FREE_CV_TEMPLATES, FREE_TEMPLATES, PERIOD_LABEL, DEFAULT_PLANS, TRIAL_FEATURES, catalogFrom, featureLines, featuresOf, isForever, paymentLabel, periodOf, VIDEO_EXT, isPro, isVideo, violations } from "./plans";
+import { AGENCY_SITES, INSTITUTION_SITES, FREE_CV_TEMPLATES, FREE_TEMPLATES, PERIOD_LABEL, DEFAULT_PLANS, TRIAL_FEATURES, catalogFrom, covers, featureLines, planBase, featuresOf, isForever, paymentLabel, periodOf, VIDEO_EXT, isPro, isVideo, violations } from "./plans";
 
 const sql = fs.readFileSync("supabase/saas/schema.sql", "utf8"); // vitest runs from the repo root
 const sqlArray = (fn) => {
@@ -81,11 +81,29 @@ test("violations: what the content uses that the package doesn't include", () =>
 
 test("featureLines describes a package", () => {
   expect(featureLines(TRIAL_FEATURES, { templates: 22, cvTemplates: 9 })).toEqual([
-    "6 templat situs, 3 templat CV", "6 item portofolio", "Penyimpanan 50 MB", "Asisten AI 5 per bulan", "Riwayat 5 versi, statistik 7 hari",
+    "6 templat situs & 3 templat CV", "6 item portofolio", "Penyimpanan 50 MB", "Asisten AI 5 kali per bulan", "Riwayat 5 versi", "Statistik pengunjung 7 hari",
   ]);
   const a = featureLines(DEFAULT_PLANS.agency.features, { sites: 10, templates: 22, cvTemplates: 9 });
-  expect(a).toContain("Hingga 10 situs, undang klien sebagai editor");
-  expect(a).toContain("22 templat situs, 9 templat CV"); // counts as passed in
+  expect(a).toContain("Hingga 10 situs dalam satu akun");
+  expect(a).toContain("Semua 22 templat situs & 9 templat CV"); // counts as passed in
   expect(a).toContain("Penyimpanan 5 GB");
-  expect(a).toContain("Impor daftar siswa dari CSV");
+  expect(a).toContain("Statistik pengunjung 1 tahun");
+  expect(a).toContain("Buat banyak situs sekaligus dari CSV");
+});
+
+test("a card lists only what it adds to the package it covers", () => {
+  const list = catalogFrom();
+  const [trial, pro, agency, institution] = ["trial", "pro", "agency", "institution"].map((id) => list.find((p) => p.id === id));
+  expect(planBase(list, trial)).toBe(null);
+  expect(planBase(list, pro)).toBe(trial);
+  expect(planBase(list, agency)).toBe(pro);
+  expect(planBase(list, institution)).toBe(agency);
+  const plus = (p, b) => featureLines(p.features, { sites: p.max_sites, templates: 22, cvTemplates: 9 }, { features: b.features, sites: b.max_sites });
+  expect(plus(agency, pro)).toEqual(["Hingga 10 situs dalam satu akun", "Undang pemilik situs sebagai editor", "Penyimpanan 5 GB", "Buat banyak situs sekaligus dari CSV"]);
+  expect(plus(institution, agency)).toEqual(["Hingga 300 situs dalam satu akun"]);
+  expect(plus(pro, trial)).toEqual(featureLines(pro.features, { templates: 22, cvTemplates: 9 })); // differs from the trial in every line
+  // a cheaper package with less storage than Pro does not claim "Semua di Pro"
+  const lite = { ...pro, id: "lite", features: { ...pro.features, storage_mb: 512 } };
+  expect(planBase([trial, pro, lite], lite)).toBe(trial);
+  expect(covers({ ai_quota: 100, ai_per: "month" }, { ai_quota: 5, ai_per: "day" })).toBe(false); // 100/month < 150/month
 });

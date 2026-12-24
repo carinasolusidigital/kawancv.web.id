@@ -53,25 +53,46 @@ export const featuresOf = (f) => ({ ...TRIAL_FEATURES, ...(f || {}) });
 // 50 -> "50 MB", 2048 -> "2 GB".
 export const storageLabel = (v) => (v >= 1024 ? `${Math.round((v / 1024) * 10) / 10} GB` : `${v} MB`);
 
-export function featureLines(f, { sites = null, templates = 0, cvTemplates = 0 } = {}) {
-  const x = featuresOf(f);
-  const n = (list, all) => (Array.isArray(list) ? list.length : all);
-  return [
-    sites > 1 && `Hingga ${sites} situs, undang klien sebagai editor`,
-    `${n(x.templates, templates)} templat situs, ${n(x.cv_templates, cvTemplates)} templat CV`,
-    x.portfolio == null ? "Portofolio tanpa batas" : `${x.portfolio} item portofolio`,
-    x.video && "Video di portofolio",
-    x.cv_upload && "Unggah CV PDF",
-    x.domain && "Domain sendiri",
-    x.bilingual && "Dua bahasa",
-    x.notify && "Notifikasi email pesan masuk",
-    x.hide_badge && 'Tanpa tulisan "Dibuat dengan KawanCV"',
-    `Penyimpanan ${storageLabel(x.storage_mb)}`,
-    `Asisten AI ${x.ai_quota} per ${x.ai_per === "day" ? "hari" : "bulan"}`,
-    `Riwayat ${x.revisions} versi, statistik ${x.stats_days} hari`,
-    x.csv_import && "Impor daftar siswa dari CSV",
-  ].filter(Boolean);
+export function featureLines(f, { sites = null, templates = 0, cvTemplates = 0 } = {}, base = null) {
+  const lines = (x, sites) => {
+    const n = (list, all) => (Array.isArray(list) ? list.length : all);
+    const all = x.templates == null && x.cv_templates == null;
+    const days = x.stats_days;
+    return [
+      sites > 1 && `Hingga ${sites} situs dalam satu akun`,
+      sites > 1 && "Undang pemilik situs sebagai editor",
+      `${all ? "Semua " : ""}${n(x.templates, templates)} templat situs & ${n(x.cv_templates, cvTemplates)} templat CV`,
+      x.portfolio == null ? "Portofolio tanpa batas" : `${x.portfolio} item portofolio`,
+      x.video && "Video di portofolio",
+      x.cv_upload && "Unggah CV PDF Anda sendiri",
+      x.domain && "Domain sendiri (namaanda.com)",
+      x.bilingual && "Situs dua bahasa (Indonesia & Inggris)",
+      x.notify && "Email saat ada pesan masuk",
+      x.hide_badge && 'Tanpa tulisan "Dibuat dengan KawanCV"',
+      `Penyimpanan ${storageLabel(x.storage_mb)}`,
+      `Asisten AI ${x.ai_quota} kali per ${x.ai_per === "day" ? "hari" : "bulan"}`,
+      `Riwayat ${x.revisions} versi`,
+      `Statistik pengunjung ${days % 365 === 0 ? `${days / 365} tahun` : `${days} hari`}`,
+      x.csv_import && "Buat banyak situs sekaligus dari CSV",
+    ].filter(Boolean);
+  };
+  const own = lines(featuresOf(f), sites);
+  if (!base) return own;
+  const had = new Set(lines(featuresOf(base.features), base.sites));
+  return own.filter((l) => !had.has(l));
 }
+// At least as much as b in every feature (null list/limit = all, AI compared per month), so "Semua di b, plus:" is true.
+const perMonth = (x) => x.ai_quota * (x.ai_per === "day" ? 30 : 1);
+export function covers(f, b) {
+  const x = featuresOf(f), y = featuresOf(b);
+  const list = (a, c) => a == null || (c != null && c.every((id) => a.includes(id)));
+  return list(x.templates, y.templates) && list(x.cv_templates, y.cv_templates) && (x.portfolio == null || (y.portfolio != null && x.portfolio >= y.portfolio))
+    && ["video", "cv_upload", "domain", "bilingual", "notify", "hide_badge", "csv_import"].every((k) => x[k] || !y[k])
+    && ["storage_mb", "revisions", "stats_days"].every((k) => x[k] >= y[k]) && perMonth(x) >= perMonth(y);
+}
+// The package a card can say "Semua di …, plus:" about: the nearest one before it (catalog order) that it covers.
+export const planBase = (list, p) =>
+  list.slice(0, list.indexOf(p)).reverse().find((b) => covers(p.features, b.features) && (p.max_sites || 1) >= (b.max_sites || 1)) || null;
 // The seeded packages; also the fallback when plan_catalog can't be read. One price each; v22: Pro runs 12 months.
 export const DEFAULT_PLANS = {
   trial: { kind: "trial", name: "Masa coba", description: "Gratis 30 hari untuk mencoba.", price: 0, max_sites: null, sort: 0, features: TRIAL_FEATURES },

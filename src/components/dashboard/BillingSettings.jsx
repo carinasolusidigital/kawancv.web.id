@@ -6,7 +6,7 @@ import { cvTemplates } from "../CvPage";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { receiptHtml } from "../../lib/receipt";
 import { supabase } from "../../lib/supabase";
-import { AGENCY_SITES, FEATURE_FIELDS, isForever, featureLines, paymentLabel, priceTerm, durationLabel, TRIAL_DAYS, catalogFrom, isLive, isPro, rupiah, storageLabel } from "../../lib/plans";
+import { AGENCY_SITES, FEATURE_FIELDS, isForever, featureLines, planBase, paymentLabel, priceTerm, durationLabel, TRIAL_DAYS, catalogFrom, isLive, isPro, rupiah, storageLabel } from "../../lib/plans";
 import { Panel, fmtDate } from "./ui";
 
 // SaaS: the site's package, the 30-day trial, buying or upgrading a package (paid once; an upgrade pays the
@@ -38,6 +38,12 @@ export default function BillingSettings({ notify, onChange }) {
   const current = plans.find((x) => x.id === site.package);
   const trial = plans.find((x) => x.kind === "trial");
   const offered = plans.filter((x) => x.active && x.kind !== "trial" && (x.id !== site.package || (x.months && !isForever(site.pro_until))) && (x.id === site.package || !credit || x.price > credit));
+  // Each card lists only what it adds to the package before it ("Semua di Pro, plus:").
+  const baseOf = (x) => planBase(plans.filter((p) => p.active), x);
+  const linesOf = (x) => {
+    const b = baseOf(x);
+    return featureLines(x.features, { sites: x.max_sites, ...counts() }, b && { features: b.features, sites: b.max_sites });
+  };
   const toPay = (x) => Math.max(x.price - creditFor(x), 1000);
   const [methods, setMethods] = useState([]);
   const [midtrans, setMidtrans] = useState(true);
@@ -140,8 +146,9 @@ export default function BillingSettings({ notify, onChange }) {
                 <small className="text-muted d-block mb-2">
                   {plan.kind === "institution" ? `${rupiah(Math.round(plan.price / plan.max_sites))}/siswa · ` : ""}{priceTerm(plan.months)}
                 </small>
+                {baseOf(plan) && <p className="small fw-semibold mb-1">Semua di {baseOf(plan).name}, plus:</p>}
                 <ul className="pkg-features">
-                  {featureLines(plan.features, { sites: plan.max_sites, ...counts() }).map((l) => <li key={l}><i className="bi bi-check2"></i> {l}</li>)}
+                  {linesOf(plan).map((l) => <li key={l}><i className="bi bi-check2"></i> {l}</li>)}
                 </ul>
                 <Button className="btn-save w-100 mt-auto" onClick={() => buy(plan)} disabled={!!busy}>
                   {busy === plan.id ? <Spinner size="sm" /> : plan.id === site.package ? "Perpanjang paket ini" : credit ? "Naik ke paket ini" : "Beli paket ini"}

@@ -4,7 +4,7 @@ import { listShowcase, loadAccess, planCatalog, shownTemplateCount } from "../li
 import { dashboardUrl, siteUrl } from "../lib/tenant";
 import templates, { getTemplate } from "../data/templates";
 import { cvTemplates } from "./CvPage";
-import { TRIAL_DAYS, catalogFrom, durationLabel, featureLines, priceTerm, rupiah } from "../lib/plans";
+import { TRIAL_DAYS, catalogFrom, durationLabel, featureLines, planBase, priceTerm, rupiah } from "../lib/plans";
 
 // SaaS: marketing page on the root domain (no site lives there).
 const root = ROOT_DOMAIN || "kawancv.web.id";
@@ -93,7 +93,10 @@ export default function Landing() {
   const [nTpl, setNTpl] = useState(templates.length); // v21: released templates only, once the flags are read
   const offered = catalog.filter((x) => x.active && x.kind !== "trial");
   const trial = catalog.find((x) => x.kind === "trial");
-  const lines = (x) => featureLines(x.features, { sites: x.max_sites, templates: nTpl, cvTemplates: cvTemplates.length });
+  const counts = { templates: nTpl, cvTemplates: cvTemplates.length };
+  // Each paid card lists only what it adds to the package before it ("Semua di Pro, plus:").
+  const baseOf = (x) => planBase(catalog.filter((c) => c.active), x);
+  const lines = (x, b = null) => featureLines(x.features, { sites: x.max_sites, ...counts }, b && { features: b.features, sites: b.max_sites });
   const price = (x) => <>{rupiah(x.price)}<small>{x.months === 12 ? " per tahun" : x.months ? ` / ${durationLabel(x.months)}` : " sekali bayar"}</small></>;
   useEffect(() => {
     document.title = "KawanCV — Situs CV dan portofolio daring";
@@ -166,8 +169,9 @@ export default function Landing() {
                   <div className="lp-price">{price(x)}</div>
                   <p className="lp-muted">{x.months ? `Aktif ${durationLabel(x.months)}, tanpa tagihan otomatis` : "Aktif selamanya, tanpa langganan"}</p>
                   {x.description && <p className="lp-muted">{x.description}</p>}
+                  {baseOf(x) && <p className="lp-plus">Semua di {baseOf(x).name}, plus:</p>}
                   <ul>
-                    {lines(x).map((l) => <li key={l}><i className="bi bi-check2"></i> {l}</li>)}
+                    {lines(x, baseOf(x)).map((l) => <li key={l}><i className="bi bi-check2"></i> {l}</li>)}
                   </ul>
                   <a href={`${appHref()}?daftar=1`} className={`lp-btn w-100 ${i === 0 ? "" : "ghost"}`}>
                     {x.kind === "pro" ? `Mulai, bayar setelah ${TRIAL_DAYS} hari` : "Mulai sebagai agensi"}
