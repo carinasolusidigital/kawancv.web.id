@@ -14,14 +14,14 @@ insert into auth.users (id, email) values
 insert into auth.users (id, email, raw_app_meta_data) values ('cccccccc-0000-0000-0000-000000000003', 'op@contoh.com', '{"role": "operator"}');
 
 -- v25: the package line-up after the schema runs.
-select t_ok((select price = 50000 and months = 12 and kind = 'pro' and features ->> 'domain' = 'false' and sort = 2 from public.plan_catalog where id = 'lite'),
-  'v25: Lite is Rp50.000 for 12 months, without its own domain');
+select t_ok((select price = 50000 and months = 6 and kind = 'pro' and features ->> 'domain' = 'false' and sort = 2 from public.plan_catalog where id = 'lite'),
+  'v31: Lite is Rp50.000 for 6 months, without its own domain');
 select t_ok((select price = 100000 and months = 12 and features ->> 'domain' = 'true' and sort = 3 from public.plan_catalog where id = 'pro'),
   'v25: Pro is Rp100.000 for 12 months, with its own domain');
 select t_ok((select name = 'Trial' from public.plan_catalog where id = 'trial'), 'v28: the base package is the 30-day Trial');
 select t_ok((select description like '%domain .my.id%' from public.plan_catalog where kind = 'pro' and name = 'Pro'), 'v29: Pro''s description says .my.id');
-select t_ok((select kind = 'pro' and price = 25000 and months = 6 and active and sort = 1 and features = (select features from public.plan_catalog where id = 'trial')
-               from public.plan_catalog where id = 'starter'), 'v27: Starter is Rp25.000 for 6 months with the basic features');
+select t_ok((select kind = 'pro' and price = 25000 and months = 3 and active and sort = 1 and features = (select features from public.plan_catalog where id = 'trial')
+               from public.plan_catalog where id = 'starter'), 'v31: Starter is Rp25.000 for 3 months with the basic features');
 select t_ok((select array_agg(name order by sort) from public.plan_catalog where kind = 'pro') = array['Starter', 'Lite', 'Pro'], 'v27: Starter, Lite, Pro in that order');
 
 -- ---------- Creating sites ----------
@@ -375,8 +375,8 @@ do $$ begin
   raise exception 'FAIL: owner extended own trial';
 exception when insufficient_privilege then raise notice 'ok - owners cannot extend their trial';
 end $$;
-select t_ok((select trial_until between now() + interval '29 days' and now() + interval '31 days' from public.sites where slug = 'budi'),
-  'a new site gets a 30-day trial');
+select t_ok((select trial_until between now() + interval '14 days' and now() + interval '16 days' from public.sites where slug = 'budi'),
+  'a new site gets a 15-day trial (v31)');
 reset role;
 update public.sites set plan = 'pro', pro_until = now() + interval '1 month' where slug = 'budi';
 set role authenticated;
@@ -1248,14 +1248,14 @@ select t_ok((select count(*) from public.site_messages) = 0 and (select count(*)
   'deleting a site removes its messages, visits and reports');
 select t_ok((select count(*) from public.payments where site_id is null) = 2, 'payment records are kept (tax) without the site');
 
--- v28: a new account is public for 30 days with the trial (= Starter) features; after that not until it buys a package.
+-- v28: a new account is public for its trial days with the trial (= Starter) features; after that not until it buys a package.
 insert into auth.users (id, email) values ('ffffffff-0000-0000-0000-000000000006', 'fajar@contoh.com');
 set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"ffffffff-0000-0000-0000-000000000006"}', false);
 insert into public.sites (slug) values ('fajar');
 reset role;
 update public.sites set published = '{"v": 1}', published_at = now() where slug = 'fajar';
-select t_ok((select trial_until between now() + interval '29 days 23 hours' and now() + interval '30 days 1 hour' from public.sites where slug = 'fajar'), 'v28: a new site gets 30 days');
+select t_ok((select trial_until between now() + interval '14 days 23 hours' and now() + interval '15 days 1 hour' from public.sites where slug = 'fajar'), 'v31: a new site gets 15 days');
 select t_ok((select public.cvcms_site_features(id) = (select features from public.plan_catalog where id = 'starter') from public.sites where slug = 'fajar'), 'v28: the trial has Starter''s features');
 set role anon;
 select t_ok((select count(*) from public.get_public_site('fajar')) = 1, 'v28: visitors can open a site in its trial');
@@ -1265,11 +1265,11 @@ set role anon;
 select t_ok((select count(*) from public.get_public_site('fajar')) = 0, 'v28: visitors cannot open it after the trial');
 reset role;
 select t_ok((select count(*) from public.cvcms_due_reminders() where subject = 'fajar') = 0, 'v28: no trial reminder after the trial');
--- v28: an account started after v25 that never had a package gets 30 days from now, once; one that paid does not.
+-- v28: an account started after v25 that never had a package gets its trial (15 days since v31) from now, once; one that paid does not.
 update public.cvcms_migrations set done_at = now() - interval '1 day' where name = 'v25-free';
 update public.trial_starts set started_at = now() - interval '2 hours' where user_id = 'ffffffff-0000-0000-0000-000000000006';
 select t_ok(public.cvcms_grant_trial() >= 1, 'v28: unpaid accounts since v25 are counted');
-select t_ok((select trial_until > now() + interval '29 days 23 hours' from public.sites where slug = 'fajar'), 'v28: an unpaid account since v25 gets its trial from now');
+select t_ok((select trial_until > now() + interval '14 days 23 hours' from public.sites where slug = 'fajar'), 'v28: an unpaid account since v25 gets its trial from now');
 update public.trial_starts set started_at = now() - interval '2 hours' where user_id = (select owner_id from public.sites where slug = 'andi');
 update public.sites set trial_until = now() - interval '1 second' where slug = 'andi';
 select public.cvcms_grant_trial();

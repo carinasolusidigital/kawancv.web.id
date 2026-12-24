@@ -436,7 +436,7 @@ function PlanForm({ row, taken, rpc, onDone, onCancel }) {
           <Form.Control as="textarea" rows={2} maxLength={300} value={f.description} onChange={set("description")} />
           <Form.Text muted>Tampil di halaman depan dan menu Paket. Maksimal 300 karakter.</Form.Text>
         </Form.Group>
-        <div className="col-12"><strong className="d-block mt-2">Fitur paket{trial ? " (Trial: tampil publik 30 hari, lalu hanya pratinjau sampai membeli paket)" : ""}</strong></div>
+        <div className="col-12"><strong className="d-block mt-2">Fitur paket{trial ? " (Trial: tampil publik 15 hari, lalu hanya pratinjau sampai membeli paket)" : ""}</strong></div>
         <FeaturesEditor kind={f.kind} pid={pid} value={f.features} onChange={(v) => setF((x) => ({ ...x, features: v }))} />
       </div>
       {err && <div className="text-danger small mt-2">{err}</div>}
@@ -503,7 +503,7 @@ export function PricesTab({ rows, rpc, onSaved }) {
             <strong className="fs-6">{p.name}</strong>
             <span className="domain-badge">{KIND_LABEL[p.kind]}{p.max_sites ? ` · ${p.max_sites} situs` : ""}</span>
             {!p.active && <span className="domain-badge wait">Disembunyikan</span>}
-            <span className="ms-auto text-muted small">{p.kind === "trial" ? "Gratis 30 hari, sekali per akun" : `${rupiah(p.price)} · ${durationLabel(p.months)}`}</span>
+            <span className="ms-auto text-muted small">{p.kind === "trial" ? "Gratis 15 hari, sekali per akun" : `${rupiah(p.price)} · ${durationLabel(p.months)}`}</span>
           </div>
           {editing === p.id ? (
             <div className="mt-3"><PlanForm row={p} taken={[]} rpc={rpc} onDone={done} onCancel={() => setEditing(null)} /></div>

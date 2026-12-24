@@ -67,7 +67,7 @@ declare t timestamptz;
 begin
   insert into public.trial_starts (user_id) values (new.owner_id) on conflict do nothing;
   -- v28: one 30-day public trial per account (the trial row's features, = Starter's), from the account's first site.
-  select started_at + interval '30 days' into t from public.trial_starts where user_id = new.owner_id;
+  select started_at + interval '15 days' into t from public.trial_starts where user_id = new.owner_id; -- v31: 15 days (was 30)
   new.trial_until := t;
   return new;
 end $$;
@@ -1812,7 +1812,7 @@ begin
   ), moved as (
     update public.trial_starts t set started_at = now() from fresh f where t.user_id = f.user_id returning t.user_id
   ), sites as (
-    update public.sites s set trial_until = now() + interval '30 days' from moved m where s.owner_id = m.user_id returning 1
+    update public.sites s set trial_until = now() + interval '15 days' from moved m where s.owner_id = m.user_id returning 1
   )
   select count(*) into n from moved;
   return n;
@@ -1857,5 +1857,16 @@ begin
   end if;
 end $$;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 30 $$;
+-- v31: Trial 15 days (cvcms_trial_site), Starter 3 months, Lite 6 months, Pro stays 12. Packages already bought
+-- and trials already running keep their end dates; the new runs apply to purchases and renewals from now on.
+do $$ begin
+  if not exists (select 1 from public.cvcms_migrations where name = 'v31-terms') then
+    update public.plan_catalog set description = 'Coba 15 hari: situs tampil publik dengan fitur Starter. Setelah itu pilih paket agar tetap tampil.' where id = 'trial' and description = 'Coba 30 hari: situs tampil publik dengan fitur Starter. Setelah itu pilih paket agar tetap tampil.';
+    update public.plan_catalog set months = 3 where kind = 'pro' and lower(btrim(name)) = 'starter' and months = 6;
+    update public.plan_catalog set months = 6 where kind = 'pro' and lower(btrim(name)) = 'lite' and months = 12;
+    insert into public.cvcms_migrations (name) values ('v31-terms');
+  end if;
+end $$;
+
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 31 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;
