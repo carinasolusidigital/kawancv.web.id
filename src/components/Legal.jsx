@@ -1,12 +1,18 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { ROOT_DOMAIN } from "../lib/edition";
+import { planCatalog } from "../lib/content";
+import { catalogFrom, durationLabel, trialDays } from "../lib/plans";
 import { LpFooter, LpNav, contactEmail } from "./Landing";
 
 // SaaS: /syarat and /privasi. Plain text the operator should have reviewed before launch.
-const UPDATED = "23 Desember 2026";
+const UPDATED = "25 Desember 2026";
 const root = ROOT_DOMAIN || "kawancv.web.id";
 
-const terms = [
+// v32: the trial length and package runs come from the catalog (admin panel), so the terms never disagree with the price page.
+const terms = (catalog) => {
+  const sold = catalog.filter((x) => x.active && x.kind !== "trial");
+  const runs = sold.filter((x) => x.months || x.days).map((x) => `${x.name} ${durationLabel(x.months, x.days)}`).join(", ");
+  return [
   ["Tentang layanan", [
     `KawanCV ("kami") menyediakan layanan untuk membuat situs CV dan portofolio di alamat ${root} dan domain yang Anda hubungkan. Dengan membuat akun, Anda menyetujui Syarat & Ketentuan ini dan Kebijakan Privasi kami.`,
   ]],
@@ -27,7 +33,7 @@ const terms = [
     "Domain sendiri yang dapat dihubungkan hanya domain .my.id. Domain sendiri tetap milik Anda dan menjadi tanggung jawab Anda di penyedia domain. Domain yang tidak pernah diverifikasi dapat kami lepaskan.",
   ]],
   ["Paket dan pembayaran", [
-    "Setiap akun mendapat satu Trial 15 hari: situs tampil publik dengan fitur Starter. Setelah Trial berakhir, akun tetap dapat dipakai tanpa batas waktu untuk menyusun situs dan melihat pratinjaunya, tetapi situs tidak dapat dibuka publik sebelum membeli paket. Paket (Starter, Lite, Pro, Agensi, Institusi) dibayar sekali lewat Midtrans atau transfer manual, tanpa tagihan otomatis. Starter aktif 3 bulan, Lite 6 bulan, dan Pro 1 tahun sejak pembayaran dan dapat diperpanjang dengan membayar lagi; paket tanpa masa aktif berlaku selama layanan KawanCV beroperasi. Masa coba dan paket yang dimulai sebelum perubahan ini tetap berlaku sampai masa aktifnya habis.",
+    `Setiap akun mendapat satu Trial ${trialDays(catalog)} hari: situs tampil publik dengan fitur Starter. Setelah Trial berakhir, akun tetap dapat dipakai tanpa batas waktu untuk menyusun situs dan melihat pratinjaunya, tetapi situs tidak dapat dibuka publik sebelum membeli paket. Paket (${sold.map((x) => x.name).join(", ")}) dibayar sekali lewat Midtrans atau transfer manual, tanpa tagihan otomatis.${runs ? ` Masa aktif sejak pembayaran: ${runs}; dapat diperpanjang dengan membayar lagi.` : ""} Paket tanpa masa aktif berlaku selama layanan KawanCV beroperasi. Masa coba dan paket yang dimulai sebelum perubahan ini tetap berlaku sampai masa aktifnya habis.`,
     "Saat masa aktif paket berakhir, situs tidak dapat dibuka publik sampai paket diperpanjang. Kami mengirim email pengingat 7 hari dan 1 hari sebelumnya. Isi Anda tidak dihapus, dasbor tetap bisa dipakai, dan situs langsung tampil lagi setelah pembayaran. Domain sendiri hanya tersedia pada paket yang menyertakannya (Pro, Agensi, Institusi) dan hanya menampilkan situs selama paket itu aktif.",
     "Paket Pro termasuk satu domain .my.id (misalnya namaanda.my.id) tanpa biaya tambahan selama Pro aktif. Kami mendaftarkannya atas nama pembeli sesuai ketentuan PANDI, sehingga pembeli perlu mengirim data yang diwajibkan (misalnya KTP). Nama domain mengikuti ketersediaan. Domain ikut diperpanjang selama Pro diperpanjang; bila Pro berakhir, domain tidak kami perpanjang dan dapat dilepas.",
     "Pembayaran yang sudah berhasil tidak dapat dikembalikan, kecuali terjadi kesalahan tagihan atau layanan tidak dapat kami sediakan. Hubungi kami untuk pengajuan.",
@@ -45,6 +51,7 @@ const terms = [
     "Syarat ini tunduk pada hukum Republik Indonesia. Kami dapat memperbarui syarat ini; perubahan penting akan diberitahukan lewat email atau dasbor.",
   ]],
 ];
+};
 
 const privacy = [
   ["Ringkasan", [
@@ -81,10 +88,14 @@ const privacy = [
 
 export default function Legal({ page }) {
   const privacyPage = page === "privasi";
+  const [catalog, setCatalog] = useState(catalogFrom);
   const title = privacyPage ? "Kebijakan Privasi" : "Syarat & Ketentuan";
   useEffect(() => {
     document.title = `${title} — KawanCV`;
   }, [title]);
+  useEffect(() => {
+    if (!privacyPage) planCatalog().then(setCatalog);
+  }, [privacyPage]);
   return (
     <div className="lp">
       <LpNav />
@@ -92,7 +103,7 @@ export default function Legal({ page }) {
         <article className="lp-wrap narrow lp-legal">
           <h1>{title}</h1>
           <p className="lp-muted">Terakhir diperbarui: {UPDATED}</p>
-          {(privacyPage ? privacy : terms).map(([h, ps], i) => (
+          {(privacyPage ? privacy : terms(catalog)).map(([h, ps], i) => (
             <section key={h}>
               <h2>{i + 1}. {h}</h2>
               {ps.map((p) => <p key={p}>{p}</p>)}

@@ -35,6 +35,8 @@ test("landing sends sign-ups to the dashboard and links the legal pages", () => 
 test("legal pages render terms and privacy", () => {
   const { unmount } = render(<Legal page="syarat" />);
   expect(screen.getByRole("heading", { level: 1, name: "Syarat & Ketentuan" })).toBeInTheDocument();
+  // v32: the trial length and package runs come from the catalog (here the defaults), not fixed text.
+  expect(screen.getByText(/satu Trial 15 hari/)).toHaveTextContent("Masa aktif sejak pembayaran: Starter 3 bulan, Lite 6 bulan, Pro 1 tahun;");
   unmount();
   render(<Legal page="privasi" />);
   expect(screen.getByRole("heading", { level: 1, name: "Kebijakan Privasi" })).toBeInTheDocument();
