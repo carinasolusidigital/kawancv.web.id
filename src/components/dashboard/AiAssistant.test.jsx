@@ -43,3 +43,30 @@ test("a tailored CV is saved under the job's first line, reopened as the CV prev
   await waitFor(() => expect(screen.queryByText("CV tersimpan")).toBeNull());
   expect(content.deleteCv).toHaveBeenCalledWith(1);
 });
+
+test("translation: long texts go in batches, existing English is replaced only after confirming", async () => {
+  const { batches } = await import("./AiAssistant");
+  const many = Array.from({ length: 130 }, (_, i) => ({ text: `tugas ${i}` }));
+  expect(batches(many).map((b) => b.length)).toEqual([60, 60, 10]);
+  expect(batches([{ text: "a".repeat(11000) }, { text: "b".repeat(2000) }]).map((b) => b.length)).toEqual([1, 1]); // by size too
+
+  content.aiAssist.mockImplementation(async (task, body) => ({ items: body.items.map((t) => `EN ${t}`) }));
+  const setContent = vi.fn();
+  const notify = vi.fn();
+  const withEn = { ...site, profile: { ...site.profile, en: { about: "Old bio" } } };
+  render(<AiAssistant content={withEn} setContent={setContent} notify={notify} go={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: /Terjemahkan semua/ }));
+  expect(within(await screen.findByRole("dialog")).getByText(/sudah ada akan diganti/)).toBeInTheDocument();
+  expect(content.aiAssist).not.toHaveBeenCalledWith("translate", expect.anything()); // nothing sent before the answer
+  await confirmDialog("Terjemahkan");
+  await waitFor(() => expect(notify).toHaveBeenCalledWith("success", expect.stringContaining("diterjemahkan")));
+  expect(setContent.mock.calls.at(-1)[0].profile.en).toMatchObject({ role: "EN Guru", about: "EN Bio" });
+});
+
+test("the PDF field clears after each pick, so the same file can be tried again", async () => {
+  render(<AiAssistant content={site} setContent={() => {}} notify={() => {}} go={() => {}} />);
+  const input = screen.getByLabelText("Berkas PDF");
+  const file = new File(["x"], "cv.txt", { type: "text/plain" });
+  fireEvent.change(input, { target: { files: [file] } });
+  expect(input.value).toBe("");
+});

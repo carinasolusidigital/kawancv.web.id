@@ -117,11 +117,20 @@ const TASKS = {
   },
 };
 
+// What to tell the owner when a task's input is refused (by task.check), instead of one vague line.
+const BAD_INPUT = {
+  improve: "Teks kosong atau terlalu panjang (maksimal 5.000 karakter).",
+  translate: "Terlalu banyak atau terlalu panjang untuk diterjemahkan sekaligus (maksimal 200 teks, 3.000 karakter per teks).",
+  ats: "Tempel teks lowongan minimal 30 karakter (maksimal 10.000), dan CV maksimal 20.000 karakter.",
+  tailor: "Tempel teks lowongan minimal 30 karakter (maksimal 10.000). CV yang sangat panjang tidak bisa disesuaikan otomatis.",
+  import: "Berkas harus PDF, maksimal 3 MB.",
+};
+
 export async function handleAi({ token, body = {}, site: siteId }, env, f = fetch, makeClient = (apiKey) => new Anthropic({ apiKey })) {
   if (!env.serviceKey || !env.anthropicKey) return reply(503, { error: "Asisten AI belum dikonfigurasi oleh operator." });
   const task = TASKS[body.task];
   if (!task) return reply(400, { error: "Permintaan tidak dikenal." });
-  if (!task.check(body)) return reply(400, { error: body.task === "import" ? "Berkas harus PDF, maksimal 3 MB." : "Isi teks terlalu pendek atau terlalu panjang." });
+  if (!task.check(body)) return reply(400, { error: BAD_INPUT[body.task] });
 
   const { sb, getUser, findSite, features } = supabaseAdmin(env, f);
   const user = await getUser(token);
