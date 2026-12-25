@@ -1933,7 +1933,7 @@ end $$;
 -- and trials already running keep their end dates; the new runs apply to purchases and renewals from now on.
 do $$ begin
   if not exists (select 1 from public.cvcms_migrations where name = 'v31-terms') then
-    update public.plan_catalog set description = 'Coba 15 hari: situs tampil publik dengan fitur Starter. Setelah itu pilih paket agar tetap tampil.' where id = 'trial' and description = 'Coba 30 hari: situs tampil publik dengan fitur Starter. Setelah itu pilih paket agar tetap tampil.';
+    update public.plan_catalog set description = 'Coba 15 hari: situs tampil publik dengan fitur dasar. Setelah itu pilih paket agar tetap tampil.' where id = 'trial' and description = 'Coba 30 hari: situs tampil publik dengan fitur Starter. Setelah itu pilih paket agar tetap tampil.';
     update public.plan_catalog set months = 3 where kind = 'pro' and lower(btrim(name)) = 'starter' and months = 6;
     update public.plan_catalog set months = 6 where kind = 'pro' and lower(btrim(name)) = 'lite' and months = 12;
     insert into public.cvcms_migrations (name) values ('v31-terms');

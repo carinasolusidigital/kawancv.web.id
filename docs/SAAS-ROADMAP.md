@@ -54,7 +54,20 @@ create table public.sites (
 -- storage.objects: (storage.foldername(name))[1] = id situs milik auth.uid().
 ```
 
-## 3. Paket (usulan awal)
+## 3. Paket
+
+**Yang berlaku sekarang (skema v34–v36, Desember 2026).** Harga, masa aktif, fitur, template, dan kuota AI diatur admin di **Harga paket** tanpa ubah kode; tabel ini nilai awalnya.
+
+| | **Trial** | **Starter** | **Lite** | **Pro** | **Agensi** | **Institusi** |
+|---|---|---|---|---|---|---|
+| Harga | Rp0 | Rp25.000 | Rp50.000 | Rp100.000 | diatur admin | diatur admin |
+| Masa aktif | 15 hari (sekali per akun) | 3 bulan | 6 bulan | 12 bulan | diatur admin | diatur admin |
+| Asisten AI | 1×/bulan | 3×/bulan | 6×/bulan | 10×/bulan | 30×/hari | 30×/hari |
+| Domain .my.id | – | – | – | Ya | Ya | Ya |
+
+Dibayar sekali (Midtrans atau transfer manual/QRIS), tanpa tagihan otomatis; naik paket membayar selisih. Situs tanpa paket aktif tidak tampil publik, isinya tetap tersimpan. Penyedia Asisten AI (Claude atau Gemini) dipilih admin di menu **Asisten AI**.
+
+### Usulan awal (arsip, tidak berlaku lagi)
 
 | | **Gratis** | **Pro** | **Bisnis / Agensi** |
 |---|---|---|---|
@@ -127,7 +140,7 @@ Catatan yang dibawa ke Fase 3:
 
 ### Fase 3 — Pertumbuhan & retensi (berkelanjutan)
 Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Claude API/Supabase sungguhan):
-- [x] **Asisten AI** (Claude API, `claude-opus-5-5`, `src/lib/ai.js` + menu Asisten AI): memperbaiki bio dan deskripsi pengalaman, menerjemahkan isi ke Inggris sekali klik, cek kata kunci ATS terhadap lowongan. Kuota per situs: Gratis 5 per bulan, Pro 30 per hari
+- [x] **Asisten AI** (`src/lib/ai.js` + menu Asisten AI): memperbaiki bio dan deskripsi pengalaman, menerjemahkan isi ke Inggris sekali klik, cek kata kunci ATS terhadap lowongan. Kuota per paket diatur admin (v34, lihat bagian 3). Penyedia Claude (`claude-opus-5-5`) atau Gemini (`gemini-3.6-flash`) dipilih admin, dengan uji koneksi (v35–v36)
 - [x] Impor dari PDF CV / profil LinkedIn (ekstraksi ke profil, kontak, keahlian, tools, pengalaman, pendidikan, sertifikat, bahasa; pratinjau sebelum diterapkan)
 - [x] CV yang disesuaikan per lowongan (Batch 2): AI menyusun ulang urutan keahlian/pengalaman dan kalimat tugas untuk satu lowongan, dibuka di `/cv?preview` untuk diunduh PDF. Sejak skema v19 bisa disimpan (maksimal 20 per situs, tabel `site_cvs`, hanya pemilik dan editor) lalu dibuka dan diunduh lagi
 - [x] Statistik lanjutan: klik Unduh CV dan klik email/WhatsApp (semua paket), sumber kunjungan (Pro)
@@ -166,6 +179,14 @@ Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Supabase/Midtrans sungguha
 - [x] Skrip pemeriksaan produksi `npm run smoke` (hanya membaca) untuk bagian otomatis daftar periksa
 - [ ] Centang daftar periksa itu (tugas pemilik produk), lalu undang pengguna beta pertama
 
+### Fase 7 — Beta tertutup (sekarang)
+Kode fitur sudah lengkap; tahap ini menguji semuanya di Supabase, Vercel, Midtrans, Resend, dan Claude/Gemini sungguhan dengan sedikit pengguna.
+- [x] Kebijakan Privasi menyebut penyedia AI yang mungkin dipakai (Anthropic atau Google); teks Trial tidak lagi menyebut "fitur Starter" karena kuota AI-nya berbeda
+- [x] Daftar periksa beta (`docs/SAAS-SETUP.md` bagian 6) memuat langkah v36: Asisten AI, uji koneksi, saklar Midtrans
+- [ ] Pemilik produk menjalankan daftar periksa sampai semua tercentang (termasuk ganti kunci yang pernah tersalin dan reset kata sandi admin/tester)
+- [ ] Undang 10–20 pengguna beta (mis. dari kampus atau komunitas pencari kerja), pantau metrik bagian 5 selama 2–4 minggu
+- [ ] Kumpulkan masukan, perbaiki bug yang ditemukan, putuskan harga final sebelum peluncuran publik
+
 ## 5. Metrik yang dipantau
 
 | Tahap | Metrik |
@@ -191,7 +212,7 @@ Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Supabase/Midtrans sungguha
 
 1. ~~Nama domain utama SaaS~~ — diputuskan: `kawancv.web.id`; fokus sekarang edisi SaaS. Nama merek (KawanCV vs KawanCV) belum diputuskan.
 2. ~~Payment gateway~~ — diputuskan: Midtrans.
-3. ~~Harga dan isi paket Gratis~~ — diputuskan: Rp29.000/bln, Rp249.000/thn; Gratis sesuai tabel.
+3. ~~Harga dan isi paket~~ — diputuskan: Trial 15 hari, Starter/Lite/Pro sekali bayar (bagian 3), diatur dari panel admin.
 4. Apakah edisi self-host tetap dijual setelah SaaS diluncurkan.
 5. Pakai lagi proyek Supabase/Vercel yang ada, atau buat proyek baru khusus SaaS (rekomendasi: baru, terpisah dari situs pribadi).
 

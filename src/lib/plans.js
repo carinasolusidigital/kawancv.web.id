@@ -102,7 +102,7 @@ export const planBase = (list, p) =>
 // Starter = those features, public, 6 months; Lite (all features, no own domain) and Pro (+ own domain) run 12 months.
 const PRO_FEATURES = { ...FULL, storage_mb: 2048, csv_import: false };
 export const DEFAULT_PLANS = {
-  trial: { kind: "trial", name: "Trial", description: "Coba 15 hari: situs tampil publik dengan fitur Starter. Setelah itu pilih paket agar tetap tampil.", price: 0, max_sites: null, sort: 0, days: 15, features: TRIAL_FEATURES },
+  trial: { kind: "trial", name: "Trial", description: "Coba 15 hari: situs tampil publik dengan fitur dasar. Setelah itu pilih paket agar tetap tampil.", price: 0, max_sites: null, sort: 0, days: 15, features: TRIAL_FEATURES },
   starter: { kind: "pro", name: "Starter", description: "Situs tampil publik dengan fitur dasar untuk mulai.", price: 25000, max_sites: null, sort: 1, months: 3, features: { ...TRIAL_FEATURES, ai_quota: 3 } }, // v34: AI 3 a month (Trial 1)
   lite: { kind: "pro", name: "Lite", description: "Situs tampil publik dengan 20 templat situs, semua templat CV, dan fitur lengkap, tanpa domain sendiri.", price: 50000, max_sites: null, sort: 2, months: 6, features: { ...PRO_FEATURES, domain: false, templates: LITE_TEMPLATES, cv_templates: LITE_CV_TEMPLATES, ai_quota: 6, ai_per: "month" } },
   pro: { kind: "pro", name: "Pro", description: "Semua templat situs dan CV, ditambah domain .my.id, termasuk gratis namaanda.my.id dari KawanCV selama Pro aktif.", price: 100000, max_sites: null, sort: 3, months: 12, featured: true, features: { ...PRO_FEATURES, ai_quota: 10, ai_per: "month" } },

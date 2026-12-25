@@ -224,11 +224,17 @@ Skrip ini memeriksa versi skema, wajib verifikasi email, tabel privat tertutup u
 - [ ] Google Search Console: tambahkan properti domain `kawancv.web.id`, lalu kirim `https://kawancv.web.id/sitemap.xml`.
 - [ ] Buka `https://kawancv.web.id/robots.txt` dan `https://app.kawancv.web.id/robots.txt` (yang kedua harus `Disallow: /`).
 
+**Asisten AI dan pengaturan admin (v36)**
+- [ ] Jalankan ulang `schema.sql` versi 36; di panel admin, tombol Midtrans on/off dan **Simpan** di menu Asisten AI berhasil tanpa error.
+- [ ] Menu **Asisten AI** → pilih penyedia → **Uji koneksi** berhasil. Untuk Gemini, pakai key dari proyek Google yang billing-nya aktif (tingkat gratis boleh memakai data untuk melatih model).
+- [ ] Teks paket Trial di **Harga paket** tidak lagi menyebut "fitur Starter" (database lama masih menyimpan teks itu; ubah lewat Ubah).
+- [ ] Coba keempat fitur AI dengan akun tester (perbaiki bio, terjemah, cek ATS, impor PDF); kuota berkurang dan kembali bila AI gagal.
+
 **Uji alur nyata (di produksi, dengan akun tester)**
 - [ ] Daftar → verifikasi email → pilih alamat → terbit → buka `kawancv.web.id/<slug>` dan `/<slug>/cv`.
 - [ ] Kirim pesan dari formulir kontak; email notifikasi masuk (situs Pro).
-- [ ] Bayar Pro 1 bulan dengan nominal asli; status menjadi Lunas, kuitansi bisa dicetak.
+- [ ] Bayar paket Starter dengan nominal asli (Midtrans dan transfer manual); status menjadi Lunas, kuitansi bisa dicetak.
 - [ ] Hubungkan domain sendiri, tombol "Periksa lagi" menandainya aktif.
 - [ ] Bagikan tautan situs di WhatsApp: pratinjau menampilkan nama dan foto.
-- [ ] Akun Gratis: unggah video ditolak, unggahan melebihi 50 MB ditolak.
+- [ ] Akun Trial: unggah video ditolak, unggahan melebihi kuota penyimpanan paket ditolak.
 - [ ] Panel operator: tab Ringkasan terisi, suspend dan aktifkan kembali situs tester.

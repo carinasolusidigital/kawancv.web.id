@@ -55,7 +55,7 @@ const featureList = (nTpl) => [
 
 // v32: trial length and package runs come from the catalog, so the answers follow the admin panel.
 const faqs = (days, terms) => [
-  ["Berapa biayanya?", `Setiap akun baru mendapat Trial ${days} hari: situs tampil publik dengan fitur Starter, tanpa kartu. Setelah itu, agar situs tetap tampil, pilih paket: ${terms}. Menyusun dan melihat pratinjau tetap tanpa biaya, dan isi Anda tidak pernah dihapus.`],
+  ["Berapa biayanya?", `Setiap akun baru mendapat Trial ${days} hari: situs tampil publik dengan fitur yang tercantum di kartu Trial, tanpa kartu. Setelah itu, agar situs tetap tampil, pilih paket: ${terms}. Menyusun dan melihat pratinjau tetap tanpa biaya, dan isi Anda tidak pernah dihapus.`],
   ["Apa beda Lite dan Pro?", "Keduanya membuat situs tampil publik dengan fitur lengkap. Lite berisi 20 templat situs dan semua templat CV; Pro membuka semua templat situs dan CV, ditambah domain .my.id, misalnya namaanda.my.id, yang kami daftarkan gratis untuk Anda selama Pro aktif. Domain selain .my.id (seperti .com) tidak tersedia. Anda bisa naik dari Lite ke Pro kapan saja dan hanya membayar selisihnya."],
   ["Bagaimana cara bayar?", `Sekali bayar untuk masa aktif paket (${terms}), tanpa tagihan otomatis; perpanjang sendiri bila ingin lanjut. Bayar lewat Midtrans (QRIS, Virtual Account, e-wallet) atau transfer manual. Setelah masa aktif habis, situs tidak bisa dibuka publik sampai Anda memperpanjang, tetapi isinya tidak dihapus.`],
   ["Apakah saya perlu bisa coding?", "Tidak. Semua diisi lewat formulir di dasbor, lalu klik Terbitkan."],
