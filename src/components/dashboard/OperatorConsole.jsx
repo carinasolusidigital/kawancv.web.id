@@ -190,7 +190,7 @@ export function AiTab({ value, save }) {
           <Form.Text>Kosongkan untuk model bawaan ({p.model}). Hanya huruf kecil, angka, titik, dan tanda hubung.</Form.Text>
         </Form.Group>
         <p className="small text-muted mb-3">
-          API key diisi di Vercel sebagai <code>{p.env}</code>, lalu redeploy. Tanpa key itu, Asisten AI menampilkan &ldquo;belum dikonfigurasi&rdquo;.
+          Isi API key {p.label.split(" ")[0]} di environment variable Vercel (nama variabelnya ada di docs/SAAS-SETUP.md bagian 2d), lalu redeploy. Tanpa key itu, Asisten AI menampilkan &ldquo;belum dikonfigurasi&rdquo;.
         </p>
         <Button type="submit" disabled={busy}>{busy ? <Spinner size="sm" /> : "Simpan"}</Button>
         {msg && <p className={`small mt-2 mb-0 text-${msg[0]}`} role={msg[0] === "danger" ? "alert" : "status"}>{msg[1]}</p>}

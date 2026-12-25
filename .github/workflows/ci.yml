@@ -43,7 +43,7 @@ jobs:
           for edition in saas self; do
             rm -rf build
             if [ "$edition" = saas ]; then VITE_EDITION=saas VITE_SAAS_ROOT_DOMAIN=kawancv.web.id pnpm run build; else pnpm run build; fi
-            if grep -rlE "SERVICE_ROLE|SAAS_VERCEL|MIDTRANS_SERVER|RESEND_API|NOTIFY_WEBHOOK|ANTHROPIC|CRON_SECRET|node:crypto|anthropic-ai|api.anthropic.com" build; then
+            if grep -rlE "SERVICE_ROLE|SAAS_VERCEL|MIDTRANS_SERVER|RESEND_API|NOTIFY_WEBHOOK|ANTHROPIC|GEMINI_API|CRON_SECRET|node:crypto|anthropic-ai|api.anthropic.com" build; then
               echo "::error::Nama rahasia server ikut ke bundle browser ($edition)"; exit 1
             fi
           done
