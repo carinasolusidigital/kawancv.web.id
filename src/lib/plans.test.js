@@ -168,3 +168,11 @@ test("v32: runs in days, months or years; the trial length and the highlighted c
   expect(featuredId([{ id: "a" }, { id: "b", featured: true }, { id: "c" }])).toBe("b");
   expect(featuredId([{ id: "a" }, { id: "c" }])).toBe("c"); // none marked: the last card, as before
 });
+
+// Supabase loads pg-safeupdate for API calls: an UPDATE/DELETE without WHERE inside an RPC fails there
+// ("UPDATE requires a WHERE clause") though it passes in the SQL editor and the local test database.
+test("schema: every UPDATE and DELETE has a WHERE clause", () => {
+  const code = sql.replace(/--[^\n]*/g, ""); // a ";" inside a comment would cut a statement short
+  const bare = [...code.matchAll(/\b(update|delete from)\s+public\.\w+[^;]*;/gi)].map((m) => m[0]).filter((st) => !/\bwhere\b/i.test(st));
+  expect(bare).toEqual([]);
+});

@@ -1583,7 +1583,7 @@ create or replace function public.admin_set_payment_settings(p_midtrans boolean)
 language plpgsql security definer set search_path = public as $$
 begin
   perform public.cvcms_require_operator();
-  update public.payment_settings set midtrans_enabled = coalesce(p_midtrans, true), updated_at = now();
+  update public.payment_settings set midtrans_enabled = coalesce(p_midtrans, true), updated_at = now() where id; -- pg-safeupdate on PostgREST refuses an UPDATE without WHERE
 end $$;
 revoke all on function public.admin_set_payment_settings(boolean) from public, anon;
 grant execute on function public.admin_set_payment_settings(boolean) to authenticated;
@@ -1964,6 +1964,7 @@ do $$ begin
   end if;
 end $$;
 
+-- v36: the two settings updates gained "where id" (pg-safeupdate refused them through the API).
 -- ---------- v35: which AI the assistant uses. API keys stay in server env (ANTHROPIC_API_KEY / GEMINI_API_KEY) ----------
 create table if not exists public.ai_settings (
   id boolean primary key default true check (id),
@@ -1981,10 +1982,10 @@ create or replace function public.admin_set_ai_settings(p_provider text, p_model
 language plpgsql security definer set search_path = public as $$
 begin
   perform public.cvcms_require_operator();
-  update public.ai_settings set provider = p_provider, model = nullif(lower(btrim(p_model)), ''), updated_at = now();
+  update public.ai_settings set provider = p_provider, model = nullif(lower(btrim(p_model)), ''), updated_at = now() where id; -- same: pg-safeupdate
 end $$;
 revoke all on function public.admin_set_ai_settings(text, text) from public, anon;
 grant execute on function public.admin_set_ai_settings(text, text) to authenticated;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 35 $$;
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 36 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;
