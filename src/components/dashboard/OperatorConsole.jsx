@@ -155,7 +155,8 @@ export function FlagsTab({ rows, rpc, onChanged }) {
   );
 }
 
-const needsReview = (p) => p.method === "manual" && p.status === "pending" && !!p.proof_at;
+// v33: held = paid through Midtrans after the site's package changed; the operator refunds or extends by hand.
+const needsReview = (p) => (p.method === "manual" && p.status === "pending" && !!p.proof_at) || !!p.held;
 
 export function PaymentsTab({ rows, plans = catalogFrom(), rpc, onChanged, getProofUrl = proofUrl }) {
   const [busy, setBusy] = useState("");

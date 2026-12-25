@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Button, Spinner } from "react-bootstrap";
-import { checkout, currentSite, getAgency, listPayments, midtransEnabled, paymentMethods, planCatalog, shownTemplateCount } from "../../lib/content";
+import { cancelManualOrder, checkout, currentSite, getAgency, listPayments, midtransEnabled, paymentMethods, planCatalog, shownTemplateCount } from "../../lib/content";
 import PayModal from "./ManualPay";
 import { cvTemplates } from "../CvPage";
 import { ROOT_DOMAIN } from "../../lib/edition";
@@ -8,8 +8,9 @@ import { receiptHtml } from "../../lib/receipt";
 import { supabase } from "../../lib/supabase";
 import { AGENCY_SITES, FEATURE_FIELDS, isForever, planCard, paymentLabel, priceTerm, durationLabel, catalogFrom, isLive, isPro, rupiah, storageLabel, trialDays } from "../../lib/plans";
 import { Panel, fmtDate } from "./ui";
+import { ask } from "./dialog";
 
-// SaaS: the site's package, the 30-day trial, buying or upgrading a package (paid once; an upgrade pays the
+// SaaS: the site's package, the trial, buying or upgrading a package (paid once; an upgrade pays the
 // difference, the SQL cvcms_quote has the final word) and the payment history.
 // v21: templates still in testing are not counted for ordinary users.
 const counts = () => ({ templates: shownTemplateCount(), cvTemplates: cvTemplates.length });
@@ -82,6 +83,18 @@ export default function BillingSettings({ notify, onChange }) {
       setBusy("");
     }
   };
+  const cancel = async (p) => {
+    if (!(await ask(`Batalkan pesanan ${p.order_id}? Jangan batalkan bila Anda sudah mentransfer; unggah buktinya saja.`, { ok: "Batalkan pesanan" }))) return;
+    setBusy(p.order_id);
+    try {
+      await cancelManualOrder(p.order_id);
+      notify("success", "Pesanan dibatalkan.");
+      setPayments(await listPayments());
+    } catch (e) {
+      notify("danger", e.message);
+    }
+    setBusy("");
+  };
   const trialing = pro && site.trial_used_at && site.pro_until && new Date(site.pro_until) - new Date(site.trial_used_at) <= 15 * 864e5; // old 14-day Pro trials (before v12)
   const forever = pro && isForever(site.pro_until);
   const daysLeft = site.pro_until ? Math.ceil((new Date(site.pro_until) - new Date()) / 864e5) : null;
@@ -113,7 +126,7 @@ export default function BillingSettings({ notify, onChange }) {
               <strong>{site.pro_until ? `Paket berakhir ${fmtDate(site.pro_until)}` : site.trial_until ? `Trial berakhir ${fmtDate(site.trial_until)}` : "Situs belum tampil publik"}</strong>
               <small>
                 {site.pro_until ? "Situs Anda tidak bisa dibuka publik sampai paket diperpanjang." : "Anda bisa menyusun situs dan melihat pratinjau."}{" "}
-                Pilih Starter atau Lite agar situs tampil di {ROOT_DOMAIN}/{site.slug}, atau Pro untuk memakai domain .my.id. Semua isi tetap tersimpan.
+                Pilih paket di bawah agar situs tampil di {ROOT_DOMAIN}/{site.slug}. Semua isi tetap tersimpan.
               </small>
             </div>
           </div>
@@ -194,10 +207,10 @@ export default function BillingSettings({ notify, onChange }) {
                     <td>{paymentLabel(p, plans)}</td>
                     <td>{rupiah(p.amount)}</td>
                     <td>
-                      <span className={`domain-badge ${p.status === "paid" ? "ok" : p.status === "pending" ? "wait" : "bad"}`}>
-                        {p.method === "manual" && p.status === "pending" ? (p.proof_at ? "Menunggu konfirmasi admin" : "Menunggu bukti bayar") : statusLabel[p.status] || p.status}
+                      <span className={`domain-badge ${p.held ? "wait" : p.status === "paid" ? "ok" : p.status === "pending" ? "wait" : "bad"}`}>
+                        {p.held ? "Dibayar, ditinjau admin" : p.method === "manual" && p.status === "pending" ? (p.proof_at ? "Menunggu konfirmasi admin" : "Menunggu bukti bayar") : statusLabel[p.status] || p.status}
                       </span>
-                      {p.method === "manual" && p.status === "failed" && p.note && <div className="small text-danger mt-1">{p.note}</div>}
+                      {p.note && <div className={`small mt-1 ${p.status === "failed" ? "text-danger" : "text-muted"}`}>{p.note}</div>}
                     </td>
                     <td><code>{p.order_id}</code></td>
                     <td>
@@ -207,6 +220,9 @@ export default function BillingSettings({ notify, onChange }) {
                           <>
                             <Button size="sm" variant="light" onClick={() => setPay({ order: p })}><i className="bi bi-info-circle"></i> Cara bayar</Button>
                             <Button size="sm" className="btn-save" onClick={() => setPay({ order: p, upload: true })}><i className="bi bi-upload"></i> Unggah bukti</Button>
+                            <Button size="sm" variant="outline-danger" disabled={busy === p.order_id} onClick={() => cancel(p)}>
+                              {busy === p.order_id ? <Spinner size="sm" /> : <><i className="bi bi-x-lg"></i> Batalkan</>}
+                            </Button>
                           </>
                         )}
                       </div>

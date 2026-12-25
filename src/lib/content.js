@@ -297,11 +297,18 @@ export async function createManualOrder(plan, method) {
 }
 export async function submitPaymentProof(orderId, file) {
   if (file.size > 5 * 1048576) throw new Error("Berkas bukti maksimal 5 MB.");
-  const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
+  // The extension follows the file type (the bucket accepts only these), never the name the user gave it.
+  const ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" }[file.type];
+  if (!ext) throw new Error("Bukti harus gambar (JPG, PNG, WebP) atau PDF.");
   const path = `${mySite.id}/${orderId}-${Date.now().toString(36)}.${ext}`;
   const up = await supabase.storage.from(PROOF_BUCKET).upload(path, file, { contentType: file.type });
   if (up.error) throw new Error(/mime|type/i.test(up.error.message) ? "Bukti harus gambar (JPG, PNG, WebP) atau PDF." : up.error.message);
   const { error } = await supabase.rpc("submit_payment_proof", { p_order: orderId, p_path: path });
+  if (error) throw error;
+}
+// v33: the owner cancels a manual order whose proof hasn't been sent.
+export async function cancelManualOrder(orderId) {
+  const { error } = await supabase.rpc("cancel_manual_order", { p_order: orderId });
   if (error) throw error;
 }
 // Operator: bank logo or QRIS image (public, media/_payment/).
@@ -340,7 +347,7 @@ export async function deleteCv(id) {
 export async function listPayments() {
   const { data, error } = await supabase
     .from("payments")
-    .select("order_id,period,plan,amount,status,created_at,paid_at,method,method_id,method_name,fee,proof_at,note,months,days")
+    .select("order_id,period,plan,amount,status,created_at,paid_at,method,method_id,method_name,fee,proof_at,note,months,days,held")
     .eq("site_id", mySite.id)
     .order("created_at", { ascending: false })
     .limit(50);
@@ -582,7 +589,7 @@ export const EMAIL_RE = /^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/;
 // Bump together with cvcms_version() in public/setup.sql whenever the SQL changes.
 export const SCHEMA_VERSION = 2;
 // SaaS: bump together with cvcms_saas_version() in supabase/saas/schema.sql.
-export const SAAS_SCHEMA_VERSION = 32;
+export const SAAS_SCHEMA_VERSION = 33;
 
 // "ready" | "setup" (missing or outdated SQL) | "credentials" (bad URL/key) | "error" (network etc.)
 export async function checkSetup() {

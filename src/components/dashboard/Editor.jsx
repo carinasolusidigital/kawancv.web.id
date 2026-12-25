@@ -55,10 +55,17 @@ export default function Editor({ session, onAddSite }) {
 
   // Back from the Midtrans payment page: Midtrans notifies our server separately, so re-read the plan shortly.
   useEffect(() => {
-    if (!isSaas || !new URLSearchParams(window.location.search).has("bayar")) return;
+    const q = new URLSearchParams(window.location.search);
+    if (!isSaas || !q.has("bayar")) return;
     window.history.replaceState(null, "", DASHBOARD);
     setActive("plan");
-    setToast({ variant: "success", text: "Terima kasih! Pembayaran sedang dikonfirmasi; paket diperbarui dalam beberapa saat." });
+    // Midtrans adds transaction_status to the finish URL; the server still decides from its own notification.
+    const st = q.get("transaction_status");
+    setToast(
+      st === "pending" ? { variant: "warning", text: "Pembayaran belum selesai. Selesaikan sesuai instruksi Midtrans (misalnya transfer ke Virtual Account); paket aktif otomatis setelah dibayar." }
+      : ["deny", "cancel", "expire", "failure"].includes(st) ? { variant: "danger", text: "Pembayaran tidak berhasil atau dibatalkan. Anda bisa mencoba lagi dari menu Paket." }
+      : { variant: "success", text: "Terima kasih! Pembayaran sedang dikonfirmasi; paket diperbarui dalam beberapa saat." },
+    );
     const t = setTimeout(() => getMySite().then(setSite, () => {}), 5000);
     return () => clearTimeout(t);
   }, []);
@@ -94,7 +101,7 @@ export default function Editor({ session, onAddSite }) {
   }, [dirty]);
 
   useEffect(() => {
-    if (!toast || toast.variant === "danger") return;
+    if (!toast || toast.variant === "danger" || toast.variant === "warning") return;
     const t = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(t);
   }, [toast]);

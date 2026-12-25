@@ -649,14 +649,27 @@ alter table public.payments add column if not exists note text;
 alter table public.payments add column if not exists months int check (months between 1 and 120);
 -- v32: or days, for a package that runs a set number of days (then months is null).
 alter table public.payments add column if not exists days int check (days between 1 and 3650);
+-- v33: the upgrade credit the order's price was lowered by (0 = full price), and held = paid but not applied:
+-- an upgrade paid after the site's package already changed (its credit no longer exists), left to the operator.
+alter table public.payments add column if not exists credit int not null default 0 check (credit >= 0);
+alter table public.payments add column if not exists held boolean not null default false;
 create index if not exists payments_site_idx on public.payments (site_id, created_at desc);
 alter table public.payments enable row level security;
 revoke all on public.payments from anon, authenticated;
-grant select (order_id, site_id, period, plan, amount, status, created_at, paid_at, method, method_id, method_name, fee, proof_at, note, months, days) on public.payments to authenticated;
+grant select (order_id, site_id, period, plan, amount, status, created_at, paid_at, method, method_id, method_name, fee, proof_at, note, months, days, held) on public.payments to authenticated;
 
 drop policy if exists "owner reads own payments" on public.payments;
 create policy "owner reads own payments" on public.payments
   for select to authenticated using (exists (select 1 from public.sites s where s.id = site_id and s.owner_id = auth.uid()));
+
+-- v33: an upgrade order (price lowered by the credit of the package the site had) is stale once another order
+-- of the same site was paid after it was made: that credit is spent, so the order must not start the package.
+create or replace function public.cvcms_stale_upgrade(p public.payments) returns boolean
+language sql stable security definer set search_path = public as $$
+  select p.credit > 0 and exists (select 1 from public.payments x where x.site_id = p.site_id and x.order_id <> p.order_id
+                                      and x.status = 'paid' and not x.held and x.paid_at > p.created_at)
+$$;
+revoke all on function public.cvcms_stale_upgrade(public.payments) from public, anon, authenticated;
 
 -- Called by api/midtrans.js (service key) after the notification signature checks out.
 -- Idempotent: a paid order is applied once; Pro is extended from whichever is later, now or the current end.
@@ -675,6 +688,13 @@ begin
   if p.status = 'paid' then return 'already_paid'; end if;
   update public.payments set status = p_status, raw = p_raw, paid_at = case when p_status = 'paid' then now() end
    where order_id = p_order;
+  -- v33: the money is recorded, but a stale upgrade waits for the operator (refund, or extend by hand).
+  if p_status = 'paid' and public.cvcms_stale_upgrade(p) then
+    update public.payments set held = true,
+           note = 'Perlu ditinjau admin: paket situs sudah berubah sebelum pesanan selisih harga ini dibayar.'
+     where order_id = p_order;
+    return 'held';
+  end if;
   -- v15: 'once' = lifetime. Agency/Institution: until 9999-12-31 (the column needs a date); Pro: pro_until null.
   -- v22: an order with months (a package that runs for a set time) adds those months instead.
   iv := case when p.days is not null then make_interval(days => p.days) -- v32
@@ -1343,17 +1363,17 @@ begin
 end $$;
 
 -- Orders (every payment row, newest first); p_status '' = all.
-drop function if exists public.admin_payments(text); -- v13 added plan, v14 the manual payment columns, v22 months, v32 days
+drop function if exists public.admin_payments(text); -- v13 added plan, v14 the manual payment columns, v22 months, v32 days, v33 held
 create or replace function public.admin_payments(p_status text default '')
 returns table (order_id text, created_at timestamptz, paid_at timestamptz, period text, plan text, amount int, status text, email text, slug text,
-               method text, method_name text, proof_path text, proof_at timestamptz, note text, months int, days int)
+               method text, method_name text, proof_path text, proof_at timestamptz, note text, months int, days int, held boolean)
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
 begin
   perform public.cvcms_require_operator();
   return query
     select p.order_id, p.created_at, p.paid_at, p.period, p.plan, p.amount, p.status, u.email::text, s.slug,
-           p.method, p.method_name, p.proof_path, p.proof_at, p.note, p.months, p.days
+           p.method, p.method_name, p.proof_path, p.proof_at, p.note, p.months, p.days, p.held
       from public.payments p
       left join public.sites s on s.id = p.site_id
       left join auth.users u on u.id = s.owner_id
@@ -1422,6 +1442,7 @@ declare
   c public.plan_catalog;
   m public.payment_methods;
   price int;
+  cr int;
   o text;
 begin
   if not exists (select 1 from public.sites where id = p_site and owner_id = auth.uid() and status = 'active') then
@@ -1429,17 +1450,17 @@ begin
   end if;
   if p_dur is distinct from 'once' then raise exception 'Paket ini tidak tersedia. Muat ulang halaman lalu pilih lagi.' using errcode = 'P0001'; end if;
   select * into c from public.plan_catalog where id = p_plan;
-  select q.price into price from public.cvcms_quote(p_site, p_plan) q; -- v16: the difference on an upgrade
+  select q.price, q.credit into price, cr from public.cvcms_quote(p_site, p_plan) q; -- v16: the difference on an upgrade
   select * into m from public.payment_methods where id = p_method and active;
   if not found then raise exception 'Metode pembayaran ini tidak tersedia.' using errcode = 'P0001'; end if;
   if (select count(*) from public.payments where site_id = p_site and method = 'manual' and status = 'pending') >= 3 then
     raise exception 'Masih ada 3 pesanan manual yang menunggu. Selesaikan atau tunggu konfirmasi dulu.' using errcode = 'P0001';
   end if;
   o := 'kcv-' || left(p_site::text, 8) || '-' || to_hex((extract(epoch from clock_timestamp()) * 1000)::bigint);
-  insert into public.payments (order_id, site_id, period, plan, sites, amount, method, method_id, method_name, fee, months, days)
+  insert into public.payments (order_id, site_id, period, plan, sites, amount, method, method_id, method_name, fee, months, days, credit)
   values (o, p_site, case when c.kind = 'pro' then 'once' else c.kind || '-once' end, c.id, c.max_sites, price + m.fee, 'manual', m.id,
           m.name || case when m.kind = 'bank' then ' · ' || m.bank_name || ' ' || m.account_number || ' a.n. ' || m.account_name else '' end, m.fee,
-          c.months, c.days);
+          c.months, c.days, coalesce(cr, 0));
   return query select o, price + m.fee;
 end $$;
 
@@ -1454,6 +1475,18 @@ begin
   if not found then raise exception 'Pesanan tidak ditemukan atau sudah diproses.' using errcode = 'P0001'; end if;
 end $$;
 
+-- v33: the owner cancels a manual order not yet paid (no proof sent), so old orders don't block new ones (at most 3 wait).
+create or replace function public.cancel_manual_order(p_order text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.payments p set status = 'expired', note = 'Dibatalkan oleh pemilik.'
+   where p.order_id = p_order and p.method = 'manual' and p.status = 'pending' and p.proof_at is null
+     and exists (select 1 from public.sites s where s.id = p.site_id and s.owner_id = auth.uid());
+  if not found then raise exception 'Pesanan tidak ditemukan, sudah diproses, atau buktinya sudah dikirim.' using errcode = 'P0001'; end if;
+end $$;
+revoke all on function public.cancel_manual_order(text) from public, anon;
+grant execute on function public.cancel_manual_order(text) to authenticated;
+
 -- Operator approves (the package starts, as with Midtrans) or rejects (with a note the owner sees).
 create or replace function public.admin_review_payment(p_order text, p_ok boolean, p_note text default '')
 returns text language plpgsql security definer set search_path = public as $$
@@ -1463,6 +1496,9 @@ begin
   perform public.cvcms_require_operator();
   select * into p from public.payments where order_id = p_order and method = 'manual' and status = 'pending';
   if not found then raise exception 'Pesanan tidak ditemukan atau sudah diproses.' using errcode = 'P0001'; end if;
+  if p_ok and public.cvcms_stale_upgrade(p) then
+    raise exception 'Pesanan ini harga selisih dari paket lama, tetapi paket situs sudah berubah setelah dipesan. Tolak pesanan ini, lalu minta pengguna memesan ulang (atau kembalikan dananya).' using errcode = 'P0001';
+  end if;
   update public.payments set note = nullif(btrim(coalesce(p_note, '')), '') where order_id = p_order;
   return public.cvcms_apply_payment(p_order, case when p_ok then 'paid' else 'failed' end, p.amount,
     jsonb_build_object('manual', true, 'by', auth.uid()));
@@ -1915,5 +1951,5 @@ do $$ begin
   end if;
 end $$;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 32 $$;
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 33 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

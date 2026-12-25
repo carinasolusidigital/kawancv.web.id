@@ -1142,6 +1142,51 @@ do $$ begin
 exception when sqlstate 'P0001' then raise notice 'ok - the trial runs in days only';
 end $$;
 select public.admin_save_plan('trial', 'trial', 'Trial', 'x', 0, null, true, 0, (select features from public.plan_catalog where id = 'trial'), null, 15);
+-- v33: an upgrade order priced with a credit that a later payment already spent: recorded, not applied.
+reset role;
+insert into public.payments (order_id, site_id, period, plan, amount, status, method, credit, created_at)
+values ('t-stale', current_setting('t.site_a')::uuid, 'once', 'lite', 20000, 'pending', 'midtrans', 30000, now() - interval '2 hours'),
+       ('t-later', current_setting('t.site_a')::uuid, 'once', 'pro', 249000, 'paid', 'midtrans', 0, now() - interval '1 hour');
+update public.payments set paid_at = now() - interval '1 hour' where order_id = 't-later';
+select set_config('t.pk', (select coalesce(package, '') || '|' || pro_until::text from public.sites where slug = 'andi'), false);
+select t_ok(public.cvcms_apply_payment('t-stale', 'paid', 20000, '{}') = 'held', 'v33: a stale upgrade order is held');
+select t_ok((select status = 'paid' and held and note like 'Perlu ditinjau%' from public.payments where order_id = 't-stale')
+            and (select coalesce(package, '') || '|' || pro_until::text from public.sites where slug = 'andi') = current_setting('t.pk'),
+  'v33: its money is recorded, the site keeps its package and end date');
+select t_ok(public.cvcms_apply_payment('t-stale', 'paid', 20000, '{}') = 'already_paid', 'v33: a held order is not applied on a retry');
+insert into public.payments (order_id, site_id, period, plan, amount, status, method, credit, created_at, proof_at)
+values ('t-stale-m', current_setting('t.site_a')::uuid, 'once', 'lite', 20000, 'pending', 'manual', 30000, now() - interval '2 hours', now());
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+select t_ok((select held from public.admin_payments() where order_id = 't-stale'), 'v33: the operator sees the held order');
+do $$ begin
+  perform public.admin_review_payment('t-stale-m', true, '');
+  raise exception 'FAIL: approved a stale manual upgrade';
+exception when sqlstate 'P0001' then raise notice 'ok - v33: approving a stale manual upgrade is refused';
+end $$;
+select public.admin_review_payment('t-stale-m', false, 'Pesan ulang');
+-- v33: the owner cancels a manual order without proof; nobody else can, nor once a proof is sent.
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select set_config('t.mo_c', (select order_id from public.create_manual_order(current_setting('t.site_a')::uuid, 'pro', 'once', current_setting('t.pm')::uuid)), false);
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+do $$ begin
+  perform public.cancel_manual_order(current_setting('t.mo_c'));
+  raise exception 'FAIL: another user cancelled the order';
+exception when sqlstate 'P0001' then raise notice 'ok - v33: only the owner cancels an order';
+end $$;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select public.cancel_manual_order(current_setting('t.mo_c'));
+select t_ok((select status = 'expired' and note = 'Dibatalkan oleh pemilik.' from public.payments where order_id = current_setting('t.mo_c')), 'v33: the owner cancels an unpaid manual order');
+do $$ begin
+  perform public.cancel_manual_order(current_setting('t.mo_c'));
+  raise exception 'FAIL: cancelled twice';
+exception when sqlstate 'P0001' then raise notice 'ok - v33: a cancelled order stays cancelled';
+end $$;
+reset role;
+select t_ok((select credit from public.payments where order_id = current_setting('t.mo_c')) = 0, 'v33: a renewal order carries no credit');
+delete from public.payments where order_id in ('t-stale', 't-later', 't-stale-m', current_setting('t.mo_c'));
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
 select public.admin_save_plan('pro', 'pro', 'Pro', 'Semua template, domain sendiri, dua bahasa, dan statistik 1 tahun.', 249000, null, true, 1, current_setting('t.prof')::jsonb, 12);
 -- v22: sites bought for good before become 12 months from that payment; operator/tester open-ended sites keep no end.
 reset role;
