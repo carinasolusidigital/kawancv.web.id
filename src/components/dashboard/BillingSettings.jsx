@@ -6,7 +6,7 @@ import { cvTemplates } from "../CvPage";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { receiptHtml } from "../../lib/receipt";
 import { supabase } from "../../lib/supabase";
-import { AGENCY_SITES, FEATURE_FIELDS, isForever, planCard, paymentLabel, priceTerm, durationLabel, catalogFrom, isLive, isPro, rupiah, storageLabel, TRIAL_DAYS } from "../../lib/plans";
+import { AGENCY_SITES, FEATURE_FIELDS, isForever, planCard, paymentLabel, priceTerm, durationLabel, catalogFrom, isLive, isPro, rupiah, storageLabel, trialDays } from "../../lib/plans";
 import { Panel, fmtDate } from "./ui";
 
 // SaaS: the site's package, the 30-day trial, buying or upgrading a package (paid once; an upgrade pays the
@@ -37,7 +37,7 @@ export default function BillingSettings({ notify, onChange }) {
   const creditFor = (x) => (x.id === site.package ? 0 : credit); // a renewal pays in full
   const current = plans.find((x) => x.id === site.package);
   const trial = plans.find((x) => x.kind === "trial");
-  const offered = plans.filter((x) => x.active && x.kind !== "trial" && (x.id !== site.package || (x.months && !isForever(site.pro_until))) && (x.id === site.package || !credit || x.price > credit));
+  const offered = plans.filter((x) => x.active && x.kind !== "trial" && (x.id !== site.package || ((x.months || x.days) && !isForever(site.pro_until))) && (x.id === site.package || !credit || x.price > credit));
   // Each card lists only what it adds to the package before it ("Semua di Lite, plus:").
   const cardOf = (x) => planCard(plans, x, { ...counts(), root: ROOT_DOMAIN });
   const toPay = (x) => Math.max(x.price - creditFor(x), 1000);
@@ -135,15 +135,17 @@ export default function BillingSettings({ notify, onChange }) {
         >
           <div className="pkg-grid">
             {offered.map((plan) => (
-              <div key={plan.id} className="pkg-card">
+              <div key={plan.id} className={`pkg-card ${plan.featured ? "featured" : ""}`}>
+                {plan.featured && <span className="pkg-badge">Rekomendasi</span>}
                 <strong className="pkg-name">{plan.name}</strong>
+                {plan.subtitle && <span className="pkg-sub">{plan.subtitle}</span>}
                 {plan.description && <p className="text-muted small mb-2">{plan.description}</p>}
                 <div className="pkg-price">
                   {creditFor(plan) > 0 && <s className="text-muted">{rupiah(plan.price)}</s>}
                   {rupiah(toPay(plan))}
                 </div>
                 <small className="text-muted d-block mb-2">
-                  {plan.kind === "institution" ? `${rupiah(Math.round(plan.price / plan.max_sites))}/siswa · ` : ""}{priceTerm(plan.months)}
+                  {plan.kind === "institution" ? `${rupiah(Math.round(plan.price / plan.max_sites))}/siswa · ` : ""}{priceTerm(plan.months, plan.days)}
                 </small>
                 {cardOf(plan).base && <p className="small fw-semibold mb-1">Semua di {cardOf(plan).base.name}, plus:</p>}
                 <ul className="pkg-features">
@@ -171,7 +173,7 @@ export default function BillingSettings({ notify, onChange }) {
                 {COMPARE.map(([k, label, type]) => (
                   <tr key={k}><td>{label}</td>{columns.map((c) => <td key={c.id}>{cell(c.features, k, type)}</td>)}</tr>
                 ))}
-                <tr><td>Situs tampil publik</td>{columns.map((c) => <td key={c.id}>{c.kind === "trial" ? `${TRIAL_DAYS} hari` : durationLabel(c.months).replace(/^./, (x) => x.toUpperCase())}</td>)}</tr>
+                <tr><td>Situs tampil publik</td>{columns.map((c) => <td key={c.id}>{c.kind === "trial" ? `${trialDays(plans)} hari` : durationLabel(c.months, c.days).replace(/^./, (x) => x.toUpperCase())}</td>)}</tr>
               </tbody>
             </table>
           </div>

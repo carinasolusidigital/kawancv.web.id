@@ -1,9 +1,9 @@
 import React, { useState } from "react";
-import { Button, Form, Modal, Spinner } from "react-bootstrap";
+import { Button, Form, InputGroup, Modal, Spinner } from "react-bootstrap";
 import { proofUrl, resetPlanCatalog, uploadPaymentImage } from "../../lib/content";
 import { MethodLogo } from "./ManualPay";
 import { toCsv } from "../../lib/csv";
-import { DEFAULT_PLANS, FEATURE_FIELDS, PLAN_KINDS, catalogFrom, durationLabel, featuresOf, isForever, paymentLabel, rupiah } from "../../lib/plans";
+import { DEFAULT_PLANS, FEATURE_FIELDS, PLAN_KINDS, catalogFrom, durationLabel, featuresOf, isForever, paymentLabel, rupiah, TRIAL_DAYS } from "../../lib/plans";
 import templates from "../../data/templates";
 import { cvTemplates } from "../CvPage";
 import { fmtDate } from "./ui";
@@ -357,13 +357,26 @@ function FeaturesEditor({ kind, value, onChange, pid }) {
 }
 const slugify = (t) => t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").replace(/^(\d)/, "p-$1").slice(0, 30);
 
-// Add (row null) or edit one package. The kind of an existing package is fixed; empty monthly price = yearly only.
+// v32: a run is kept as days or months (a year = 12 months); "forever" = neither. The trial runs in days only.
+const UNITS = { day: "hari", month: "bulan", year: "tahun", forever: "selamanya" };
+const MAX_RUN = { day: 3650, month: 120, year: 10 };
+const runOf = (row) =>
+  row?.kind === "trial" ? { unit: "day", n: row.days || TRIAL_DAYS }
+  : row?.days ? { unit: "day", n: row.days }
+  : row?.months ? (row.months % 12 === 0 ? { unit: "year", n: row.months / 12 } : { unit: "month", n: row.months })
+  : row ? { unit: "forever", n: "" } : { unit: "year", n: 1 };
+// "25.000" while typing; the state keeps digits only.
+const digits = (v) => String(v).replace(/\D/g, "").replace(/^0+(?=\d)/, "").slice(0, 10);
+const groupRp = (v) => (v === "" ? "" : Number(v).toLocaleString("id-ID"));
+
+// Add (row null) or edit one package. The kind of an existing package is fixed.
 function PlanForm({ row, taken, rpc, onDone, onCancel }) {
   const isNew = !row;
+  const run = runOf(row);
   const [f, setF] = useState({
-    kind: row?.kind || "pro", name: row?.name || "", description: row?.description || "",
-    price: row?.price ?? "", months: row?.months ?? "", sites: row?.max_sites ?? 10, sort: row?.sort ?? 0,
-    features: row?.features || DEFAULT_PLANS.pro.features,
+    kind: row?.kind || "pro", name: row?.name || "", subtitle: row?.subtitle || "", description: row?.description || "",
+    price: row?.price ?? "", unit: run.unit, n: run.n, sites: row?.max_sites ?? 10, sort: row?.sort ?? 0,
+    featured: !!row?.featured, features: row?.features || DEFAULT_PLANS.pro.features,
   });
   const trial = f.kind === "trial";
   const [busy, setBusy] = useState(false);
@@ -376,11 +389,15 @@ function PlanForm({ row, taken, rpc, onDone, onCancel }) {
     setBusy(true);
     setErr("");
     try {
+      const n = f.unit === "forever" ? 0 : Number(f.n) || 0;
       await rpc("admin_save_plan", {
         p_id: id, p_kind: f.kind, p_name: f.name, p_description: f.description,
         p_price: trial ? 0 : Number(f.price),
         p_sites: f.kind === "pro" || trial ? null : Number(f.sites), p_active: row ? row.active : true, p_sort: Number(f.sort) || 0,
-        p_features: f.features, p_months: trial ? null : Number(f.months) || 0, // 0 = for good
+        p_features: f.features,
+        p_months: trial ? null : f.unit === "year" ? n * 12 : f.unit === "month" ? n : 0, // 0 = for good / in days
+        p_days: f.unit === "day" ? n : 0,
+        p_subtitle: f.subtitle, p_featured: trial ? false : f.featured,
       });
       resetPlanCatalog();
       onDone(isNew ? `Paket ${f.name} ditambahkan.` : "Tersimpan. Harga baru berlaku untuk pesanan berikutnya.");
@@ -407,20 +424,38 @@ function PlanForm({ row, taken, rpc, onDone, onCancel }) {
             <Form.Text muted>{isNew ? "Jumlah situs per akun. Fitur diatur di bawah." : "Jenis tidak bisa diubah. Buat paket baru bila perlu."}</Form.Text>
           </Form.Group>
         )}
+        <Form.Group className="col-12" controlId={`plan-${pid}-subtitle`}>
+          <Form.Label>Subjudul</Form.Label>
+          <Form.Control maxLength={60} value={f.subtitle} onChange={set("subtitle")} placeholder="Misalnya: Untuk mulai tampil daring" />
+          <Form.Text muted>Satu baris pendek di bawah nama pada kartu harga. Boleh kosong.</Form.Text>
+        </Form.Group>
         {!trial && (
-          <Form.Group className="col-6 col-md-3" controlId={`plan-${pid}-price`}>
+          <Form.Group className="col-md-6" controlId={`plan-${pid}-price`}>
             <Form.Label>Harga (Rp)</Form.Label>
-            <Form.Control required type="number" min={1000} step={1000} value={f.price} onChange={set("price")} />
+            <InputGroup>
+              <InputGroup.Text>Rp</InputGroup.Text>
+              <Form.Control required inputMode="numeric" autoComplete="off" value={groupRp(f.price)}
+                onChange={(e) => setF({ ...f, price: digits(e.target.value) })} isInvalid={f.price !== "" && Number(f.price) < 1000} />
+              <Form.Control.Feedback type="invalid">Minimal Rp1.000.</Form.Control.Feedback>
+            </InputGroup>
             <Form.Text muted>Sekali bayar, tanpa tagihan otomatis.</Form.Text>
           </Form.Group>
         )}
-        {!trial && (
-          <Form.Group className="col-6 col-md-3" controlId={`plan-${pid}-months`}>
-            <Form.Label>Masa aktif (bulan)</Form.Label>
-            <Form.Control type="number" min={1} max={120} value={f.months} onChange={set("months")} placeholder="Selamanya" />
-            <Form.Text muted>Kosongkan bila aktif selamanya. Berlaku untuk pesanan berikutnya.</Form.Text>
-          </Form.Group>
-        )}
+        <Form.Group className="col-md-6">
+          <Form.Label htmlFor={`plan-${pid}-run`}>{trial ? "Lama trial" : "Masa aktif"}</Form.Label>
+          <InputGroup>
+            {f.unit !== "forever" && (
+              <Form.Control id={`plan-${pid}-run`} required type="number" min={1} max={MAX_RUN[f.unit]} value={f.n} onChange={set("n")} />
+            )}
+            <Form.Select aria-label="Satuan masa aktif" value={f.unit} disabled={trial}
+              onChange={(e) => setF({ ...f, unit: e.target.value, n: f.n || 1 })}>
+              {Object.entries(UNITS).filter(([k]) => !trial || k === "day").map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </Form.Select>
+          </InputGroup>
+          <Form.Text muted>
+            {trial ? "Sekali per akun baru. Trial yang sedang berjalan tetap dengan lamanya." : `Tampil: ${f.price ? `${rupiah(Number(f.price))} / ` : ""}${durationLabel(f.unit === "year" ? f.n * 12 : f.unit === "month" ? Number(f.n) : 0, f.unit === "day" ? Number(f.n) : 0)}. Berlaku untuk pesanan berikutnya.`}
+          </Form.Text>
+        </Form.Group>
         {(f.kind === "agency" || f.kind === "institution") && (
           <Form.Group className="col-6 col-md-3" controlId={`plan-${pid}-sites`}>
             <Form.Label>Jumlah situs</Form.Label>
@@ -436,7 +471,13 @@ function PlanForm({ row, taken, rpc, onDone, onCancel }) {
           <Form.Control as="textarea" rows={2} maxLength={300} value={f.description} onChange={set("description")} />
           <Form.Text muted>Tampil di halaman depan dan menu Paket. Maksimal 300 karakter.</Form.Text>
         </Form.Group>
-        <div className="col-12"><strong className="d-block mt-2">Fitur paket{trial ? " (Trial: tampil publik 15 hari, lalu hanya pratinjau sampai membeli paket)" : ""}</strong></div>
+        {!trial && (
+          <div className="col-12">
+            <Form.Check type="switch" id={`plan-${pid}-featured`} checked={f.featured} onChange={(e) => setF({ ...f, featured: e.target.checked })}
+              label="Sorot sebagai Rekomendasi (kartu ditonjolkan di halaman Harga dan menu Paket; paket lain otomatis tidak disorot)" />
+          </div>
+        )}
+        <div className="col-12"><strong className="d-block mt-2">Fitur paket{trial ? ` (Trial: tampil publik ${f.n || TRIAL_DAYS} hari, lalu hanya pratinjau sampai membeli paket)` : ""}</strong></div>
         <FeaturesEditor kind={f.kind} pid={pid} value={f.features} onChange={(v) => setF((x) => ({ ...x, features: v }))} />
       </div>
       {err && <div className="text-danger small mt-2">{err}</div>}
@@ -501,14 +542,16 @@ export function PricesTab({ rows, rpc, onSaved }) {
         <div key={`${p.id}-${p.updated_at}`} className={`operator-report op-plan ${p.active ? "" : "is-hidden"}`}>
           <div className="d-flex flex-wrap gap-2 align-items-center">
             <strong className="fs-6">{p.name}</strong>
+            {p.featured && <span className="domain-badge ok"><i className="bi bi-star-fill"></i> Rekomendasi</span>}
             <span className="domain-badge">{KIND_LABEL[p.kind]}{p.max_sites ? ` · ${p.max_sites} situs` : ""}</span>
             {!p.active && <span className="domain-badge wait">Disembunyikan</span>}
-            <span className="ms-auto text-muted small">{p.kind === "trial" ? "Gratis 15 hari, sekali per akun" : `${rupiah(p.price)} · ${durationLabel(p.months)}`}</span>
+            <span className="ms-auto text-muted small">{p.kind === "trial" ? `Gratis ${p.days || TRIAL_DAYS} hari, sekali per akun` : `${rupiah(p.price)} · ${durationLabel(p.months, p.days)}`}</span>
           </div>
           {editing === p.id ? (
             <div className="mt-3"><PlanForm row={p} taken={[]} rpc={rpc} onDone={done} onCancel={() => setEditing(null)} /></div>
           ) : (
             <>
+              {p.subtitle && <p className="fw-semibold small mb-0 mt-1">{p.subtitle}</p>}
               {p.description && <p className="text-muted small mb-2 mt-1">{p.description}</p>}
               <p className="small text-muted mb-2">{featureSummary(p.features)}</p>
               <div className="d-flex gap-2 mt-2">

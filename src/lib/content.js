@@ -207,7 +207,7 @@ export async function updateSite(patch) {
 let catalog = null;
 export function planCatalog() {
   if (!supabase) return Promise.resolve(catalogFrom());
-  catalog ||= supabase.from("plan_catalog").select("id,kind,name,description,price,max_sites,active,sort,features,months").then(({ data }) => catalogFrom(data), () => catalogFrom());
+  catalog ||= supabase.from("plan_catalog").select("id,kind,name,description,price,max_sites,active,sort,features,months,days,subtitle,featured").then(({ data }) => catalogFrom(data), () => catalogFrom());
   return catalog;
 }
 export const resetPlanCatalog = () => (catalog = null);
@@ -340,7 +340,7 @@ export async function deleteCv(id) {
 export async function listPayments() {
   const { data, error } = await supabase
     .from("payments")
-    .select("order_id,period,plan,amount,status,created_at,paid_at,method,method_id,method_name,fee,proof_at,note,months")
+    .select("order_id,period,plan,amount,status,created_at,paid_at,method,method_id,method_name,fee,proof_at,note,months,days")
     .eq("site_id", mySite.id)
     .order("created_at", { ascending: false })
     .limit(50);
@@ -582,7 +582,7 @@ export const EMAIL_RE = /^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/;
 // Bump together with cvcms_version() in public/setup.sql whenever the SQL changes.
 export const SCHEMA_VERSION = 2;
 // SaaS: bump together with cvcms_saas_version() in supabase/saas/schema.sql.
-export const SAAS_SCHEMA_VERSION = 31;
+export const SAAS_SCHEMA_VERSION = 32;
 
 // "ready" | "setup" (missing or outdated SQL) | "credentials" (bad URL/key) | "error" (network etc.)
 export async function checkSetup() {

@@ -4,7 +4,7 @@ import { listShowcase, loadAccess, planCatalog, shownTemplateCount } from "../li
 import { dashboardUrl, siteUrl } from "../lib/tenant";
 import templates, { getTemplate } from "../data/templates";
 import { cvTemplates } from "./CvPage";
-import { catalogFrom, durationLabel, planCard, priceTerm, rupiah, TRIAL_DAYS } from "../lib/plans";
+import { catalogFrom, durationLabel, featuredId, planCard, priceTerm, rupiah, trialDays } from "../lib/plans";
 
 // SaaS: marketing page on the root domain (no site lives there).
 const root = ROOT_DOMAIN || "kawancv.web.id";
@@ -53,10 +53,11 @@ const featureList = (nTpl) => [
   ["bi-stars", "Asisten AI", "Impor CV dari PDF atau LinkedIn, rapikan tulisan, terjemahkan ke Inggris, dan periksa kata kunci ATS."],
 ];
 
-const faqs = [
-  ["Berapa biayanya?", `Setiap akun baru mendapat Trial ${TRIAL_DAYS} hari: situs tampil publik dengan fitur Starter, tanpa kartu. Setelah itu, agar situs tetap tampil, pilih Starter (fitur dasar, 3 bulan), Lite (fitur lengkap, 6 bulan), atau Pro (semua templat dan domain .my.id, 1 tahun). Menyusun dan melihat pratinjau tetap tanpa biaya, dan isi Anda tidak pernah dihapus.`],
+// v32: trial length and package runs come from the catalog, so the answers follow the admin panel.
+const faqs = (days, terms) => [
+  ["Berapa biayanya?", `Setiap akun baru mendapat Trial ${days} hari: situs tampil publik dengan fitur Starter, tanpa kartu. Setelah itu, agar situs tetap tampil, pilih paket: ${terms}. Menyusun dan melihat pratinjau tetap tanpa biaya, dan isi Anda tidak pernah dihapus.`],
   ["Apa beda Lite dan Pro?", "Keduanya membuat situs tampil publik dengan fitur lengkap. Lite berisi 20 templat situs dan semua templat CV; Pro membuka semua templat situs dan CV, ditambah domain .my.id, misalnya namaanda.my.id, yang kami daftarkan gratis untuk Anda selama Pro aktif. Domain selain .my.id (seperti .com) tidak tersedia. Anda bisa naik dari Lite ke Pro kapan saja dan hanya membayar selisihnya."],
-  ["Bagaimana cara bayar?", "Sekali bayar untuk masa aktif paket (Starter 3 bulan, Lite 6 bulan, Pro 1 tahun), tanpa tagihan otomatis; perpanjang sendiri bila ingin lanjut. Bayar lewat Midtrans (QRIS, Virtual Account, e-wallet) atau transfer manual. Setelah masa aktif habis, situs tidak bisa dibuka publik sampai Anda memperpanjang, tetapi isinya tidak dihapus."],
+  ["Bagaimana cara bayar?", `Sekali bayar untuk masa aktif paket (${terms}), tanpa tagihan otomatis; perpanjang sendiri bila ingin lanjut. Bayar lewat Midtrans (QRIS, Virtual Account, e-wallet) atau transfer manual. Setelah masa aktif habis, situs tidak bisa dibuka publik sampai Anda memperpanjang, tetapi isinya tidak dihapus.`],
   ["Apakah saya perlu bisa coding?", "Tidak. Semua diisi lewat formulir di dasbor, lalu klik Terbitkan."],
   ["Bisa pakai domain sendiri?", `Bisa, khusus domain .my.id di paket Pro: kami daftarkan namaanda.my.id gratis, atau hubungkan .my.id milik Anda dari menu Domain. Domain lain seperti .com tidak tersedia. Tanpa domain pun situs Anda tetap daring di ${root}/nama.`],
   ["Bagaimana dengan data saya?", "Isi situs adalah milik Anda. Anda bisa mengubah atau menghapus akun beserta semua datanya kapan saja dari dasbor. Lihat Kebijakan Privasi."],
@@ -96,7 +97,10 @@ export default function Landing() {
   const cards = catalog.filter((x) => x.active && (x.kind === "trial" || x.kind === "pro"));
   const teams = catalog.filter((x) => x.active && (x.kind === "agency" || x.kind === "institution"));
   const counts = { templates: nTpl, cvTemplates: cvTemplates.length, root };
-  const price = (x) => <>{rupiah(x.price)}<small>{x.months === 12 ? " per tahun" : x.months ? ` / ${durationLabel(x.months)}` : " sekali bayar"}</small></>;
+  const days = trialDays(catalog);
+  const top = featuredId(cards);
+  const terms = cards.filter((x) => x.kind !== "trial").map((x) => `${x.name} ${durationLabel(x.months, x.days)}`).join(", ");
+  const price = (x) => <>{rupiah(x.price)}<small>{x.months === 12 && !x.days ? " per tahun" : x.months || x.days ? ` / ${durationLabel(x.months, x.days)}` : " sekali bayar"}</small></>;
   useEffect(() => {
     document.title = "KawanCV — Situs CV dan portofolio daring";
     planCatalog().then(setCatalog);
@@ -108,11 +112,11 @@ export default function Landing() {
       <main>
         <section className="lp-hero">
           <div className="lp-wrap">
-            <span className="lp-pill"><i className="bi bi-lightning-charge-fill"></i> Coba gratis {TRIAL_DAYS} hari · tanpa kartu</span>
+            <span className="lp-pill"><i className="bi bi-lightning-charge-fill"></i> Coba gratis {days} hari · tanpa kartu</span>
             <h1>Situs CV dan portofolio Anda, siap tayang dalam 5 menit</h1>
             <p>Pilih templat sesuai profesi, isi profil, lalu bagikan satu tautan ke perekrut. CV PDF siap unduh sudah termasuk.</p>
             <div className="lp-actions">
-              <a href={`${appHref()}?daftar=1`} className="lp-btn">Coba gratis {TRIAL_DAYS} hari <i className="bi bi-arrow-right"></i></a>
+              <a href={`${appHref()}?daftar=1`} className="lp-btn">Coba gratis {days} hari <i className="bi bi-arrow-right"></i></a>
               <a href="#cara" className="lp-btn ghost">Lihat caranya</a>
             </div>
             <div className="lp-url" aria-hidden="true">
@@ -153,21 +157,23 @@ export default function Landing() {
           <div className="lp-wrap">
             <h2>Harga</h2>
             <div className="lp-plans">
-              {cards.map((x, i) => {
+              {cards.map((x) => {
                 const { base, lines } = planCard(catalog, x, counts);
-                const featured = i === cards.length - 1;
+                const featured = x.id === top;
                 return (
                   <div key={x.id} className={`lp-plan ${featured ? "featured" : ""}`}>
+                    {featured && <span className="lp-plan-badge">Rekomendasi</span>}
                     <h3>{x.name}</h3>
-                    <div className="lp-price">{x.kind === "trial" ? <>Rp0<small> / {TRIAL_DAYS} hari</small></> : price(x)}</div>
-                    <p className="lp-muted">{x.kind === "trial" ? "Sekali per akun, tanpa kartu" : x.months ? `Aktif ${durationLabel(x.months)}, tanpa tagihan otomatis` : "Aktif selamanya, tanpa langganan"}</p>
+                    {x.subtitle && <p className="lp-plan-sub">{x.subtitle}</p>}
+                    <div className="lp-price">{x.kind === "trial" ? <>Rp0<small> / {days} hari</small></> : price(x)}</div>
+                    <p className="lp-muted">{x.kind === "trial" ? "Sekali per akun, tanpa kartu" : x.months || x.days ? `Aktif ${durationLabel(x.months, x.days)}, tanpa tagihan otomatis` : "Aktif selamanya, tanpa langganan"}</p>
                     {x.description && <p className="lp-muted">{x.description}</p>}
                     {base && <p className="lp-plus">Semua di {base.name}, plus:</p>}
                     <ul>
                       {lines.map((l) => <li key={l}><i className="bi bi-check2"></i> {l}</li>)}
                     </ul>
                     <a href={`${appHref()}?daftar=1`} className={`lp-btn w-100 ${featured ? "" : "ghost"}`}>
-                      {x.kind === "trial" ? `Coba gratis ${TRIAL_DAYS} hari` : `Mulai dengan ${x.name}`}
+                      {x.kind === "trial" ? `Coba gratis ${days} hari` : `Mulai dengan ${x.name}`}
                     </a>
                   </div>
                 );
@@ -175,7 +181,7 @@ export default function Landing() {
             </div>
             {teams.map((x) => (
               <p key={x.id} className="lp-muted text-center mt-4 mb-0">
-                {x.kind === "institution" ? "Kampus atau SMK?" : "Agensi atau tim?"} Paket <b>{x.name}</b> {rupiah(x.price)}, {priceTerm(x.months)}. {x.description}
+                {x.kind === "institution" ? "Kampus atau SMK?" : "Agensi atau tim?"} Paket <b>{x.name}</b> {rupiah(x.price)}, {priceTerm(x.months, x.days)}. {x.description}
               </p>
             ))}
           </div>
@@ -184,7 +190,7 @@ export default function Landing() {
         <section id="faq" className="lp-section alt">
           <div className="lp-wrap narrow">
             <h2>Pertanyaan umum</h2>
-            {faqs.map(([q, a]) => (
+            {faqs(days, terms).map(([q, a]) => (
               <details key={q} className="lp-faq">
                 <summary>{q}</summary>
                 <p>{a}</p>

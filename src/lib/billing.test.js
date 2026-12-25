@@ -37,7 +37,7 @@ test("checkout: pending payment row, then the Midtrans payment page", async () =
   const r = await handleCheckout({ token: "good", body: { plan: "pro" }, origin: "https://app.kawancv.web.id" }, env, f);
   expect(r.status).toBe(200);
   expect(r.json.redirect_url).toContain("midtrans.com");
-  expect(state.payments).toEqual([{ order_id: r.json.order_id, site_id: "1234567890ab", period: "once", plan: "pro", sites: null, amount: 100000, months: 12 }]);
+  expect(state.payments).toEqual([{ order_id: r.json.order_id, site_id: "1234567890ab", period: "once", plan: "pro", sites: null, amount: 100000, months: 12, days: null }]);
   expect(state.snap.body.transaction_details).toEqual({ order_id: r.json.order_id, gross_amount: 100000 });
   expect(state.snap.body.callbacks.finish).toBe("https://app.kawancv.web.id/users?bayar=selesai");
   expect(state.snap.auth).toBe("Basic " + btoa("SB-Mid-server-xyz:"));

@@ -60,6 +60,14 @@ alter table public.trial_starts enable row level security;
 revoke all on public.trial_starts from anon, authenticated;
 insert into public.trial_starts (user_id) select distinct owner_id from public.sites on conflict do nothing;
 
+-- v32: days of the public trial, from the trial package (plan_catalog.days); 15 before the column is filled.
+-- plpgsql resolves the query when it runs, after the catalog below exists.
+create or replace function public.cvcms_trial_days() returns int
+language plpgsql stable security definer set search_path = public as $$
+begin
+  return coalesce((select days from public.plan_catalog where id = 'trial'), 15);
+end $$;
+
 -- The trial runs per account: a second (or re-created) site doesn't restart it.
 create or replace function public.cvcms_trial_site() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -67,7 +75,8 @@ declare t timestamptz;
 begin
   insert into public.trial_starts (user_id) values (new.owner_id) on conflict do nothing;
   -- v28: one 30-day public trial per account (the trial row's features, = Starter's), from the account's first site.
-  select started_at + interval '15 days' into t from public.trial_starts where user_id = new.owner_id; -- v31: 15 days (was 30)
+  -- v32: as long as the trial package's days (set in the admin panel), 15 when unset.
+  select started_at + make_interval(days => public.cvcms_trial_days()) into t from public.trial_starts where user_id = new.owner_id;
   new.trial_until := t;
   return new;
 end $$;
@@ -638,10 +647,12 @@ alter table public.payments add column if not exists proof_at timestamptz;
 alter table public.payments add column if not exists note text;
 -- v22: months the package runs, copied from plan_catalog.months at checkout; null = for good (period rules, as before).
 alter table public.payments add column if not exists months int check (months between 1 and 120);
+-- v32: or days, for a package that runs a set number of days (then months is null).
+alter table public.payments add column if not exists days int check (days between 1 and 3650);
 create index if not exists payments_site_idx on public.payments (site_id, created_at desc);
 alter table public.payments enable row level security;
 revoke all on public.payments from anon, authenticated;
-grant select (order_id, site_id, period, plan, amount, status, created_at, paid_at, method, method_id, method_name, fee, proof_at, note, months) on public.payments to authenticated;
+grant select (order_id, site_id, period, plan, amount, status, created_at, paid_at, method, method_id, method_name, fee, proof_at, note, months, days) on public.payments to authenticated;
 
 drop policy if exists "owner reads own payments" on public.payments;
 create policy "owner reads own payments" on public.payments
@@ -666,7 +677,8 @@ begin
    where order_id = p_order;
   -- v15: 'once' = lifetime. Agency/Institution: until 9999-12-31 (the column needs a date); Pro: pro_until null.
   -- v22: an order with months (a package that runs for a set time) adds those months instead.
-  iv := case when p.months is not null then make_interval(months => p.months)
+  iv := case when p.days is not null then make_interval(days => p.days) -- v32
+             when p.months is not null then make_interval(months => p.months)
              when p.period like '%once' then null when p.period like '%year' then interval '1 year' else interval '1 month' end;
   if p_status = 'paid' and (p.period like 'agency-%' or p.period like 'institution-%') then
     -- Agency/Institution: extend the account's period (and site allowance), then lift every site it owns.
@@ -1097,7 +1109,7 @@ returns table (key text, email text, kind text, ends_at timestamptz, subject tex
 language sql stable security definer set search_path = public as $$
   with due as (
     select 'site:' || s.id || ':' || k.kind || ':' || s.pro_until::date as key, u.email::text, k.kind, s.pro_until as ends_at,
-           s.slug as subject, (s.trial_used_at is not null and s.pro_until - s.trial_used_at <= interval '15 days') as trial
+           s.slug as subject, (s.trial_used_at is not null and s.pro_until - s.trial_used_at <= make_interval(days => public.cvcms_trial_days())) as trial
       from public.sites s join auth.users u on u.id = s.owner_id
      cross join (values ('7d', interval '7 days', interval '1 day'), ('1d', interval '1 day', interval '0 days')) k(kind, hi, lo)
      where s.plan = 'pro' and s.status = 'active' and s.pro_until > now() + k.lo and s.pro_until <= now() + k.hi
@@ -1183,6 +1195,11 @@ update public.plan_catalog set price = price_year where price is null;
 alter table public.plan_catalog alter column price set not null;
 -- v22: how long a package runs once bought, in months; null = for good. Set per package in the admin panel (tab Harga).
 alter table public.plan_catalog add column if not exists months int check (months between 1 and 120);
+-- v32: a package can run a number of days instead (months is then null); the trial package's days = the trial length.
+-- subtitle: a short line under the name on the price cards; featured: the one card the landing page highlights.
+alter table public.plan_catalog add column if not exists days int check (days between 1 and 3650);
+alter table public.plan_catalog add column if not exists subtitle text not null default '' check (length(subtitle) <= 60);
+alter table public.plan_catalog add column if not exists featured boolean not null default false;
 -- v16: features per package (see cvcms_trial_features), and the trial itself as a package (id 'trial', price 0,
 -- never sold, never hidden): the operator sets what the 30-day trial includes.
 alter table public.plan_catalog add column if not exists features jsonb not null default '{}'::jsonb check (jsonb_typeof(features) = 'object');
@@ -1213,13 +1230,18 @@ drop function if exists public.admin_set_plan(text, text, text, int, int); -- v1
 drop function if exists public.admin_save_plan(text, text, text, text, int, int, int, boolean, int); -- v15: one price
 drop function if exists public.admin_save_plan(text, text, text, text, int, int, boolean, int); -- v16: features
 drop function if exists public.admin_save_plan(text, text, text, text, int, int, boolean, int, jsonb); -- v22: months
+drop function if exists public.admin_save_plan(text, text, text, text, int, int, boolean, int, jsonb, int); -- v32: days, subtitle, featured
 -- Add (new id) or edit a package and its features. The kind of an existing package never changes.
 -- Hiding (p_active false) keeps the row: old payments and receipts still name it, buyers keep what they paid for.
 -- The trial: name, description and features only (price 0, always on).
 -- v22: p_months = how long it runs (0 = for good); left out (null) keeps what the package has, so older callers can't reset it.
+-- v32: p_days = a run in days instead (0 = none); when either is given both are set, so a package runs in months or in days.
+-- The trial takes days only (its length). p_subtitle / p_featured left out keep what the package has; featuring one un-features the rest.
 create or replace function public.admin_save_plan(p_id text, p_kind text, p_name text, p_description text,
-  p_price int, p_sites int, p_active boolean, p_sort int, p_features jsonb, p_months int default null)
+  p_price int, p_sites int, p_active boolean, p_sort int, p_features jsonb, p_months int default null,
+  p_days int default null, p_subtitle text default null, p_featured boolean default null)
 returns void language plpgsql security definer set search_path = public as $$
+declare m int; d int; timed boolean := p_months is not null or p_days is not null;
 begin
   perform public.cvcms_require_operator();
   if p_kind not in ('pro', 'agency', 'institution', 'trial') or (p_kind = 'trial') <> (p_id = 'trial') then
@@ -1231,13 +1253,26 @@ begin
   end if;
   if jsonb_typeof(p_features) is distinct from 'object' then raise exception 'Fitur paket tidak valid.' using errcode = 'P0001'; end if;
   if p_months not between 0 and 120 then raise exception 'Masa aktif 1 sampai 120 bulan, atau kosong untuk selamanya.' using errcode = 'P0001'; end if;
-  insert into public.plan_catalog (id, kind, name, description, price, max_sites, active, sort, features, months, updated_at)
+  if p_days not between 0 and 3650 then raise exception 'Masa aktif 1 sampai 3650 hari.' using errcode = 'P0001'; end if;
+  if length(btrim(coalesce(p_subtitle, ''))) > 60 then raise exception 'Subjudul maksimal 60 karakter.' using errcode = 'P0001'; end if;
+  d := nullif(p_days, 0);
+  m := case when d is null then nullif(p_months, 0) end;
+  if p_kind = 'trial' then
+    m := null;
+    if timed and d is null then raise exception 'Lama trial diisi dalam hari.' using errcode = 'P0001'; end if;
+  end if;
+  insert into public.plan_catalog (id, kind, name, description, price, max_sites, active, sort, features, months, days, subtitle, featured, updated_at)
   values (p_id, p_kind, btrim(p_name), btrim(coalesce(p_description, '')), case when p_kind = 'trial' then 0 else p_price end,
           case when p_kind in ('pro', 'trial') then null else p_sites end, p_kind = 'trial' or coalesce(p_active, true),
-          coalesce(p_sort, 0), p_features, case when p_kind = 'trial' then null else nullif(p_months, 0) end, now())
+          coalesce(p_sort, 0), p_features, m, case when p_kind = 'trial' then coalesce(d, 15) else d end,
+          btrim(coalesce(p_subtitle, '')), coalesce(p_featured, false), now())
   on conflict (id) do update set name = excluded.name, description = excluded.description, price = excluded.price,
     max_sites = excluded.max_sites, active = excluded.active, sort = excluded.sort, features = excluded.features,
-    months = case when p_months is null then public.plan_catalog.months else excluded.months end, updated_at = now();
+    months = case when timed then excluded.months else public.plan_catalog.months end,
+    days = case when timed then excluded.days else public.plan_catalog.days end,
+    subtitle = case when p_subtitle is null then public.plan_catalog.subtitle else excluded.subtitle end,
+    featured = coalesce(p_featured, public.plan_catalog.featured), updated_at = now();
+  if p_featured then update public.plan_catalog set featured = false where id <> p_id and featured; end if;
 end $$;
 
 -- v16: upgrade = pay the difference. A package bought for good counts as credit at what it costs now.
@@ -1255,16 +1290,17 @@ begin
       and pk <> 'trial';
   if life then
     cr := coalesce(c.price, 0);
-  elsif pk <> 'trial' and s.plan = 'pro' and s.pro_until > now() and c.months is not null then
-    cr := floor(c.price * extract(epoch from s.pro_until - now()) / extract(epoch from now() + make_interval(months => c.months) - now()))::int;
+  elsif pk <> 'trial' and s.plan = 'pro' and s.pro_until > now() and coalesce(c.months, c.days) is not null then
+    cr := floor(c.price * extract(epoch from s.pro_until - now())
+                / extract(epoch from now() + make_interval(months => coalesce(c.months, 0), days => coalesce(c.days, 0)) - now()))::int;
   end if;
   return query select pk, life, cr;
 end $$;
 
 -- What a site pays now for a package: its price minus the credit. Refuses a package that isn't higher.
-drop function if exists public.cvcms_quote(uuid, text); -- v18: without the referral balance column of v17; v22: + months
+drop function if exists public.cvcms_quote(uuid, text); -- v18: without the referral balance column of v17; v22: + months; v32: + days
 create or replace function public.cvcms_quote(p_site uuid, p_plan text)
-returns table (price int, kind text, sites int, name text, credit int, months int)
+returns table (price int, kind text, sites int, name text, credit int, months int, days int)
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
 declare c public.plan_catalog; cr int; pk text; life boolean;
@@ -1277,7 +1313,7 @@ begin
   if (cr > 0 and c.price <= cr) or (pk = p_plan and life) then
     raise exception 'Paket Anda sudah setara atau lebih tinggi dari paket ini.' using errcode = 'P0001';
   end if;
-  return query select greatest(c.price - coalesce(cr, 0), 1000), c.kind, c.max_sites, c.name, coalesce(cr, 0), c.months;
+  return query select greatest(c.price - coalesce(cr, 0), 1000), c.kind, c.max_sites, c.name, coalesce(cr, 0), c.months, c.days;
 end $$;
 revoke all on function public.cvcms_site_credit(uuid), public.cvcms_quote(uuid, text) from public, anon, authenticated;
 grant execute on function public.cvcms_quote(uuid, text) to service_role;
@@ -1307,17 +1343,17 @@ begin
 end $$;
 
 -- Orders (every payment row, newest first); p_status '' = all.
-drop function if exists public.admin_payments(text); -- v13 added plan, v14 the manual payment columns, v22 months
+drop function if exists public.admin_payments(text); -- v13 added plan, v14 the manual payment columns, v22 months, v32 days
 create or replace function public.admin_payments(p_status text default '')
 returns table (order_id text, created_at timestamptz, paid_at timestamptz, period text, plan text, amount int, status text, email text, slug text,
-               method text, method_name text, proof_path text, proof_at timestamptz, note text, months int)
+               method text, method_name text, proof_path text, proof_at timestamptz, note text, months int, days int)
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
 begin
   perform public.cvcms_require_operator();
   return query
     select p.order_id, p.created_at, p.paid_at, p.period, p.plan, p.amount, p.status, u.email::text, s.slug,
-           p.method, p.method_name, p.proof_path, p.proof_at, p.note, p.months
+           p.method, p.method_name, p.proof_path, p.proof_at, p.note, p.months, p.days
       from public.payments p
       left join public.sites s on s.id = p.site_id
       left join auth.users u on u.id = s.owner_id
@@ -1343,9 +1379,9 @@ begin
        and not exists (select 1 from public.sites s where s.id = p.site_id and public.cvcms_is_tester_user(s.owner_id)) -- v21
      group by 1 order by 1 desc;
 end $$;
-revoke all on function public.admin_save_plan(text, text, text, text, int, int, boolean, int, jsonb, int), public.admin_users(text),
+revoke all on function public.admin_save_plan(text, text, text, text, int, int, boolean, int, jsonb, int, int, text, boolean), public.admin_users(text),
   public.admin_payments(text), public.admin_revenue() from public;
-grant execute on function public.admin_save_plan(text, text, text, text, int, int, boolean, int, jsonb, int), public.admin_users(text),
+grant execute on function public.admin_save_plan(text, text, text, text, int, int, boolean, int, jsonb, int, int, text, boolean), public.admin_users(text),
   public.admin_payments(text), public.admin_revenue() to authenticated;
 
 -- ---------- v14: manual payment methods (QRIS / bank transfer) next to Midtrans ----------
@@ -1400,10 +1436,10 @@ begin
     raise exception 'Masih ada 3 pesanan manual yang menunggu. Selesaikan atau tunggu konfirmasi dulu.' using errcode = 'P0001';
   end if;
   o := 'kcv-' || left(p_site::text, 8) || '-' || to_hex((extract(epoch from clock_timestamp()) * 1000)::bigint);
-  insert into public.payments (order_id, site_id, period, plan, sites, amount, method, method_id, method_name, fee, months)
+  insert into public.payments (order_id, site_id, period, plan, sites, amount, method, method_id, method_name, fee, months, days)
   values (o, p_site, case when c.kind = 'pro' then 'once' else c.kind || '-once' end, c.id, c.max_sites, price + m.fee, 'manual', m.id,
           m.name || case when m.kind = 'bank' then ' · ' || m.bank_name || ' ' || m.account_number || ' a.n. ' || m.account_name else '' end, m.fee,
-          c.months);
+          c.months, c.days);
   return query select o, price + m.fee;
 end $$;
 
@@ -1626,7 +1662,7 @@ declare n int;
 begin
   update public.sites s set pro_until = x.paid_at + make_interval(months => c.months)
     from (select distinct on (site_id) site_id, plan, paid_at from public.payments
-           where status = 'paid' and period = 'once' and months is null and site_id is not null
+           where status = 'paid' and period = 'once' and months is null and days is null and site_id is not null
            order by site_id, paid_at desc) x
     join public.plan_catalog c on c.id = coalesce(x.plan, 'pro')
    where s.id = x.site_id and s.plan = 'pro' and s.pro_until is null and c.months is not null;
@@ -1663,7 +1699,7 @@ begin
   with conv as (
     update public.sites s set pro_until = greatest(s.pro_until, now() + interval '30 days')
       from (select distinct on (site_id) site_id, plan, paid_at from public.payments
-             where status = 'paid' and period = 'once' and months is null and site_id is not null
+             where status = 'paid' and period = 'once' and months is null and days is null and site_id is not null
              order by site_id, paid_at desc) x
       join public.plan_catalog c on c.id = coalesce(x.plan, 'pro')
      where s.id = x.site_id and s.plan = 'pro' and c.months is not null
@@ -1689,7 +1725,7 @@ returns table (key text, email text, kind text, ends_at timestamptz, subject tex
 language sql stable security definer set search_path = public as $$
   with due as (
     select 'site:' || s.id || ':' || k.kind || ':' || s.pro_until::date as key, u.email::text, k.kind, s.pro_until as ends_at,
-           s.slug as subject, (s.trial_used_at is not null and s.pro_until - s.trial_used_at <= interval '15 days') as trial
+           s.slug as subject, (s.trial_used_at is not null and s.pro_until - s.trial_used_at <= make_interval(days => public.cvcms_trial_days())) as trial
       from public.sites s join auth.users u on u.id = s.owner_id
      cross join (values ('7d', interval '7 days', interval '1 day'), ('1d', interval '1 day', interval '0 days')) k(kind, hi, lo)
      where s.plan = 'pro' and s.status = 'active' and s.pro_until > now() + k.lo and s.pro_until <= now() + k.hi
@@ -1868,5 +1904,16 @@ do $$ begin
   end if;
 end $$;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 31 $$;
+-- v32: the trial package carries its length (15 days, as v31 set); Pro is the highlighted card, as the landing page showed it.
+do $$ begin
+  if not exists (select 1 from public.cvcms_migrations where name = 'v32-cards') then
+    update public.plan_catalog set days = 15 where id = 'trial' and days is null;
+    update public.plan_catalog set featured = true
+     where id = (select id from public.plan_catalog where active and kind <> 'trial' and not exists (select 1 from public.plan_catalog where featured)
+                  order by (kind = 'pro') desc, sort desc limit 1);
+    insert into public.cvcms_migrations (name) values ('v32-cards');
+  end if;
+end $$;
+
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 32 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

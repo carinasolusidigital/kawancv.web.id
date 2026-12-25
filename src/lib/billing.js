@@ -41,7 +41,7 @@ export async function handleCheckout({ token, body = {}, origin, site: siteId },
   const saved = await sb("/rest/v1/payments", {
     method: "POST",
     headers: { Prefer: "return=minimal" },
-    body: JSON.stringify({ order_id: orderId, site_id: site.id, period, plan: plan.id, sites: plan.max_sites, amount, months: quote.months ?? null }),
+    body: JSON.stringify({ order_id: orderId, site_id: site.id, period, plan: plan.id, sites: plan.max_sites, amount, months: quote.months ?? null, days: quote.days ?? null }),
   });
   if (!saved.ok) return reply(502, { error: "Gagal membuat tagihan. Coba lagi." });
 
@@ -50,7 +50,7 @@ export async function handleCheckout({ token, body = {}, origin, site: siteId },
     headers: { Authorization: "Basic " + btoa(env.midtransServerKey + ":"), Accept: "application/json", "content-type": "application/json" },
     body: JSON.stringify({
       transaction_details: { order_id: orderId, gross_amount: amount },
-      item_details: [{ id: plan.id, price: amount, quantity: 1, name: `KawanCV ${quote.name} ${quote.credit ? "(upgrade)" : durationLabel(quote.months)}`.slice(0, 50) }],
+      item_details: [{ id: plan.id, price: amount, quantity: 1, name: `KawanCV ${quote.name} ${quote.credit ? "(upgrade)" : durationLabel(quote.months, quote.days)}`.slice(0, 50) }],
       customer_details: { email: user.email },
       callbacks: { finish: `${origin}/users?bayar=selesai` },
     }),

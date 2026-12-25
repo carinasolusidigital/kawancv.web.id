@@ -18,7 +18,8 @@ select t_ok((select price = 50000 and months = 6 and kind = 'pro' and features -
   'v31: Lite is Rp50.000 for 6 months, without its own domain');
 select t_ok((select price = 100000 and months = 12 and features ->> 'domain' = 'true' and sort = 3 from public.plan_catalog where id = 'pro'),
   'v25: Pro is Rp100.000 for 12 months, with its own domain');
-select t_ok((select name = 'Trial' from public.plan_catalog where id = 'trial'), 'v28: the base package is the 30-day Trial');
+select t_ok((select name = 'Trial' and days = 15 and months is null from public.plan_catalog where id = 'trial'), 'v32: the base package is the 15-day Trial');
+select t_ok((select array_agg(id) from public.plan_catalog where featured) = array['pro'], 'v32: Pro is the highlighted card');
 select t_ok((select description like '%domain .my.id%' from public.plan_catalog where kind = 'pro' and name = 'Pro'), 'v29: Pro''s description says .my.id');
 select t_ok((select kind = 'pro' and price = 25000 and months = 3 and active and sort = 1 and features = (select features from public.plan_catalog where id = 'trial')
                from public.plan_catalog where id = 'starter'), 'v31: Starter is Rp25.000 for 3 months with the basic features');
@@ -1109,6 +1110,38 @@ do $$ begin
   raise exception 'FAIL: a 121-month run';
 exception when sqlstate 'P0001' then raise notice 'ok - a run is 1 to 120 months';
 end $$;
+-- v32: a run in days instead of months, a subtitle, and one highlighted card.
+select public.admin_save_plan('pro', 'pro', 'Pro', 'x', 249000, null, true, 1, current_setting('t.prof')::jsonb, 0, 30, ' Paling lengkap ', true);
+select t_ok((select days = 30 and months is null and subtitle = 'Paling lengkap' and featured from public.plan_catalog where id = 'pro'),
+  'v32: the operator sets a run in days, a subtitle and the highlight');
+select t_ok((select count(*) = 1 from public.plan_catalog where featured), 'v32: highlighting one package un-highlights the others');
+select public.admin_save_plan('pro', 'pro', 'Pro', 'x', 249000, null, false, 1, current_setting('t.prof')::jsonb);
+select t_ok((select days = 30 and subtitle = 'Paling lengkap' and featured from public.plan_catalog where id = 'pro'),
+  'v32: hiding a package keeps its days, subtitle and highlight');
+select public.admin_save_plan('pro', 'pro', 'Pro', 'x', 249000, null, true, 1, current_setting('t.prof')::jsonb, 24);
+select t_ok((select months = 24 and days is null from public.plan_catalog where id = 'pro'), 'v32: a run in months (2 years) clears the days');
+select public.admin_save_plan('pro', 'pro', 'Pro', 'x', 249000, null, true, 1, current_setting('t.prof')::jsonb, 0, 30);
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select set_config('t.mo_days', (select order_id from public.create_manual_order(current_setting('t.site_a')::uuid, 'pro', 'once', current_setting('t.pm')::uuid)), false);
+reset role;
+select set_config('t.end0', (select pro_until::text from public.sites where slug = 'andi'), false);
+select t_ok(public.cvcms_apply_payment(current_setting('t.mo_days'), 'paid', (select amount from public.payments where order_id = current_setting('t.mo_days')), '{}') = 'paid',
+  'v32: a package that runs in days is bought like any other');
+select t_ok((select p.days = 30 and p.months is null and s.pro_until = current_setting('t.end0')::timestamptz + interval '30 days'
+               from public.sites s, public.payments p where s.slug = 'andi' and p.order_id = current_setting('t.mo_days')),
+  'v32: the order keeps its 30 days and adds them to the current end');
+select t_ok((select days from public.cvcms_quote(current_setting('t.site_a')::uuid, 'pro')) = 30, 'v32: the quote carries the days');
+select t_ok(public.cvcms_trial_days() = 15, 'v32: the trial package says 15 days');
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+set role authenticated;
+select public.admin_save_plan('trial', 'trial', 'Trial', 'x', 0, null, true, 0, (select features from public.plan_catalog where id = 'trial'), null, 7);
+select t_ok(public.cvcms_trial_days() = 7 and (select months is null from public.plan_catalog where id = 'trial'), 'v32: the operator sets the trial length in days');
+do $$ begin
+  perform public.admin_save_plan('trial', 'trial', 'Trial', 'x', 0, null, true, 0, '{}'::jsonb, 3);
+  raise exception 'FAIL: a trial in months';
+exception when sqlstate 'P0001' then raise notice 'ok - the trial runs in days only';
+end $$;
+select public.admin_save_plan('trial', 'trial', 'Trial', 'x', 0, null, true, 0, (select features from public.plan_catalog where id = 'trial'), null, 15);
 select public.admin_save_plan('pro', 'pro', 'Pro', 'Semua template, domain sendiri, dua bahasa, dan statistik 1 tahun.', 249000, null, true, 1, current_setting('t.prof')::jsonb, 12);
 -- v22: sites bought for good before become 12 months from that payment; operator/tester open-ended sites keep no end.
 reset role;

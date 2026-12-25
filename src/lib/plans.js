@@ -18,9 +18,10 @@ export const PERIOD_LABEL = {
   once: "selamanya", "agency-once": "selamanya", "institution-once": "selamanya",
 };
 // v22: how long a package runs (plan_catalog.months, copied to payments.months); null = for good.
-export const durationLabel = (m) => (!m ? "selamanya" : m % 12 === 0 ? `${m / 12} tahun` : `${m} bulan`);
+// v32: or d days (plan_catalog.days / payments.days), which wins when set.
+export const durationLabel = (m, d) => (d ? `${d} hari` : !m ? "selamanya" : m % 12 === 0 ? `${m / 12} tahun` : `${m} bulan`);
 // Under a price: "aktif 1 tahun" or "sekali bayar, aktif selamanya".
-export const priceTerm = (m) => (m ? `aktif ${durationLabel(m)}` : "sekali bayar, aktif selamanya");
+export const priceTerm = (m, d) => (m || d ? `aktif ${durationLabel(m, d)}` : "sekali bayar, aktif selamanya");
 // Sites per account on these plans when a payment has no site count of its own (cvcms_apply_payment).
 export const AGENCY_SITES = 10;
 export const INSTITUTION_SITES = 300;
@@ -101,10 +102,10 @@ export const planBase = (list, p) =>
 // Starter = those features, public, 6 months; Lite (all features, no own domain) and Pro (+ own domain) run 12 months.
 const PRO_FEATURES = { ...FULL, storage_mb: 2048, csv_import: false };
 export const DEFAULT_PLANS = {
-  trial: { kind: "trial", name: "Trial", description: "Coba 15 hari: situs tampil publik dengan fitur Starter. Setelah itu pilih paket agar tetap tampil.", price: 0, max_sites: null, sort: 0, features: TRIAL_FEATURES },
+  trial: { kind: "trial", name: "Trial", description: "Coba 15 hari: situs tampil publik dengan fitur Starter. Setelah itu pilih paket agar tetap tampil.", price: 0, max_sites: null, sort: 0, days: 15, features: TRIAL_FEATURES },
   starter: { kind: "pro", name: "Starter", description: "Situs tampil publik dengan fitur dasar untuk mulai.", price: 25000, max_sites: null, sort: 1, months: 3, features: TRIAL_FEATURES },
   lite: { kind: "pro", name: "Lite", description: "Situs tampil publik dengan 20 templat situs, semua templat CV, dan fitur lengkap, tanpa domain sendiri.", price: 50000, max_sites: null, sort: 2, months: 6, features: { ...PRO_FEATURES, domain: false, templates: LITE_TEMPLATES, cv_templates: LITE_CV_TEMPLATES } },
-  pro: { kind: "pro", name: "Pro", description: "Semua templat situs dan CV, ditambah domain .my.id, termasuk gratis namaanda.my.id dari KawanCV selama Pro aktif.", price: 100000, max_sites: null, sort: 3, months: 12, features: PRO_FEATURES },
+  pro: { kind: "pro", name: "Pro", description: "Semua templat situs dan CV, ditambah domain .my.id, termasuk gratis namaanda.my.id dari KawanCV selama Pro aktif.", price: 100000, max_sites: null, sort: 3, months: 12, featured: true, features: PRO_FEATURES },
   agency: { kind: "agency", name: "Agensi", description: `Hingga ${AGENCY_SITES} situs Pro dalam satu akun, undang klien sebagai editor.`, price: 1490000, max_sites: AGENCY_SITES, sort: 4, features: { ...FULL, storage_mb: 5120, csv_import: true } },
   institution: { kind: "institution", name: "Institusi", description: `${INSTITUTION_SITES} situs siswa, impor daftar siswa dari CSV, dan merek institusi.`, price: 2500000, max_sites: INSTITUTION_SITES, sort: 5, features: { ...FULL, storage_mb: 5120, csv_import: true } },
 };
@@ -114,7 +115,7 @@ export function planCard(list, p, counts) {
   const shown = list.filter((x) => x.active && x.kind !== "trial");
   const base = p.kind === "trial" ? null : planBase(shown, p);
   const lines = featureLines(p.features, { sites: p.max_sites, ...counts }, base && { features: base.features, sites: base.max_sites });
-  const live = base ? [] : [p.kind === "trial" ? `Situs tampil publik ${TRIAL_DAYS} hari di ${counts.root}/nama` : `Situs tampil publik di ${counts.root}/nama`];
+  const live = base ? [] : [p.kind === "trial" ? `Situs tampil publik ${p.days || TRIAL_DAYS} hari di ${counts.root}/nama` : `Situs tampil publik di ${counts.root}/nama`];
   return { base, lines: [...live, ...lines] };
 }
 // Legacy payment period -> kind ("agency-year" -> agency). New payments also carry plan and sites.
@@ -136,10 +137,13 @@ export function catalogFrom(rows) {
 // "Pro 1 tahun" (v22: the order's own months), "Agensi selamanya", or an old order's period, for a payment row.
 export function paymentLabel(p = {}, list = catalogFrom()) {
   const plan = list.find((x) => x.id === (p.plan || planOf(p.period))) || DEFAULT_PLANS[planOf(p.period)];
-  return `${plan.name} ${p.months ? durationLabel(p.months) : PERIOD_LABEL[p.period] || p.period || ""}`.trim();
+  return `${plan.name} ${p.months || p.days ? durationLabel(p.months, p.days) : PERIOD_LABEL[p.period] || p.period || ""}`.trim();
 }
 // No free-forever plan: one TRIAL_DAYS trial per account with the trial package's features (trial_until, set by the SQL).
-export const TRIAL_DAYS = 15; // v31 (was 30)
+export const TRIAL_DAYS = 15; // v31 (was 30); v32: the fallback, the trial package's days rule
+export const trialDays = (list = catalogFrom()) => list.find((x) => x.kind === "trial")?.days || TRIAL_DAYS;
+// v32: the card the landing page highlights: the one the operator marked, else the last one shown.
+export const featuredId = (cards) => (cards.find((x) => x.featured) || cards[cards.length - 1])?.id;
 
 // plan "free" | "pro" | "business"; pro_until null on a paid plan = no end (lifetime purchase or set by the operator).
 // Agency/Institution bought once end on 9999-12-31 (agencies.until can't be null).

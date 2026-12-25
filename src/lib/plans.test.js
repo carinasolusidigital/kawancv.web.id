@@ -1,7 +1,7 @@
 import fs from "fs";
 import templates from "../data/templates";
 import { cvTemplates } from "../components/CvPage";
-import { LITE_TEMPLATES, LITE_CV_TEMPLATES, AGENCY_SITES, INSTITUTION_SITES, FREE_CV_TEMPLATES, FREE_TEMPLATES, PERIOD_LABEL, DEFAULT_PLANS, TRIAL_FEATURES, catalogFrom, covers, featureLines, planBase, planCard, featuresOf, isForever, paymentLabel, periodOf, VIDEO_EXT, isPro, isVideo, violations } from "./plans";
+import { LITE_TEMPLATES, LITE_CV_TEMPLATES, AGENCY_SITES, INSTITUTION_SITES, FREE_CV_TEMPLATES, FREE_TEMPLATES, PERIOD_LABEL, DEFAULT_PLANS, TRIAL_FEATURES, catalogFrom, covers, featureLines, planBase, planCard, featuresOf, isForever, paymentLabel, periodOf, VIDEO_EXT, isPro, isVideo, violations, durationLabel, priceTerm, trialDays, featuredId } from "./plans";
 
 const sql = fs.readFileSync("supabase/saas/schema.sql", "utf8"); // vitest runs from the repo root
 const sqlArray = (fn) => {
@@ -154,4 +154,14 @@ test("production's catalog after v27 ('pro' row is Lite, Pro is 'pro-domain'): S
   expect(planCard(list, list.find((x) => x.id === "pro"), { root: "kawancv.web.id" }).base).toMatchObject({ name: "Starter" });
   const pro = list.find((x) => x.id === "pro-domain");
   expect(planCard(list, pro, { templates: 22, cvTemplates: 9, root: "kawancv.web.id" })).toMatchObject({ base: { name: "Lite" }, lines: ["Domain .my.id (namaanda.my.id)"] });
+});
+
+test("v32: runs in days, months or years; the trial length and the highlighted card come from the catalog", () => {
+  expect([durationLabel(3), durationLabel(24), durationLabel(null, 45), durationLabel(12, 30), durationLabel()]).toEqual(["3 bulan", "2 tahun", "45 hari", "30 hari", "selamanya"]);
+  expect([priceTerm(null, 7), priceTerm(null, null)]).toEqual(["aktif 7 hari", "sekali bayar, aktif selamanya"]);
+  expect(trialDays(catalogFrom([{ id: "trial", kind: "trial", days: 7 }]))).toBe(7);
+  expect(trialDays(catalogFrom())).toBe(15);
+  expect(paymentLabel({ plan: "pro", period: "once", days: 30 })).toBe("Pro 30 hari");
+  expect(featuredId([{ id: "a" }, { id: "b", featured: true }, { id: "c" }])).toBe("b");
+  expect(featuredId([{ id: "a" }, { id: "c" }])).toBe("c"); // none marked: the last card, as before
 });
