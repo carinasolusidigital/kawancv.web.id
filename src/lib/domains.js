@@ -71,7 +71,10 @@ export async function handleDomain({ method, token, body = {}, site: siteId }, e
       ? [{ type: "A", name: "@", value: [].concat(best(cfg.recommendedIPv4) || "76.76.21.21")[0] }]
       : [{ type: "CNAME", name: domain.slice(0, -(info.apexName.length + 1)), value: best(cfg.recommendedCNAME) || "cname.vercel-dns.com" }];
     if (apex) records.push({ type: "CNAME", name: "www", value: best(cfg.recommendedCNAME) || "cname.vercel-dns.com" });
-    for (const v of info.verification || []) records.push({ type: v.type, name: v.domain, value: v.value });
+    // DNS panels add the domain to a name themselves: "_vercel", not "_vercel.namaanda.my.id" (that would become doubled).
+    const zone = info.apexName || domain;
+    const rel = (n = "") => (n === zone ? "@" : n.endsWith("." + zone) ? n.slice(0, -(zone.length + 1)) : n);
+    for (const v of info.verification || []) records.push({ type: v.type, name: rel(v.domain), value: v.value });
     let verifiedAt = site.domain_verified_at;
     if (ready && !verifiedAt) {
       verifiedAt = new Date().toISOString();
@@ -99,6 +102,7 @@ export async function handleDomain({ method, token, body = {}, site: siteId }, e
     if (Array.isArray(taken) && taken.some((t) => t.id !== site.id)) return reply(409, { error: "Domain ini sudah dipakai situs lain." });
 
     const add = await vc(`/v10/projects/${project}/domains`, { method: "POST", body: JSON.stringify({ name: domain }) });
+    const fresh = add.ok; // only a domain this request added may be removed again on failure
     let added = add.ok ? await add.json() : null;
     if (!add.ok) {
       // 409 also means "already on this project" (e.g. a retry): fine if we can read it back.
@@ -113,12 +117,13 @@ export async function handleDomain({ method, token, body = {}, site: siteId }, e
       // www.domain -> domain. Ignore failures: the bare domain still works.
       await vc(`/v10/projects/${project}/domains`, { method: "POST", body: JSON.stringify({ name: "www." + domain, redirect: domain, redirectStatusCode: 308 }) });
     }
-    if (site.custom_domain) await removeFromVercel(site.custom_domain);
     const saved = await setSite({ custom_domain: domain });
     if (!saved.ok) {
-      await removeFromVercel(domain);
+      // Taken by another site in the meantime: undo only our own add (a 409 read-back may be that site's live domain).
+      if (fresh) await removeFromVercel(domain);
       return reply(409, { error: "Domain ini sudah dipakai situs lain." });
     }
+    if (site.custom_domain) await removeFromVercel(site.custom_domain); // the old one goes only once the new one is saved
     site.custom_domain = domain;
     site.domain_verified_at = null;
     return status();

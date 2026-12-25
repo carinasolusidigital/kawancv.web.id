@@ -99,7 +99,7 @@ test("connect a domain: added to Vercel with www redirect, saved unverified, DNS
   expect(r.json.records).toEqual([
     { type: "A", name: "@", value: "76.76.21.21" },
     { type: "CNAME", name: "www", value: "cname.vercel-dns.com." },
-    { type: "TXT", name: "_vercel.andi.my.id", value: "vc-domain-verify=abc" },
+    { type: "TXT", name: "_vercel", value: "vc-domain-verify=abc" }, // relative: DNS panels append the domain
   ]);
   // Secrets go only to their own service.
   for (const l of state.log) {
@@ -152,6 +152,23 @@ test("database conflict after adding -> domain removed from Vercel again", async
   const r = await handleDomain({ method: "POST", token: "good", body: { domain: "andi.my.id" } }, env, f);
   expect(r.status).toBe(409);
   expect(state.onVercel.has("andi.my.id")).toBe(false);
+});
+
+test("a race lost to another site never removes that site's domain, nor our old one", async () => {
+  const old = { id: "s1", slug: "andi", custom_domain: "lama.my.id", domain_verified_at: "2026-01-01", status: "active", plan: "pro", pro_until: null };
+  const { state, f } = world({ site: old, vercel: { elsewhere: true, dbConflict: true } });
+  state.onVercel.add("andi.my.id"); // already on the project: the other site's, connected a moment ago
+  const r = await handleDomain({ method: "POST", token: "good", body: { domain: "andi.my.id" } }, env, f);
+  expect(r.status).toBe(409);
+  expect(state.onVercel.has("andi.my.id")).toBe(true);
+  expect(state.onVercel.has("lama.my.id")).toBe(true);
+  expect(state.site.custom_domain).toBe("lama.my.id");
+});
+
+test("a subdomain's verification record is named relative to its zone", async () => {
+  const { f } = world();
+  const r = await handleDomain({ method: "POST", token: "good", body: { domain: "cv.andi.my.id" } }, env, f);
+  expect(r.json.records.at(-1)).toEqual({ type: "TXT", name: "_vercel.cv", value: "vc-domain-verify=abc" });
 });
 
 test("switching domains removes the old one; DELETE disconnects", async () => {

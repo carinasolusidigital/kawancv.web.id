@@ -2007,3 +2007,6 @@ body[data-template="artist"] .timeline-period { color: color-mix(in srgb, var(--
 .pkg-card.featured { border: 2px solid var(--dp); box-shadow: 0 12px 28px rgba(37, 99, 235, 0.12); }
 .pkg-sub { display: block; margin: 2px 0 6px; color: var(--dp); font-weight: 600; font-size: 13.5px; }
 .pay-drop.is-disabled { opacity: 0.6; cursor: wait; pointer-events: none; }
+/* Domain menu: numbered DNS steps; the copy button sits beside a record name. */
+.domain-steps { padding-left: 1.2rem; margin-bottom: 12px; display: grid; gap: 4px; }
+.dns-table td > code + .btn { margin-left: 6px; }
