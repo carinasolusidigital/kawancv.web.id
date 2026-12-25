@@ -4,14 +4,14 @@ import { AI_MODEL, GEMINI_MODEL, handleAi } from "./ai";
 const env = { supabaseUrl: "https://sb.test", anonKey: "anon", serviceKey: "service", anthropicKey: "sk-ant", geminiKey: "gem-key" };
 const later = new Date(Date.now() + 864e5).toISOString();
 
-function world({ site = { id: "s1", status: "active", plan: "pro", pro_until: later }, left = true, out = { text: "Bio baru" }, stop = "end_turn", editor = false, ai = [], gemini } = {}) {
+function world({ site = { id: "s1", status: "active", plan: "pro", pro_until: later }, left = true, out = { text: "Bio baru" }, stop = "end_turn", editor = false, ai = [], gemini, role = "" } = {}) {
   const state = { takes: [], calls: [], gemini: [], editor, refunds: 0 };
   const res = (status, json) => ({ ok: status < 300, status, json: async () => json });
   const f = async (url, init = {}) => {
     const u = new URL(url);
     if (u.hostname === "generativelanguage.googleapis.com") return state.gemini.push({ url, init }), gemini(state);
     if (u.pathname === "/rest/v1/ai_settings") return res(200, ai);
-    if (u.pathname === "/auth/v1/user") return init.headers.Authorization === "Bearer tok" ? res(200, { id: "u1" }) : res(401, {});
+    if (u.pathname === "/auth/v1/user") return init.headers.Authorization === "Bearer tok" ? res(200, { id: "u1", app_metadata: { role } }) : res(401, {});
     if (u.pathname === "/rest/v1/sites") return res(200, site ? [{ owner_id: "u1", ...site }] : []);
     if (u.pathname === "/rest/v1/site_editors") return res(200, state.editor ? [{ site_id: "s9" }] : []);
     if (u.pathname === "/rest/v1/rpc/cvcms_site_features") return res(200, isPro(site) ? DEFAULT_PLANS.pro.features : TRIAL_FEATURES);
@@ -134,4 +134,51 @@ test("gemini without GEMINI_API_KEY is refused before taking quota", async () =>
   const r = await handleAi({ token: "tok", body: { task: "improve", text: "x" } }, { ...env, geminiKey: "" }, async (url) =>
     new URL(url).pathname === "/rest/v1/ai_settings" ? { ok: true, status: 200, json: async () => [{ provider: "gemini" }] } : Promise.reject(new Error(url)));
   expect(r.status).toBe(503);
+});
+
+// Audit: errors a user can't fix are told apart, slow answers stop in time, and the quota comes back.
+const geminiErr = (status, error) => () => ({ ok: false, status, json: async () => ({ error }) });
+
+test("gemini: a wrong key or region is the operator's problem, not 'unreadable file'", async () => {
+  const bad = world({ ai: [{ provider: "gemini" }], gemini: geminiErr(400, { status: "INVALID_ARGUMENT", message: "API key not valid.", details: [{ reason: "API_KEY_INVALID" }] }) });
+  const r = await bad.run({ task: "improve", text: "x" });
+  expect(r).toEqual({ status: 503, json: { error: "Asisten AI belum dikonfigurasi dengan benar. Hubungi operator." } });
+  const region = world({ ai: [{ provider: "gemini" }], gemini: geminiErr(400, { status: "FAILED_PRECONDITION", message: "User location is not supported" }) });
+  expect((await region.run({ task: "improve", text: "x" })).status).toBe(503);
+  expect([bad.state.refunds, region.state.refunds]).toEqual([1, 1]);
+});
+
+test("gemini: timeout gives 504 and the quota back; an answer missing a field is incomplete", async () => {
+  const slow = world({ ai: [{ provider: "gemini" }], gemini: () => Promise.reject(Object.assign(new Error("aborted"), { name: "TimeoutError" })) });
+  expect((await slow.run({ task: "improve", text: "x" })).status).toBe(504);
+  expect(slow.state.refunds).toBe(1);
+  const partial = world({ ai: [{ provider: "gemini" }], gemini: geminiOk(answer({ present: ["SQL"] })) });
+  expect((await partial.run({ task: "ats", job: "x".repeat(40), cv: "cv" })).status).toBe(502);
+});
+
+test("gemini: thinking level only for Gemini 3 and later", async () => {
+  const cfg = async (model) => {
+    const w = world({ ai: [{ provider: "gemini", model }], gemini: geminiOk(answer({ text: "ok" })) });
+    await w.run({ task: "improve", text: "x" });
+    return JSON.parse(w.state.gemini[0].init.body).generationConfig.thinkingConfig;
+  };
+  expect(await cfg("gemini-3.6-flash")).toEqual({ thinkingLevel: "LOW" });
+  expect(await cfg("gemini-4-neon")).toEqual({ thinkingLevel: "LOW" });
+  expect(await cfg("gemini-2.5-flash")).toBeUndefined();
+});
+
+test("connection test: operators only, no quota, tries the unsaved choice and shows the provider's error", async () => {
+  expect((await world({ gemini: geminiOk(answer({ text: "ok" })) }).run({ task: "test", provider: "gemini" })).status).toBe(403);
+  const op = world({ role: "operator", gemini: geminiOk(answer({ text: "ok" })) });
+  const r = await op.run({ task: "test", provider: "gemini", model: "gemini-4-neon" });
+  expect(r.status).toBe(200);
+  expect(r.json).toMatchObject({ provider: "gemini", model: "gemini-4-neon" });
+  expect(op.state.takes).toEqual([]);
+  expect(op.state.gemini[0].url).toContain("/models/gemini-4-neon:");
+  const wrong = world({ role: "operator", gemini: geminiErr(404, { status: "NOT_FOUND", message: "models/gemini-x is not found" }) });
+  expect((await wrong.run({ task: "test", provider: "gemini", model: "gemini-x" })).json.error).toContain("Detail: 404 NOT_FOUND models/gemini-x is not found");
+  expect((await op.run({ task: "test", provider: "gemini", model: "models/x?key" })).status).toBe(400);
+  const nokey = await handleAi({ token: "tok", body: { task: "test", provider: "gemini" } }, { ...env, geminiKey: "" }, async (url) =>
+    new URL(url).pathname === "/auth/v1/user" ? { ok: true, status: 200, json: async () => ({ id: "u1", app_metadata: { role: "operator" } }) } : { ok: true, status: 200, json: async () => [] });
+  expect(nokey.json.error).toContain("API key Gemini belum diisi");
 });

@@ -326,7 +326,7 @@ export async function proofUrl(path) {
   return data.signedUrl;
 }
 
-// AI assistant (api/ai.js holds the Claude key): improve, translate, ats or import.
+// AI assistant (api/ai.js holds the AI keys): improve, translate, ats, tailor, import; "test" for operators.
 export const aiAssist = (task, body) => callApi("/api/ai", "POST", { task, ...body });
 
 // v19: CVs tailored to a job posting, saved per site (table site_cvs, at most 20).

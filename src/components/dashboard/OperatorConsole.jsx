@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Button, Form, InputGroup, Modal, Spinner } from "react-bootstrap";
-import { proofUrl, resetPlanCatalog, uploadPaymentImage } from "../../lib/content";
+import { aiAssist, proofUrl, resetPlanCatalog, uploadPaymentImage } from "../../lib/content";
 import { MethodLogo } from "./ManualPay";
 import { toCsv } from "../../lib/csv";
 import { AI_PROVIDERS, MODEL_RE } from "../../lib/aiModels";
@@ -160,40 +160,62 @@ export function FlagsTab({ rows, rpc, onChanged }) {
 export function AiTab({ value, save }) {
   const [provider, setProvider] = useState(value?.provider || "claude");
   const [model, setModel] = useState(value?.model || "");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState(null);
   const p = AI_PROVIDERS[provider];
-  const submit = async (e) => {
-    e.preventDefault();
-    setBusy(true);
+  const savedProvider = AI_PROVIDERS[value?.provider] ? value.provider : "claude";
+  const clean = model.trim().toLowerCase();
+  const dirty = provider !== savedProvider || clean !== (value?.model || "");
+  const run = async (key, fn) => {
+    setBusy(key);
     setMsg(null);
     try {
-      await save(provider, model.trim().toLowerCase());
-      setMsg(["success", "Pengaturan AI disimpan. Berlaku untuk permintaan berikutnya."]);
+      setMsg(["success", await fn()]);
     } catch (err) {
       setMsg(["danger", err.message]);
     }
-    setBusy(false);
+    setBusy("");
   };
+  const submit = (e) => {
+    e.preventDefault();
+    run("save", async () => (await save(provider, clean), "Pengaturan AI disimpan. Berlaku untuk permintaan berikutnya."));
+  };
+  // Tries the choice on screen, saved or not: one tiny request, no quota.
+  const test = () =>
+    run("test", async () => {
+      const r = await aiAssist("test", { provider, model: clean });
+      return `Berhasil: ${AI_PROVIDERS[r.provider].label} (${r.model}) menjawab dalam ${(r.ms / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} detik.${dirty ? " Klik Simpan untuk memakainya." : ""}`;
+    });
   return (
     <section className="operator-body">
+      <p className="small mb-3">
+        Sedang dipakai: <strong>{AI_PROVIDERS[savedProvider].label}</strong> · <code>{value?.model || AI_PROVIDERS[savedProvider].model}</code>
+      </p>
       <Form onSubmit={submit} className="op-ai-quota" style={{ maxWidth: 560 }}>
         <fieldset className="mb-3">
           <legend className="form-label fw-semibold fs-6"><i className="bi bi-stars me-1" aria-hidden="true" />Penyedia AI</legend>
           {Object.entries(AI_PROVIDERS).map(([id, x]) => (
-            <Form.Check key={id} type="radio" id={`ai-${id}`} name="ai-provider" label={x.label} checked={provider === id} onChange={() => { setProvider(id); setModel(""); }} />
+            <Form.Check key={id} type="radio" id={`ai-${id}`} name="ai-provider" label={x.label} checked={provider === id} onChange={() => { setProvider(id); setModel(""); setMsg(null); }} />
           ))}
         </fieldset>
         <Form.Group className="mb-3" controlId="ai-model">
           <Form.Label className="fw-semibold">Model</Form.Label>
-          <Form.Control value={model} onChange={(e) => setModel(e.target.value)} placeholder={p.model} pattern={MODEL_RE.source} maxLength={80} />
-          <Form.Text>Kosongkan untuk model bawaan ({p.model}). Hanya huruf kecil, angka, titik, dan tanda hubung.</Form.Text>
+          <Form.Control value={model} onChange={(e) => setModel(e.target.value)} placeholder={p.model} pattern={MODEL_RE.source} maxLength={80} list="ai-models" autoComplete="off" spellCheck={false} />
+          <datalist id="ai-models">{p.models.map((m) => <option key={m} value={m} />)}</datalist>
+          <Form.Text>Kosongkan untuk model bawaan ({p.model}). Hanya huruf kecil, angka, titik, dan tanda hubung, tanpa awalan &ldquo;models/&rdquo;.</Form.Text>
         </Form.Group>
         <p className="small text-muted mb-3">
-          Isi API key {p.label.split(" ")[0]} di environment variable Vercel (nama variabelnya ada di docs/SAAS-SETUP.md bagian 2d), lalu redeploy. Tanpa key itu, Asisten AI menampilkan &ldquo;belum dikonfigurasi&rdquo;.
+          Isi API key {p.label.split(" ")[0]} di environment variable Vercel (nama variabelnya ada di docs/SAAS-SETUP.md bagian 2d), lalu redeploy.
+          Klik <strong>Uji koneksi</strong> untuk memastikan key dan model bekerja sebelum menyimpan; uji ini tidak memakai kuota pengguna.
         </p>
-        <Button type="submit" disabled={busy}>{busy ? <Spinner size="sm" /> : "Simpan"}</Button>
-        {msg && <p className={`small mt-2 mb-0 text-${msg[0]}`} role={msg[0] === "danger" ? "alert" : "status"}>{msg[1]}</p>}
+        <div className="d-flex flex-wrap gap-2">
+          <Button type="submit" disabled={!!busy || !dirty}>{busy === "save" ? <Spinner size="sm" /> : "Simpan"}</Button>
+          <Button type="button" variant="outline-secondary" disabled={!!busy} onClick={test}>
+            {busy === "test" ? <><Spinner size="sm" className="me-1" />Menguji…</> : <><i className="bi bi-plug me-1" aria-hidden="true" />Uji koneksi</>}
+          </Button>
+          {dirty && !busy && <span className="small text-muted align-self-center">Belum disimpan</span>}
+        </div>
+        {msg && <p className={`small mt-2 mb-0 text-${msg[0]}`} role={msg[0] === "danger" ? "alert" : "status"} style={{ overflowWrap: "anywhere" }}>{msg[1]}</p>}
       </Form>
     </section>
   );

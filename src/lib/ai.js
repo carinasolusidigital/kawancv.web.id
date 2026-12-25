@@ -6,11 +6,19 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaJSONSchemaOutputFormat } from "@anthropic-ai/sdk/helpers/beta/json-schema";
 import { reply, supabaseAdmin } from "./server.js";
 
-import { AI_PROVIDERS } from "./aiModels.js";
+import { AI_PROVIDERS, MODEL_RE } from "./aiModels.js";
 
 export const AI_MODEL = AI_PROVIDERS.claude.model;
 export const GEMINI_MODEL = AI_PROVIDERS.gemini.model;
 const MAX_PDF_B64 = 4_000_000; // Vercel request bodies stop at 4.5 MB
+const AI_TIMEOUT = 50_000; // api/ai.js may run 60 s: stop the AI first, so the quota is still given back
+
+const BUSY = "Layanan AI sedang sibuk. Coba lagi sebentar.";
+const DOWN = "Layanan AI sedang bermasalah. Coba lagi nanti.";
+const NO_MODEL = "Model AI tidak ditemukan. Operator perlu memeriksa pengaturan AI.";
+const MISCONFIGURED = "Asisten AI belum dikonfigurasi dengan benar. Hubungi operator.";
+const UNREADABLE = "Berkas atau teks tidak dapat dibaca AI.";
+const SLOW = "AI terlalu lama menjawab. Coba lagi, atau persingkat teksnya.";
 
 const obj = (properties) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 const str = { type: "string" };
@@ -130,7 +138,8 @@ const BAD_INPUT = {
   import: "Berkas harus PDF, maksimal 3 MB.",
 };
 
-// Each provider answers { out } (the parsed JSON) or { fail: [status, message] }; unexpected errors throw.
+// Each provider answers { out } (the parsed JSON) or { fail: [status, message], detail }; unexpected errors throw.
+// detail: the provider's own error text, for the server log and the operator's connection test, never for users.
 async function askClaude({ apiKey, model, task, body, makeClient }) {
   try {
     const res = await makeClient(apiKey).beta.messages.parse({
@@ -145,40 +154,88 @@ async function askClaude({ apiKey, model, task, body, makeClient }) {
     if (res.stop_reason === "refusal") return { fail: [422, "AI tidak dapat memproses teks ini."] };
     return { out: res.parsed_output };
   } catch (e) {
-    if (e instanceof Anthropic.RateLimitError) return { fail: [503, "Layanan AI sedang sibuk. Coba lagi sebentar."] };
-    if (e instanceof Anthropic.NotFoundError) return { fail: [502, "Model AI tidak ditemukan. Operator perlu memeriksa pengaturan AI."] };
-    if (e instanceof Anthropic.BadRequestError) return { fail: [400, "Berkas atau teks tidak dapat dibaca AI."] };
-    if (e instanceof Anthropic.APIError) return { fail: [502, "Layanan AI sedang bermasalah. Coba lagi nanti."] };
+    const detail = String(e?.message || e).slice(0, 300);
+    if (e instanceof Anthropic.APIConnectionTimeoutError) return { fail: [504, SLOW], detail };
+    if (e instanceof Anthropic.RateLimitError) return { fail: [503, BUSY], detail };
+    if (e instanceof Anthropic.NotFoundError) return { fail: [502, NO_MODEL], detail };
+    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return { fail: [503, MISCONFIGURED], detail };
+    if (e instanceof Anthropic.BadRequestError) return { fail: [400, UNREADABLE], detail };
+    if (e instanceof Anthropic.APIError) return { fail: [502, DOWN], detail };
     throw e;
   }
 }
 
 const GEMINI_BLOCKED = ["SAFETY", "IMAGE_SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "RECITATION"];
 // Gemini REST generateContent with a JSON-Schema-constrained answer. Same prompts as Claude.
+// Gemini 3 and later take a thinking level (older models reject the field); low keeps answers inside AI_TIMEOUT.
+const geminiThinks = (model) => /^gemini-([3-9]|\d{2,})/.test(model);
 async function askGemini({ apiKey, model, task, body, f }) {
   const parts = task.content(body).map((c) => (c.type === "document" ? { inlineData: { mimeType: c.source.media_type, data: c.source.data } } : { text: c.text }));
-  const r = await f(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM }] },
-      contents: [{ role: "user", parts }],
-      generationConfig: { maxOutputTokens: 16000, responseMimeType: "application/json", responseJsonSchema: task.schema },
-    }),
-  });
-  if (r.status === 429) return { fail: [503, "Layanan AI sedang sibuk. Coba lagi sebentar."] };
-  if (r.status === 404) return { fail: [502, "Model AI tidak ditemukan. Operator perlu memeriksa pengaturan AI."] };
-  if (r.status === 400) return { fail: [400, "Berkas atau teks tidak dapat dibaca AI."] };
-  if (!r.ok) return { fail: [502, "Layanan AI sedang bermasalah. Coba lagi nanti."] };
+  let r;
+  try {
+    r = await f(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+      signal: AbortSignal.timeout(AI_TIMEOUT),
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM }] },
+        contents: [{ role: "user", parts }],
+        generationConfig: {
+          maxOutputTokens: 32768,
+          responseMimeType: "application/json",
+          responseJsonSchema: task.schema,
+          ...(geminiThinks(model) && { thinkingConfig: { thinkingLevel: "LOW" } }),
+        },
+      }),
+    });
+  } catch (e) {
+    return e?.name === "TimeoutError" ? { fail: [504, SLOW], detail: "timeout" } : { fail: [502, DOWN], detail: String(e?.message || e).slice(0, 300) };
+  }
+  if (!r.ok) {
+    const err = (await r.json().catch(() => ({}))).error || {};
+    const detail = `${r.status} ${err.status || ""} ${err.message || ""}`.trim().slice(0, 300);
+    // A wrong key is a 400 at Google (reason API_KEY_INVALID); a region or billing problem is FAILED_PRECONDITION.
+    const keyBad = JSON.stringify(err.details || "").includes("API_KEY_INVALID") || err.status === "FAILED_PRECONDITION";
+    if (r.status === 401 || r.status === 403 || keyBad) return { fail: [503, MISCONFIGURED], detail };
+    if (r.status === 429) return { fail: [503, BUSY], detail };
+    if (r.status === 404) return { fail: [502, NO_MODEL], detail };
+    if (r.status === 400) return { fail: [400, UNREADABLE], detail };
+    return { fail: [502, DOWN], detail };
+  }
   const j = await r.json();
   const cand = j.candidates?.[0];
-  if (j.promptFeedback?.blockReason || GEMINI_BLOCKED.includes(cand?.finishReason)) return { fail: [422, "AI tidak dapat memproses teks ini."] };
+  if (j.promptFeedback?.blockReason || GEMINI_BLOCKED.includes(cand?.finishReason)) {
+    return { fail: [422, "AI tidak dapat memproses teks ini."], detail: j.promptFeedback?.blockReason || cand?.finishReason };
+  }
   const text = (cand?.content?.parts || []).filter((p) => !p.thought && typeof p.text === "string").map((p) => p.text).join("");
   try {
     return { out: JSON.parse(text) };
   } catch {
-    return { out: null }; // cut off (MAX_TOKENS) or not JSON
+    return { out: null, detail: `finishReason ${cand?.finishReason || "-"}` }; // cut off (MAX_TOKENS) or not JSON
   }
+}
+
+// The answer has every field the task's schema requires (a model that ignored the schema fails here, not in the editor).
+const complete = (out, task) => !!out && typeof out === "object" && task.schema.required.every((k) => k in out);
+
+// The operator's "Uji koneksi" in the admin panel: one tiny request, no quota, the provider's error shown.
+const PING = { effort: "low", schema: obj({ text: str }), content: () => [{ type: "text", text: 'Uji koneksi. Isi "text" dengan kata: ok' }] };
+async function testAi(body, env, f, makeClient, getUser, token, saved) {
+  const user = await getUser(token);
+  if (!user) return reply(401, { error: "Sesi berakhir. Silakan masuk lagi." });
+  if (user.app_metadata?.role !== "operator") return reply(403, { error: "Khusus operator." });
+  const provider = AI_PROVIDERS[body.provider] ? body.provider : saved.provider;
+  const model = String(body.model || "").trim().toLowerCase() || AI_PROVIDERS[provider].model;
+  if (!MODEL_RE.test(model)) return reply(400, { error: "Nama model tidak valid." });
+  const apiKey = env[AI_PROVIDERS[provider].key];
+  if (!apiKey) return reply(503, { error: `API key ${AI_PROVIDERS[provider].label.split(" ")[0]} belum diisi di Vercel (lihat docs/SAAS-SETUP.md bagian 2d), atau belum redeploy.` });
+  const started = Date.now();
+  const ask = provider === "gemini" ? askGemini : askClaude;
+  const { out, fail, detail } = await ask({ apiKey, model, task: PING, body: {}, makeClient, f });
+  const why = detail ? ` Detail: ${detail}` : "";
+  if (fail) return reply(fail[0], { error: fail[1] + why });
+  if (!complete(out, PING)) return reply(502, { error: "Jawaban AI tidak sesuai format." + why });
+  return reply(200, { provider, model, ms: Date.now() - started });
 }
 
 // The operator's choice (v35); Claude with its default model when unset or unreadable.
@@ -189,13 +246,17 @@ async function aiChoice(sb) {
   return { provider, model: row?.model || AI_PROVIDERS[provider].model };
 }
 
-export async function handleAi({ token, body = {}, site: siteId }, env, f = fetch, makeClient = (apiKey) => new Anthropic({ apiKey })) {
+// One try within AI_TIMEOUT: SDK retries would run past the function's 60 s and lose the quota refund.
+const claudeClient = (apiKey) => new Anthropic({ apiKey, timeout: AI_TIMEOUT, maxRetries: 0 });
+
+export async function handleAi({ token, body = {}, site: siteId }, env, f = fetch, makeClient = claudeClient) {
   if (!env.serviceKey) return reply(503, { error: "Asisten AI belum dikonfigurasi oleh operator." });
+  const { sb, getUser, findSite, features } = supabaseAdmin(env, f);
+  if (body.task === "test") return testAi(body, env, f, makeClient, getUser, token, await aiChoice(sb));
   const task = TASKS[body.task];
   if (!task) return reply(400, { error: "Permintaan tidak dikenal." });
   if (!task.check(body)) return reply(400, { error: BAD_INPUT[body.task] });
 
-  const { sb, getUser, findSite, features } = supabaseAdmin(env, f);
   const { provider, model } = await aiChoice(sb);
   const apiKey = env[AI_PROVIDERS[provider].key];
   if (!apiKey) return reply(503, { error: "Asisten AI belum dikonfigurasi oleh operator." });
@@ -218,9 +279,10 @@ export async function handleAi({ token, body = {}, site: siteId }, env, f = fetc
   const failed = async (status, error) => (await refund(), reply(status, { error }));
   try {
     const ask = provider === "gemini" ? askGemini : askClaude;
-    const { out, fail } = await ask({ apiKey, model, task, body, makeClient, f });
+    const { out, fail, detail } = await ask({ apiKey, model, task, body, makeClient, f });
+    if (fail || !complete(out, task) || (task.valid && !task.valid(out, body))) console.error(`ai ${provider}/${model} ${body.task}:`, fail?.[0] || "incomplete", detail || ""); // never the user's text
     if (fail) return failed(...fail);
-    if (!out || typeof out !== "object" || (task.valid && !task.valid(out, body))) return failed(502, "Jawaban AI tidak lengkap. Coba lagi.");
+    if (!complete(out, task) || (task.valid && !task.valid(out, body))) return failed(502, "Jawaban AI tidak lengkap. Coba lagi.");
     return reply(200, out);
   } catch (e) {
     await refund();

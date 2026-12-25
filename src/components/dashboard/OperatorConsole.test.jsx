@@ -2,11 +2,13 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 // The app's confirm dialog (src/components/dashboard/dialog.jsx): press its main button.
 const confirmDialog = async (name = "Lanjutkan") => fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name }));
 
-import { FlagsTab, MethodsTab, PaymentsTab, PricesTab, UsersTab } from "./OperatorConsole";
+import { AiTab, FlagsTab, MethodsTab, PaymentsTab, PricesTab, UsersTab } from "./OperatorConsole";
+import { aiAssist } from "../../lib/content";
 import { DEFAULT_PLANS, featuresOf } from "../../lib/plans";
 import templates from "../../data/templates";
 
 vi.mock("../../lib/supabase", () => ({ supabase: null }));
+vi.mock("../../lib/content", async (orig) => ({ ...(await orig()), aiAssist: vi.fn() }));
 
 const plans = [
   { id: "pro", kind: "pro", name: "Pro", description: "x", price: 249000, months: 12, featured: false, active: true, sort: 1, updated_at: "2026-12-01T00:00:00Z" },
@@ -242,4 +244,24 @@ test("features tab moves a feature from testers to everyone", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Semua pengguna" }));
   await confirmDialog();
   await vi.waitFor(() => expect(calls).toEqual([{ name: "admin_set_flag", args: { p_key: "x-beta", p_status: "all" } }]));
+});
+
+test("AI tab: shows what is in use, saves only a change, and tests the unsaved choice", async () => {
+  const save = vi.fn(async () => {});
+  aiAssist.mockResolvedValueOnce({ provider: "gemini", model: "gemini-4-neon", ms: 1234 }).mockRejectedValueOnce(new Error("Model AI tidak ditemukan. Detail: 404"));
+  render(<AiTab value={{ provider: "claude", model: null }} save={save} />);
+  expect(screen.getByText("claude-opus-5-5", { selector: "code" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Simpan" })).toBeDisabled();
+  fireEvent.click(screen.getByLabelText("Gemini (Google)"));
+  expect(screen.getByLabelText("Model")).toHaveAttribute("placeholder", "gemini-3.6-flash");
+  fireEvent.change(screen.getByLabelText("Model"), { target: { value: " Gemini-4-Neon " } });
+  expect(screen.getByText("Belum disimpan")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Uji koneksi/ }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Berhasil: Gemini (Google) (gemini-4-neon) menjawab dalam 1,2 detik. Klik Simpan untuk memakainya.");
+  expect(aiAssist).toHaveBeenCalledWith("test", { provider: "gemini", model: "gemini-4-neon" });
+  fireEvent.click(screen.getByRole("button", { name: /Uji koneksi/ }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Detail: 404");
+  fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+  await screen.findByText(/Pengaturan AI disimpan/);
+  expect(save).toHaveBeenCalledWith("gemini", "gemini-4-neon");
 });
