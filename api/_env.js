@@ -14,6 +14,7 @@ export const env = () => ({
   notifyFrom: process.env.NOTIFY_FROM,
   notifySecret: process.env.NOTIFY_WEBHOOK_SECRET,
   anthropicKey: process.env.ANTHROPIC_API_KEY,
+  geminiKey: process.env.GEMINI_API_KEY, // v35: when the admin picks Gemini
   cronSecret: process.env.CRON_SECRET, // Vercel Cron sends it as "Authorization: Bearer <CRON_SECRET>"
 });
 

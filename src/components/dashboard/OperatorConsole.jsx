@@ -3,6 +3,7 @@ import { Button, Form, InputGroup, Modal, Spinner } from "react-bootstrap";
 import { proofUrl, resetPlanCatalog, uploadPaymentImage } from "../../lib/content";
 import { MethodLogo } from "./ManualPay";
 import { toCsv } from "../../lib/csv";
+import { AI_PROVIDERS, MODEL_RE } from "../../lib/aiModels";
 import { DEFAULT_PLANS, FEATURE_FIELDS, PLAN_KINDS, catalogFrom, durationLabel, featuresOf, isForever, paymentLabel, rupiah, TRIAL_DAYS } from "../../lib/plans";
 import templates from "../../data/templates";
 import { cvTemplates } from "../CvPage";
@@ -151,6 +152,49 @@ export function FlagsTab({ rows, rpc, onChanged }) {
         </div>
       ))}
       {rows.length === 0 && <Empty icon="bi-toggles" text="Belum ada fitur yang bisa diatur." />}
+    </section>
+  );
+}
+
+// v35: which AI the assistant uses. Keys live in Vercel env, never here.
+export function AiTab({ value, save }) {
+  const [provider, setProvider] = useState(value?.provider || "claude");
+  const [model, setModel] = useState(value?.model || "");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const p = AI_PROVIDERS[provider];
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    try {
+      await save(provider, model.trim().toLowerCase());
+      setMsg(["success", "Pengaturan AI disimpan. Berlaku untuk permintaan berikutnya."]);
+    } catch (err) {
+      setMsg(["danger", err.message]);
+    }
+    setBusy(false);
+  };
+  return (
+    <section className="operator-body">
+      <Form onSubmit={submit} className="op-ai-quota" style={{ maxWidth: 560 }}>
+        <fieldset className="mb-3">
+          <legend className="form-label fw-semibold fs-6"><i className="bi bi-stars me-1" aria-hidden="true" />Penyedia AI</legend>
+          {Object.entries(AI_PROVIDERS).map(([id, x]) => (
+            <Form.Check key={id} type="radio" id={`ai-${id}`} name="ai-provider" label={x.label} checked={provider === id} onChange={() => { setProvider(id); setModel(""); }} />
+          ))}
+        </fieldset>
+        <Form.Group className="mb-3" controlId="ai-model">
+          <Form.Label className="fw-semibold">Model</Form.Label>
+          <Form.Control value={model} onChange={(e) => setModel(e.target.value)} placeholder={p.model} pattern={MODEL_RE.source} maxLength={80} />
+          <Form.Text>Kosongkan untuk model bawaan ({p.model}). Hanya huruf kecil, angka, titik, dan tanda hubung.</Form.Text>
+        </Form.Group>
+        <p className="small text-muted mb-3">
+          API key diisi di Vercel sebagai <code>{p.env}</code>, lalu redeploy. Tanpa key itu, Asisten AI menampilkan &ldquo;belum dikonfigurasi&rdquo;.
+        </p>
+        <Button type="submit" disabled={busy}>{busy ? <Spinner size="sm" /> : "Simpan"}</Button>
+        {msg && <p className={`small mt-2 mb-0 text-${msg[0]}`} role={msg[0] === "danger" ? "alert" : "status"}>{msg[1]}</p>}
+      </Form>
     </section>
   );
 }

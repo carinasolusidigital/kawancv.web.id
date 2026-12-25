@@ -1407,4 +1407,31 @@ select t_ok((select 'templat situs ini' = any(public.cvcms_violations('{"templat
 update public.sites set published = '{"template": "developer"}' where slug = 'fajar';
 select t_ok((select kept_template is null from public.sites where slug = 'fajar'), 'v30: publishing again drops the kept template');
 
+-- v35: the AI provider. Only operators read or change it; the server reads it with the service key.
+select t_ok((select provider = 'claude' and model is null from public.ai_settings), 'v35: the assistant uses Claude by default');
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select t_ok((select count(*) from public.ai_settings) = 0, 'v35: users cannot read the AI settings');
+do $$ begin
+  perform public.admin_set_ai_settings('gemini', '');
+  raise exception 'FAIL: a user changed the AI provider';
+exception when insufficient_privilege then raise notice 'ok - only operators change the AI provider';
+end $$;
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+select public.admin_set_ai_settings('gemini', ' Gemini-4-Neon ');
+select t_ok((select provider = 'gemini' and model = 'gemini-4-neon' from public.ai_settings), 'v35: operator picks Gemini and a model (trimmed, lower case)');
+do $$ begin
+  perform public.admin_set_ai_settings('gemini', 'models/x?key=1');
+  raise exception 'FAIL: a malformed model name was saved';
+exception when check_violation then raise notice 'ok - the model name is checked';
+end $$;
+do $$ begin
+  perform public.admin_set_ai_settings('openai', '');
+  raise exception 'FAIL: an unknown provider was saved';
+exception when check_violation then raise notice 'ok - only Claude or Gemini';
+end $$;
+select public.admin_set_ai_settings('claude', '');
+select t_ok((select provider = 'claude' and model is null from public.ai_settings), 'v35: an empty model means the default');
+reset role;
+
 select 'ALL TENANT ISOLATION TESTS PASSED' as result;

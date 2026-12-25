@@ -1,14 +1,16 @@
 import { DEFAULT_PLANS, TRIAL_FEATURES, isPro } from "./plans";
-import { AI_MODEL, handleAi } from "./ai";
+import { AI_MODEL, GEMINI_MODEL, handleAi } from "./ai";
 
-const env = { supabaseUrl: "https://sb.test", anonKey: "anon", serviceKey: "service", anthropicKey: "sk-ant" };
+const env = { supabaseUrl: "https://sb.test", anonKey: "anon", serviceKey: "service", anthropicKey: "sk-ant", geminiKey: "gem-key" };
 const later = new Date(Date.now() + 864e5).toISOString();
 
-function world({ site = { id: "s1", status: "active", plan: "pro", pro_until: later }, left = true, out = { text: "Bio baru" }, stop = "end_turn", editor = false } = {}) {
-  const state = { takes: [], calls: [], editor, refunds: 0 };
+function world({ site = { id: "s1", status: "active", plan: "pro", pro_until: later }, left = true, out = { text: "Bio baru" }, stop = "end_turn", editor = false, ai = [], gemini } = {}) {
+  const state = { takes: [], calls: [], gemini: [], editor, refunds: 0 };
   const res = (status, json) => ({ ok: status < 300, status, json: async () => json });
   const f = async (url, init = {}) => {
     const u = new URL(url);
+    if (u.hostname === "generativelanguage.googleapis.com") return state.gemini.push({ url, init }), gemini(state);
+    if (u.pathname === "/rest/v1/ai_settings") return res(200, ai);
     if (u.pathname === "/auth/v1/user") return init.headers.Authorization === "Bearer tok" ? res(200, { id: "u1" }) : res(401, {});
     if (u.pathname === "/rest/v1/sites") return res(200, site ? [{ owner_id: "u1", ...site }] : []);
     if (u.pathname === "/rest/v1/site_editors") return res(200, state.editor ? [{ site_id: "s9" }] : []);
@@ -93,4 +95,43 @@ test("a request the AI could not answer is given back to the quota; a good one i
   const ok = world();
   await ok.run({ task: "improve", text: "halo" });
   expect(ok.state.refunds).toBe(0);
+});
+
+// v35: the operator switched the assistant to Gemini.
+const geminiOk = (json) => () => ({ ok: true, status: 200, json: async () => json });
+const answer = (obj, finishReason = "STOP") => ({ candidates: [{ finishReason, content: { parts: [{ text: JSON.stringify(obj) }] } }] });
+
+test("gemini: the admin's choice routes the request to Gemini with a JSON schema and the default model", async () => {
+  const w = world({ ai: [{ provider: "gemini", model: null }], gemini: geminiOk(answer({ text: "Bio Gemini" })) });
+  const r = await w.run({ task: "improve", text: "saya suka coding" });
+  expect(r).toEqual({ status: 200, json: { text: "Bio Gemini" } });
+  expect(w.state.calls).toEqual([]); // Claude not called
+  const { url, init } = w.state.gemini[0];
+  expect(url).toBe(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`);
+  expect(init.headers["x-goog-api-key"]).toBe("gem-key");
+  const req = JSON.parse(init.body);
+  expect(req.generationConfig).toMatchObject({ responseMimeType: "application/json", responseJsonSchema: { required: ["text"] } });
+  expect(req.contents[0].parts[0].text).toContain("saya suka coding");
+});
+
+test("gemini: custom model, PDF sent inline, safety block and bad JSON give the quota back", async () => {
+  const pdf = world({ ai: [{ provider: "gemini", model: "gemini-4-neon" }], gemini: geminiOk(answer({ name: "Ana" })) });
+  await pdf.run({ task: "import", pdf: "JVBERi0x" });
+  expect(pdf.state.gemini[0].url).toContain("/models/gemini-4-neon:generateContent");
+  expect(JSON.parse(pdf.state.gemini[0].init.body).contents[0].parts[0]).toEqual({ inlineData: { mimeType: "application/pdf", data: "JVBERi0x" } });
+
+  const blocked = world({ ai: [{ provider: "gemini" }], gemini: geminiOk({ promptFeedback: { blockReason: "SAFETY" } }) });
+  expect((await blocked.run({ task: "improve", text: "x" })).status).toBe(422);
+  const cut = world({ ai: [{ provider: "gemini" }], gemini: geminiOk({ candidates: [{ finishReason: "MAX_TOKENS", content: { parts: [{ text: '{"te' }] } }] }) });
+  expect((await cut.run({ task: "improve", text: "x" })).status).toBe(502);
+  const busy = world({ ai: [{ provider: "gemini" }], gemini: () => ({ ok: false, status: 429, json: async () => ({}) }) });
+  expect((await busy.run({ task: "improve", text: "x" })).status).toBe(503);
+  expect([blocked, cut, busy].map((w) => w.state.refunds)).toEqual([1, 1, 1]);
+});
+
+test("gemini without GEMINI_API_KEY is refused before taking quota", async () => {
+  // any call other than reading ai_settings (user, quota) would reject
+  const r = await handleAi({ token: "tok", body: { task: "improve", text: "x" } }, { ...env, geminiKey: "" }, async (url) =>
+    new URL(url).pathname === "/rest/v1/ai_settings" ? { ok: true, status: 200, json: async () => [{ provider: "gemini" }] } : Promise.reject(new Error(url)));
+  expect(r.status).toBe(503);
 });

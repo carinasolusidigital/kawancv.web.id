@@ -10,6 +10,7 @@ const pages = [
   { name: "dasbor-paket", url: "/users", menu: "Paket" },
   { name: "admin-pengguna", url: "/admin?peran=operator", menu: "Pengguna" },
   { name: "admin-bukti-bayar", url: "/admin?peran=operator", menu: "Pembayaran", click: "Lihat bukti" },
+  { name: "admin-ai", url: "/admin?peran=operator", menu: "Asisten AI" },
   { name: "situs-developer", url: "/andi?tpl=developer" },
   { name: "situs-hr", url: "/andi?tpl=hr" },
   { name: "cv-ats", url: "/andi/cv?cvt=ats" },

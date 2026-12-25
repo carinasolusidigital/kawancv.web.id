@@ -1964,5 +1964,27 @@ do $$ begin
   end if;
 end $$;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 34 $$;
+-- ---------- v35: which AI the assistant uses. API keys stay in server env (ANTHROPIC_API_KEY / GEMINI_API_KEY) ----------
+create table if not exists public.ai_settings (
+  id boolean primary key default true check (id),
+  provider text not null default 'claude' check (provider in ('claude', 'gemini')),
+  model text check (model ~ '^[a-z0-9][a-z0-9.-]{0,79}$'), -- null: the app's default model for that provider
+  updated_at timestamptz not null default now()
+);
+insert into public.ai_settings (id) values (true) on conflict (id) do nothing;
+alter table public.ai_settings enable row level security;
+revoke all on public.ai_settings from anon, authenticated;
+grant select on public.ai_settings to authenticated;
+drop policy if exists "operators read ai settings" on public.ai_settings;
+create policy "operators read ai settings" on public.ai_settings for select to authenticated using (public.cvcms_is_operator());
+create or replace function public.admin_set_ai_settings(p_provider text, p_model text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.cvcms_require_operator();
+  update public.ai_settings set provider = p_provider, model = nullif(lower(btrim(p_model)), ''), updated_at = now();
+end $$;
+revoke all on function public.admin_set_ai_settings(text, text) from public, anon;
+grant execute on function public.admin_set_ai_settings(text, text) to authenticated;
+
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 35 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

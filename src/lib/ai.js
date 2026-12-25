@@ -1,11 +1,15 @@
-// AI assistant (SaaS): logic behind api/ai.js. Claude improves texts, translates to English, checks a CV
+// AI assistant (SaaS): logic behind api/ai.js. The AI improves texts, translates to English, checks a CV
 // against a job posting (ATS keywords) and reads a CV / LinkedIn PDF into the editor's fields.
-// env: { supabaseUrl, anonKey, serviceKey, anthropicKey }; the Claude client is injected so tests can fake it.
+// v35: the operator picks Claude or Gemini (and the model) in the admin panel (table ai_settings).
+// env: { supabaseUrl, anonKey, serviceKey, anthropicKey, geminiKey }; the Claude client and fetch are injected so tests can fake them.
 import Anthropic from "@anthropic-ai/sdk";
 import { betaJSONSchemaOutputFormat } from "@anthropic-ai/sdk/helpers/beta/json-schema";
 import { reply, supabaseAdmin } from "./server.js";
 
-export const AI_MODEL = "claude-opus-5-5";
+import { AI_PROVIDERS } from "./aiModels.js";
+
+export const AI_MODEL = AI_PROVIDERS.claude.model;
+export const GEMINI_MODEL = AI_PROVIDERS.gemini.model;
 const MAX_PDF_B64 = 4_000_000; // Vercel request bodies stop at 4.5 MB
 
 const obj = (properties) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
@@ -126,13 +130,75 @@ const BAD_INPUT = {
   import: "Berkas harus PDF, maksimal 3 MB.",
 };
 
+// Each provider answers { out } (the parsed JSON) or { fail: [status, message] }; unexpected errors throw.
+async function askClaude({ apiKey, model, task, body, makeClient }) {
+  try {
+    const res = await makeClient(apiKey).beta.messages.parse({
+      model,
+      max_tokens: 16000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default", // on a policy decline the API retries on a fallback model in the same call
+      system: SYSTEM,
+      output_config: { effort: task.effort, format: betaJSONSchemaOutputFormat(task.schema) },
+      messages: [{ role: "user", content: task.content(body) }],
+    });
+    if (res.stop_reason === "refusal") return { fail: [422, "AI tidak dapat memproses teks ini."] };
+    return { out: res.parsed_output };
+  } catch (e) {
+    if (e instanceof Anthropic.RateLimitError) return { fail: [503, "Layanan AI sedang sibuk. Coba lagi sebentar."] };
+    if (e instanceof Anthropic.NotFoundError) return { fail: [502, "Model AI tidak ditemukan. Operator perlu memeriksa pengaturan AI."] };
+    if (e instanceof Anthropic.BadRequestError) return { fail: [400, "Berkas atau teks tidak dapat dibaca AI."] };
+    if (e instanceof Anthropic.APIError) return { fail: [502, "Layanan AI sedang bermasalah. Coba lagi nanti."] };
+    throw e;
+  }
+}
+
+const GEMINI_BLOCKED = ["SAFETY", "IMAGE_SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "RECITATION"];
+// Gemini REST generateContent with a JSON-Schema-constrained answer. Same prompts as Claude.
+async function askGemini({ apiKey, model, task, body, f }) {
+  const parts = task.content(body).map((c) => (c.type === "document" ? { inlineData: { mimeType: c.source.media_type, data: c.source.data } } : { text: c.text }));
+  const r = await f(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM }] },
+      contents: [{ role: "user", parts }],
+      generationConfig: { maxOutputTokens: 16000, responseMimeType: "application/json", responseJsonSchema: task.schema },
+    }),
+  });
+  if (r.status === 429) return { fail: [503, "Layanan AI sedang sibuk. Coba lagi sebentar."] };
+  if (r.status === 404) return { fail: [502, "Model AI tidak ditemukan. Operator perlu memeriksa pengaturan AI."] };
+  if (r.status === 400) return { fail: [400, "Berkas atau teks tidak dapat dibaca AI."] };
+  if (!r.ok) return { fail: [502, "Layanan AI sedang bermasalah. Coba lagi nanti."] };
+  const j = await r.json();
+  const cand = j.candidates?.[0];
+  if (j.promptFeedback?.blockReason || GEMINI_BLOCKED.includes(cand?.finishReason)) return { fail: [422, "AI tidak dapat memproses teks ini."] };
+  const text = (cand?.content?.parts || []).filter((p) => !p.thought && typeof p.text === "string").map((p) => p.text).join("");
+  try {
+    return { out: JSON.parse(text) };
+  } catch {
+    return { out: null }; // cut off (MAX_TOKENS) or not JSON
+  }
+}
+
+// The operator's choice (v35); Claude with its default model when unset or unreadable.
+async function aiChoice(sb) {
+  const r = await sb("/rest/v1/ai_settings?select=provider,model").catch(() => null);
+  const row = r?.ok ? (await r.json())[0] : null;
+  const provider = AI_PROVIDERS[row?.provider] ? row.provider : "claude";
+  return { provider, model: row?.model || AI_PROVIDERS[provider].model };
+}
+
 export async function handleAi({ token, body = {}, site: siteId }, env, f = fetch, makeClient = (apiKey) => new Anthropic({ apiKey })) {
-  if (!env.serviceKey || !env.anthropicKey) return reply(503, { error: "Asisten AI belum dikonfigurasi oleh operator." });
+  if (!env.serviceKey) return reply(503, { error: "Asisten AI belum dikonfigurasi oleh operator." });
   const task = TASKS[body.task];
   if (!task) return reply(400, { error: "Permintaan tidak dikenal." });
   if (!task.check(body)) return reply(400, { error: BAD_INPUT[body.task] });
 
   const { sb, getUser, findSite, features } = supabaseAdmin(env, f);
+  const { provider, model } = await aiChoice(sb);
+  const apiKey = env[AI_PROVIDERS[provider].key];
+  if (!apiKey) return reply(503, { error: "Asisten AI belum dikonfigurasi oleh operator." });
   const user = await getUser(token);
   if (!user) return reply(401, { error: "Sesi berakhir. Silakan masuk lagi." });
   const site = await findSite(user, siteId, "id,status", true);
@@ -151,23 +217,12 @@ export async function handleAi({ token, body = {}, site: siteId }, env, f = fetc
   const refund = () => sb("/rest/v1/rpc/cvcms_ai_refund", { method: "POST", body: JSON.stringify({ p_site: site.id }) }).catch(() => {});
   const failed = async (status, error) => (await refund(), reply(status, { error }));
   try {
-    const res = await makeClient(env.anthropicKey).beta.messages.parse({
-      model: AI_MODEL,
-      max_tokens: 16000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default", // on a policy decline the API retries on a fallback model in the same call
-      system: SYSTEM,
-      output_config: { effort: task.effort, format: betaJSONSchemaOutputFormat(task.schema) },
-      messages: [{ role: "user", content: task.content(body) }],
-    });
-    if (res.stop_reason === "refusal") return failed(422, "AI tidak dapat memproses teks ini.");
-    const out = res.parsed_output;
-    if (!out || (task.valid && !task.valid(out, body))) return failed(502, "Jawaban AI tidak lengkap. Coba lagi.");
+    const ask = provider === "gemini" ? askGemini : askClaude;
+    const { out, fail } = await ask({ apiKey, model, task, body, makeClient, f });
+    if (fail) return failed(...fail);
+    if (!out || typeof out !== "object" || (task.valid && !task.valid(out, body))) return failed(502, "Jawaban AI tidak lengkap. Coba lagi.");
     return reply(200, out);
   } catch (e) {
-    if (e instanceof Anthropic.RateLimitError) return failed(503, "Layanan AI sedang sibuk. Coba lagi sebentar.");
-    if (e instanceof Anthropic.BadRequestError) return failed(400, "Berkas atau teks tidak dapat dibaca AI.");
-    if (e instanceof Anthropic.APIError) return failed(502, "Layanan AI sedang bermasalah. Coba lagi nanti.");
     await refund();
     throw e;
   }

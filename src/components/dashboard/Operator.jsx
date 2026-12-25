@@ -5,7 +5,7 @@ import { REPORT_REASONS } from "../../lib/content";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { siteUrl } from "../../lib/tenant";
 import { fmtDate } from "./ui";
-import { Empty, FlagsTab, MethodsTab, PaymentsTab, PricesTab, RevenueTable, UsersTab } from "./OperatorConsole";
+import { AiTab, Empty, FlagsTab, MethodsTab, PaymentsTab, PricesTab, RevenueTable, UsersTab } from "./OperatorConsole";
 import { catalogFrom, isForever, rupiah } from "../../lib/plans";
 import { ask } from "./dialog";
 
@@ -18,6 +18,7 @@ const SECTIONS = [
   { id: "payments", group: "biz", label: "Pembayaran", icon: "bi-receipt", color: "#10b981", desc: "Pesanan dan statusnya. Bisa difilter dan diunduh sebagai CSV." },
   { id: "methods", group: "biz", label: "Metode bayar", icon: "bi-wallet2", color: "#0d9488", desc: "QRIS dan rekening bank untuk pembayaran manual, di samping Midtrans." },
   { id: "prices", group: "biz", label: "Harga paket", icon: "bi-tags", color: "#f59e0b", desc: "Nama, deskripsi, dan harga paket yang tampil di halaman depan." },
+  { id: "ai", group: "biz", label: "Asisten AI", icon: "bi-stars", color: "#d946ef", desc: "Pilih penyedia AI (Claude atau Gemini) dan modelnya." },
   { id: "features", group: "biz", label: "Fitur", icon: "bi-toggles", color: "#64748b", desc: "Rilis fitur bertahap: mati, penguji saja, lalu semua pengguna." },
   { id: "sites", group: "mod", label: "Akun & situs", icon: "bi-globe2", color: "#8b5cf6", desc: "Cari situs, lihat paketnya, nonaktifkan bila melanggar." },
   { id: "reports", group: "mod", label: "Laporan", icon: "bi-flag", color: "#ef4444", desc: "Laporan pengunjung tentang situs yang bermasalah." },
@@ -38,6 +39,7 @@ export default function Operator() {
   const [methods, setMethods] = useState(null);
   const [midtrans, setMidtrans] = useState(true);
   const [flags, setFlags] = useState(null);
+  const [ai, setAi] = useState(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
 
@@ -58,6 +60,11 @@ export default function Operator() {
     await rpc("admin_set_payment_settings", { p_midtrans: on });
     setMidtrans(on);
   };
+  const saveAi = async (provider, model) => {
+    const { error } = await supabase.rpc("admin_set_ai_settings", { p_provider: provider, p_model: model });
+    if (error) throw new Error(error.code === "42501" ? "Akun ini bukan operator." : error.code === "23514" ? "Nama model tidak valid." : error.message);
+    setAi({ provider, model });
+  };
   const loadFlags = () => supabase.from("feature_flags").select("*").order("key").then(({ data }) => data || []);
   const reloadUsers = () => rpc("admin_users", { p_search: "" }).then(setUsers);
   const removeMethod = async (id) => {
@@ -68,14 +75,16 @@ export default function Operator() {
   const load = useCallback(async (search = "") => {
     setErr("");
     try {
-      const [s, r, g, m, u, p, rv, c, pm, ps, ff] = await Promise.all([
+      const [s, r, g, m, u, p, rv, c, pm, ps, ff, as] = await Promise.all([
         rpc("admin_sites", { p_search: search }), rpc("admin_reports"), rpc("admin_showcase"), rpc("admin_metrics"),
         rpc("admin_users", { p_search: "" }), rpc("admin_payments", { p_status: "" }), rpc("admin_revenue"),
         supabase.from("plan_catalog").select("*").then(({ data, error }) => { if (error) throw error; return data; }),
         loadMethods(),
         supabase.from("payment_settings").select("midtrans_enabled").maybeSingle().then(({ data }) => data),
         loadFlags(),
+        supabase.from("ai_settings").select("provider,model").maybeSingle().then(({ data }) => data || {}),
       ]);
+      setAi(as);
       setFlags(ff);
       setMethods(pm);
       setMidtrans(ps?.midtrans_enabled !== false);
@@ -295,6 +304,7 @@ export default function Operator() {
         <PaymentsTab rows={payments} plans={catalogFrom(plans)} rpc={rpc} onChanged={() => rpc("admin_payments", { p_status: "" }).then(setPayments)} />
       )}
       {methods && tab === "methods" && <MethodsTab rows={methods} save={saveMethod} remove={removeMethod} midtrans={midtrans} setMidtrans={switchMidtrans} />}
+      {ai && tab === "ai" && <AiTab value={ai} save={saveAi} />}
       {flags && tab === "features" && <FlagsTab rows={flags} rpc={rpc} onChanged={() => loadFlags().then(setFlags)} />}
       {plans && tab === "prices" && (
         <PricesTab rows={plans} rpc={rpc} onSaved={() => supabase.from("plan_catalog").select("*").then(({ data }) => data && setPlans(data))} />

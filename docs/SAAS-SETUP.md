@@ -31,7 +31,8 @@ Environment variables:
 | `RESEND_API_KEY` | Resend → API Keys (**rahasia**) |
 | `NOTIFY_FROM` | mis. `KawanCV <notifikasi@kawancv.web.id>` (domainnya harus terverifikasi di Resend) |
 | `NOTIFY_WEBHOOK_SECRET` | string acak panjang (**rahasia**), sama dengan header webhook di Supabase |
-| `ANTHROPIC_API_KEY` | Claude Console → API Keys (**rahasia**), untuk Asisten AI |
+| `ANTHROPIC_API_KEY` | Claude Console → API Keys (**rahasia**), untuk Asisten AI bila memakai Claude |
+| `GEMINI_API_KEY` | Google AI Studio → Get API key (**rahasia**), untuk Asisten AI bila memakai Gemini |
 | `CRON_SECRET` | string acak panjang (**rahasia**), untuk email pengingat paket berakhir (lihat 2c) |
 
 Variabel server dipakai fungsi di `api/` (domain sendiri, hapus akun, pembayaran, notifikasi, asisten AI). Jangan beri awalan `VITE_`/`REACT_APP_`, nanti ikut terkirim ke browser.
@@ -95,11 +96,15 @@ Kelas akun (skema v21): **Admin** (operator, hanya lewat `scripts/create-account
 
 Masa coba (skema v12): tidak ada paket gratis selamanya. Setiap akun mendapat 30 hari (`sites.trial_until`, dihitung per akun lewat tabel `trial_starts`) dengan fitur dasar. Setelah itu situs tanpa Pro tidak tampil publik (`get_public_site`, sitemap, galeri, formulir kontak), tetapi isi dan dashboard tetap ada. Situs yang sudah ada saat v12 dijalankan mendapat 30 hari sejak saat itu. Coba Pro 14 hari dihapus. Sejak v16 isi masa coba adalah paket "Masa coba" (id `trial`, harga 0, selalu aktif) yang fiturnya bisa diatur di tab Harga.
 
-## 2d. Asisten AI (Claude)
-1. Buat API key di Claude Console (console.anthropic.com → API Keys), isi `ANTHROPIC_API_KEY` di Vercel, lalu redeploy.
+## 2d. Asisten AI (Claude atau Gemini)
+1. Pilih penyedia di panel admin: **Asisten AI** (skema v35, tabel `ai_settings`). Bawaan: Claude.
+   - Claude: buat API key di Claude Console (console.anthropic.com → API Keys), isi `ANTHROPIC_API_KEY` di Vercel.
+   - Gemini: buat API key di Google AI Studio (aistudio.google.com → Get API key), isi `GEMINI_API_KEY` di Vercel.
+   - Redeploy setelah mengisi key. API key tidak pernah disimpan di database; panel admin hanya menyimpan penyedia dan nama model.
+   - Kolom Model boleh dikosongkan: Claude memakai `claude-opus-5-5`, Gemini memakai `gemini-3.6-flash` (`src/lib/aiModels.js`). Isi nama model lain (mis. `gemini-4-neon`) bila ingin; nama yang salah membuat AI menjawab "Model AI tidak ditemukan".
 2. Jalankan ulang `supabase/saas/schema.sql` versi terbaru (pencatat kuota: `cvcms_ai_take` / `cvcms_ai_refund`).
-3. Kuota per situs diatur per paket di panel admin: **Harga paket → Ubah → Kuota Asisten AI** (angka, per hari atau per bulan kalender; 0 = AI mati). Sejak v34: Trial 1, Starter 3, Lite 6, Pro 10 per bulan; Agensi dan Institusi 30 per hari. Permintaan yang gagal dijawab AI dikembalikan ke kuota. Model di `AI_MODEL` (`src/lib/ai.js`), sekarang `claude-opus-5-5`, dengan fallback sisi server bila permintaan ditolak filter keamanan.
-4. Pasang batas pengeluaran bulanan di Claude Console (Limits) sebagai pengaman biaya.
+3. Kuota per situs diatur per paket di panel admin: **Harga paket → Ubah → Kuota Asisten AI** (angka, per hari atau per bulan kalender; 0 = AI mati). Sejak v34: Trial 1, Starter 3, Lite 6, Pro 10 per bulan; Agensi dan Institusi 30 per hari. Permintaan yang gagal dijawab AI dikembalikan ke kuota. Untuk Claude ada fallback sisi server bila permintaan ditolak filter keamanan; untuk Gemini permintaan yang diblokir filter keamanan dijawab "AI tidak dapat memproses teks ini".
+4. Pasang batas pengeluaran bulanan di Claude Console (Limits) atau di Google Cloud Billing (budget) sebagai pengaman biaya.
 
 ## 2e. Paket Agensi dan API publik
 - Tidak ada pengaturan tambahan: Agensi memakai Midtrans yang sama. Jalankan ulang `supabase/saas/schema.sql` (versi 7).
