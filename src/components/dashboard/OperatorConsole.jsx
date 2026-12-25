@@ -331,8 +331,21 @@ function FeaturesEditor({ kind, value, onChange, pid }) {
       <TemplatePick id={`plan-${pid}-tpl`} label="Templat situs" all={templates} value={f.templates} onChange={(v) => set("templates", v)} />
       <TemplatePick id={`plan-${pid}-cvtpl`} label="Templat CV" all={cvTemplates} value={f.cv_templates} onChange={(v) => set("cv_templates", v)} />
       <div className="col-12">
+        <div className="op-ai-quota">
+          <Form.Label htmlFor={`plan-${pid}-ai_quota`} className="fw-semibold mb-1"><i className="bi bi-stars"></i> Kuota Asisten AI</Form.Label>
+          <div className="d-flex gap-2 align-items-center flex-wrap">
+            <Form.Control id={`plan-${pid}-ai_quota`} type="number" min={0} max={1000} required value={f.ai_quota ?? ""} style={{ maxWidth: 120 }}
+              onChange={(e) => set("ai_quota", e.target.value === "" ? 0 : Number(e.target.value))} />
+            <span>kali</span>
+            <Form.Select aria-label="Kuota AI per" value={f.ai_per} onChange={(e) => set("ai_per", e.target.value)} style={{ maxWidth: 140 }}>
+              <option value="day">per hari</option>
+              <option value="month">per bulan</option>
+            </Form.Select>
+          </div>
+          <Form.Text muted>Per situs. "Per bulan" dihitung per bulan kalender dan direset tanggal 1. Permintaan yang gagal dijawab AI tidak dihitung. Isi 0 untuk mematikan AI di paket ini.</Form.Text>
+        </div>
         <div className="op-feature-grid">
-          {FEATURE_FIELDS.filter(([k]) => k !== "csv_import" || kind === "agency" || kind === "institution").map(([k, label, type]) => (
+          {FEATURE_FIELDS.filter(([k]) => k !== "ai_quota" && (k !== "csv_import" || kind === "agency" || kind === "institution")).map(([k, label, type]) => (
             type === "bool" ? (
               <Form.Check key={k} type="switch" id={`plan-${pid}-${k}`} label={label} checked={!!f[k]} onChange={(e) => set(k, e.target.checked)} />
             ) : (
@@ -341,12 +354,6 @@ function FeaturesEditor({ kind, value, onChange, pid }) {
                 <div className="d-flex gap-2">
                   <Form.Control size="sm" type="number" min={type === "limit" ? 1 : 0} max={102400} value={f[k] ?? ""} placeholder={type === "limit" ? "kosong = tanpa batas" : ""}
                     required={type !== "limit"} onChange={(e) => set(k, e.target.value === "" ? (type === "limit" ? null : 0) : Number(e.target.value))} />
-                  {k === "ai_quota" && (
-                    <Form.Select size="sm" aria-label="Kuota AI per" value={f.ai_per} onChange={(e) => set("ai_per", e.target.value)} style={{ maxWidth: 110 }}>
-                      <option value="day">per hari</option>
-                      <option value="month">per bulan</option>
-                    </Form.Select>
-                  )}
                 </div>
               </Form.Group>
             )
@@ -544,6 +551,7 @@ export function PricesTab({ rows, rpc, onSaved }) {
           <div className="d-flex flex-wrap gap-2 align-items-center">
             <strong className="fs-6">{p.name}</strong>
             {p.featured && <span className="domain-badge ok"><i className="bi bi-star-fill"></i> Rekomendasi</span>}
+            <span className="domain-badge"><i className="bi bi-stars"></i> AI {featuresOf(p.features).ai_quota}×/{featuresOf(p.features).ai_per === "day" ? "hari" : "bulan"}</span>
             <span className="domain-badge">{KIND_LABEL[p.kind]}{p.max_sites ? ` · ${p.max_sites} situs` : ""}</span>
             {!p.active && <span className="domain-badge wait">Disembunyikan</span>}
             <span className="ms-auto text-muted small">{p.kind === "trial" ? `Gratis ${p.days || TRIAL_DAYS} hari, sekali per akun` : `${rupiah(p.price)} · ${durationLabel(p.months, p.days)}`}</span>

@@ -21,8 +21,13 @@ select t_ok((select price = 100000 and months = 12 and features ->> 'domain' = '
 select t_ok((select name = 'Trial' and days = 15 and months is null from public.plan_catalog where id = 'trial'), 'v32: the base package is the 15-day Trial');
 select t_ok((select array_agg(id) from public.plan_catalog where featured) = array['pro'], 'v32: Pro is the highlighted card');
 select t_ok((select description like '%domain .my.id%' from public.plan_catalog where kind = 'pro' and name = 'Pro'), 'v29: Pro''s description says .my.id');
-select t_ok((select kind = 'pro' and price = 25000 and months = 3 and active and sort = 1 and features = (select features from public.plan_catalog where id = 'trial')
+select t_ok((select kind = 'pro' and price = 25000 and months = 3 and active and sort = 1
+                    and features - 'ai_quota' = (select features - 'ai_quota' from public.plan_catalog where id = 'trial')
                from public.plan_catalog where id = 'starter'), 'v31: Starter is Rp25.000 for 3 months with the basic features');
+select t_ok((select array_agg(p.features ->> 'ai_quota' || '/' || (p.features ->> 'ai_per') order by p.sort) from public.plan_catalog p where p.kind in ('trial', 'pro'))
+            = array['1/month', '3/month', '6/month', '10/month'], 'v34: AI per month: Trial 1, Starter 3, Lite 6, Pro 10');
+select t_ok((select bool_and(features ->> 'ai_quota' = '30' and features ->> 'ai_per' = 'day') from public.plan_catalog where kind in ('agency', 'institution')),
+  'v34: Agency and Institution keep 30 a day');
 select t_ok((select array_agg(name order by sort) from public.plan_catalog where kind = 'pro') = array['Starter', 'Lite', 'Pro'], 'v27: Starter, Lite, Pro in that order');
 
 -- ---------- Creating sites ----------
@@ -1334,7 +1339,9 @@ insert into public.sites (slug) values ('fajar');
 reset role;
 update public.sites set published = '{"v": 1}', published_at = now() where slug = 'fajar';
 select t_ok((select trial_until between now() + interval '14 days 23 hours' and now() + interval '15 days 1 hour' from public.sites where slug = 'fajar'), 'v31: a new site gets 15 days');
-select t_ok((select public.cvcms_site_features(id) = (select features from public.plan_catalog where id = 'starter') from public.sites where slug = 'fajar'), 'v28: the trial has Starter''s features');
+select t_ok((select public.cvcms_site_features(id) - 'ai_quota' = (select features - 'ai_quota' from public.plan_catalog where id = 'starter')
+               and public.cvcms_site_features(id) ->> 'ai_quota' = '1' from public.sites where slug = 'fajar'),
+  'v28: the trial has Starter''s features (v34: with 1 AI request a month instead of 3)');
 set role anon;
 select t_ok((select count(*) from public.get_public_site('fajar')) = 1, 'v28: visitors can open a site in its trial');
 reset role;

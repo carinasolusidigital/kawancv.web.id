@@ -97,8 +97,8 @@ Masa coba (skema v12): tidak ada paket gratis selamanya. Setiap akun mendapat 30
 
 ## 2d. Asisten AI (Claude)
 1. Buat API key di Claude Console (console.anthropic.com → API Keys), isi `ANTHROPIC_API_KEY` di Vercel, lalu redeploy.
-2. Jalankan ulang `supabase/saas/schema.sql` (versi 6; v5 menambah `ai_usage` dan `site_events`, v6 menambah galeri dan referral).
-3. Kuota per situs ada di `AI_QUOTA` (`src/lib/plans.js`): Gratis 5 per bulan kalender, Pro 30 per hari. Model di `AI_MODEL` (`src/lib/ai.js`), sekarang `claude-opus-5-5`, dengan fallback sisi server bila permintaan ditolak filter keamanan.
+2. Jalankan ulang `supabase/saas/schema.sql` versi terbaru (pencatat kuota: `cvcms_ai_take` / `cvcms_ai_refund`).
+3. Kuota per situs diatur per paket di panel admin: **Harga paket → Ubah → Kuota Asisten AI** (angka, per hari atau per bulan kalender; 0 = AI mati). Sejak v34: Trial 1, Starter 3, Lite 6, Pro 10 per bulan; Agensi dan Institusi 30 per hari. Permintaan yang gagal dijawab AI dikembalikan ke kuota. Model di `AI_MODEL` (`src/lib/ai.js`), sekarang `claude-opus-5-5`, dengan fallback sisi server bila permintaan ditolak filter keamanan.
 4. Pasang batas pengeluaran bulanan di Claude Console (Limits) sebagai pengaman biaya.
 
 ## 2e. Paket Agensi dan API publik

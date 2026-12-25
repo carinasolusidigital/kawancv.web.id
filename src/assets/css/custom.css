@@ -2010,3 +2010,6 @@ body[data-template="artist"] .timeline-period { color: color-mix(in srgb, var(--
 /* Domain menu: numbered DNS steps; the copy button sits beside a record name. */
 .domain-steps { padding-left: 1.2rem; margin-bottom: 12px; display: grid; gap: 4px; }
 .dns-table td > code + .btn { margin-left: 6px; }
+/* v34: the AI quota gets its own block in the package form. */
+.op-ai-quota { padding: 12px 14px; margin-bottom: 12px; border: 1px solid #f5d0fe; border-radius: 12px; background: #fdf4ff; }
+.op-ai-quota .bi-stars { color: #d946ef; }

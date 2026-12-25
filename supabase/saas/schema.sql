@@ -243,7 +243,7 @@ create or replace function public.cvcms_trial_features() returns jsonb
 language sql immutable as $$
   select jsonb_build_object('templates', to_jsonb(public.cvcms_free_templates()), 'cv_templates', to_jsonb(public.cvcms_free_cv_templates()),
     'portfolio', 6, 'video', false, 'cv_upload', false, 'domain', false, 'bilingual', false, 'notify', false, 'hide_badge', false,
-    'storage_mb', 50, 'ai_quota', 5, 'ai_per', 'month', 'revisions', 5, 'stats_days', 7, 'csv_import', false)
+    'storage_mb', 50, 'ai_quota', 1, 'ai_per', 'month', 'revisions', 5, 'stats_days', 7, 'csv_import', false) -- v34: AI 1 a month (was 5)
 $$;
 create or replace function public.cvcms_allowed(p_list jsonb, p_id text) returns boolean
 language sql immutable as $$ select jsonb_typeof(p_list) is distinct from 'array' or p_list ? p_id $$;
@@ -1951,5 +1951,18 @@ do $$ begin
   end if;
 end $$;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 33 $$;
+-- v34: AI assistant quota per calendar month: Trial 1, Starter 3, Lite 6, Pro 10 (Agency/Institution keep theirs).
+-- Packages are found by name, as in v25–v31 (production ids differ from a fresh install's). Applies from now on;
+-- requests already used this month count toward the new quota.
+do $$ begin
+  if not exists (select 1 from public.cvcms_migrations where name = 'v34-ai') then
+    update public.plan_catalog set features = features || '{"ai_quota": 1, "ai_per": "month"}' where id = 'trial';
+    update public.plan_catalog set features = features || '{"ai_quota": 3, "ai_per": "month"}' where kind = 'pro' and lower(btrim(name)) = 'starter';
+    update public.plan_catalog set features = features || '{"ai_quota": 6, "ai_per": "month"}' where kind = 'pro' and lower(btrim(name)) = 'lite';
+    update public.plan_catalog set features = features || '{"ai_quota": 10, "ai_per": "month"}' where kind = 'pro' and lower(btrim(name)) = 'pro';
+    insert into public.cvcms_migrations (name) values ('v34-ai');
+  end if;
+end $$;
+
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 34 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

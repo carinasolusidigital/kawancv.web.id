@@ -33,7 +33,7 @@ export const PLAN_KINDS = { pro: "Perorangan (1 situs)", agency: "Agensi (banyak
 export const TRIAL_FEATURES = {
   templates: FREE_TEMPLATES, cv_templates: FREE_CV_TEMPLATES, portfolio: FREE_PORTFOLIO, video: false, cv_upload: false,
   domain: false, bilingual: false, notify: false, hide_badge: false,
-  storage_mb: 50, ai_quota: 5, ai_per: "month", revisions: 5, stats_days: FREE_STATS_DAYS, csv_import: false,
+  storage_mb: 50, ai_quota: 1, ai_per: "month", revisions: 5, stats_days: FREE_STATS_DAYS, csv_import: false,
 };
 const FULL = { templates: null, cv_templates: null, portfolio: null, video: true, cv_upload: true, domain: true, bilingual: true, notify: true, hide_badge: true, ai_quota: 30, ai_per: "day", revisions: 30, stats_days: 365 };
 // For the admin form and the comparison lists: [key, label, type].
@@ -103,9 +103,9 @@ export const planBase = (list, p) =>
 const PRO_FEATURES = { ...FULL, storage_mb: 2048, csv_import: false };
 export const DEFAULT_PLANS = {
   trial: { kind: "trial", name: "Trial", description: "Coba 15 hari: situs tampil publik dengan fitur Starter. Setelah itu pilih paket agar tetap tampil.", price: 0, max_sites: null, sort: 0, days: 15, features: TRIAL_FEATURES },
-  starter: { kind: "pro", name: "Starter", description: "Situs tampil publik dengan fitur dasar untuk mulai.", price: 25000, max_sites: null, sort: 1, months: 3, features: TRIAL_FEATURES },
-  lite: { kind: "pro", name: "Lite", description: "Situs tampil publik dengan 20 templat situs, semua templat CV, dan fitur lengkap, tanpa domain sendiri.", price: 50000, max_sites: null, sort: 2, months: 6, features: { ...PRO_FEATURES, domain: false, templates: LITE_TEMPLATES, cv_templates: LITE_CV_TEMPLATES } },
-  pro: { kind: "pro", name: "Pro", description: "Semua templat situs dan CV, ditambah domain .my.id, termasuk gratis namaanda.my.id dari KawanCV selama Pro aktif.", price: 100000, max_sites: null, sort: 3, months: 12, featured: true, features: PRO_FEATURES },
+  starter: { kind: "pro", name: "Starter", description: "Situs tampil publik dengan fitur dasar untuk mulai.", price: 25000, max_sites: null, sort: 1, months: 3, features: { ...TRIAL_FEATURES, ai_quota: 3 } }, // v34: AI 3 a month (Trial 1)
+  lite: { kind: "pro", name: "Lite", description: "Situs tampil publik dengan 20 templat situs, semua templat CV, dan fitur lengkap, tanpa domain sendiri.", price: 50000, max_sites: null, sort: 2, months: 6, features: { ...PRO_FEATURES, domain: false, templates: LITE_TEMPLATES, cv_templates: LITE_CV_TEMPLATES, ai_quota: 6, ai_per: "month" } },
+  pro: { kind: "pro", name: "Pro", description: "Semua templat situs dan CV, ditambah domain .my.id, termasuk gratis namaanda.my.id dari KawanCV selama Pro aktif.", price: 100000, max_sites: null, sort: 3, months: 12, featured: true, features: { ...PRO_FEATURES, ai_quota: 10, ai_per: "month" } },
   agency: { kind: "agency", name: "Agensi", description: `Hingga ${AGENCY_SITES} situs Pro dalam satu akun, undang klien sebagai editor.`, price: 1490000, max_sites: AGENCY_SITES, sort: 4, features: { ...FULL, storage_mb: 5120, csv_import: true } },
   institution: { kind: "institution", name: "Institusi", description: `${INSTITUTION_SITES} situs siswa, impor daftar siswa dari CSV, dan merek institusi.`, price: 2500000, max_sites: INSTITUTION_SITES, sort: 5, features: { ...FULL, storage_mb: 5120, csv_import: true } },
 };

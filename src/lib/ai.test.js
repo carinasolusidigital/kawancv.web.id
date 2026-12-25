@@ -27,7 +27,7 @@ test("improve: Pro owner gets Claude's text, quota taken with the Pro limit", as
   const w = world();
   const r = await w.run({ task: "improve", text: "saya suka coding", role: "Developer" });
   expect(r).toEqual({ status: 200, json: { text: "Bio baru" } });
-  expect(w.state.takes).toEqual([{ p_site: "s1", p_limit: DEFAULT_PLANS.pro.features.ai_quota, p_month: false }]);
+  expect(w.state.takes).toEqual([{ p_site: "s1", p_limit: 10, p_month: true }]); // v34: Pro 10 a month
   const { key, req } = w.state.calls[0];
   expect(key).toBe("sk-ant");
   expect(req).toMatchObject({ model: AI_MODEL, fallbacks: "default", betas: ["server-side-fallback-2026-07-01"] });
@@ -39,7 +39,7 @@ test("free plan uses the small limit; quota reached gives 429 without calling Cl
   const free = world({ site: { id: "s1", status: "active", plan: "free", pro_until: null }, left: false });
   const r = await free.run({ task: "improve", text: "halo" });
   expect(r.status).toBe(429);
-  expect(r.json.error).toContain("Kuota 5");
+  expect(r.json.error).toContain("Kuota 1 permintaan AI bulan ini"); // v34: Trial 1 a month
   expect(free.state.takes[0]).toEqual({ p_site: "s1", p_limit: TRIAL_FEATURES.ai_quota, p_month: true }); // free: per month
   expect(free.state.calls).toEqual([]);
 });
@@ -80,7 +80,7 @@ test("site switcher: an invited editor may use AI on that site, a stranger may n
   const site = { id: "s9", owner_id: "agency", status: "active", plan: "business", pro_until: later };
   const editor = world({ site, editor: true });
   expect((await editor.run({ task: "improve", text: "x" }, "tok", "s9")).status).toBe(200);
-  expect(editor.state.takes[0]).toEqual({ p_site: "s9", p_limit: DEFAULT_PLANS.pro.features.ai_quota, p_month: false });
+  expect(editor.state.takes[0]).toEqual({ p_site: "s9", p_limit: DEFAULT_PLANS.pro.features.ai_quota, p_month: true });
   const stranger = world({ site });
   expect((await stranger.run({ task: "improve", text: "x" }, "tok", "s9")).status).toBe(404);
   expect(stranger.state.calls).toEqual([]);

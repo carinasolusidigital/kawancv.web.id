@@ -58,9 +58,12 @@ test("plan catalog seeds in the SQL match the JS defaults; rows override them", 
   expect(sql).toContain(`values ('starter', 'pro', '${D.starter.name}', '${D.starter.description}', ${D.starter.price}, null, true, ${D.starter.sort},`);
   expect(sql).toContain(`'trial'), public.cvcms_trial_features()), 6)`); // v27 sold it for 6 months; v31 makes it 3
   for (const id of ["lite", "pro"]) expect(sql).toContain(`set sort = ${D[id].sort} where kind = 'pro' and lower(btrim(name)) = '${id}'`);
-  expect(D.starter.features).toEqual(D.trial.features); // Starter = the basic features, public
+  expect(D.starter.features).toEqual({ ...D.trial.features, ai_quota: 3 }); // Starter = the basic features, public; v34: AI 3 vs Trial's 1
+  // v34: AI quota per month: Trial 1, Starter 3, Lite 6, Pro 10; the migration sets the same numbers
+  expect([D.trial, D.starter, D.lite, D.pro].map((p) => [p.features.ai_quota, p.features.ai_per || "month"])).toEqual([[1, "month"], [3, "month"], [6, "month"], [10, "month"]]);
+  for (const [n, q] of [["starter", 3], ["lite", 6], ["pro", 10]]) expect(sql).toContain(`'{"ai_quota": ${q}, "ai_per": "month"}' where kind = 'pro' and lower(btrim(name)) = '${n}'`);
   // v30: Lite = Pro without the own domain, with 20 site templates (all of Starter's) and today's CV templates
-  expect(D.lite.features).toEqual({ ...D.pro.features, domain: false, templates: LITE_TEMPLATES, cv_templates: LITE_CV_TEMPLATES });
+  expect(D.lite.features).toEqual({ ...D.pro.features, domain: false, templates: LITE_TEMPLATES, cv_templates: LITE_CV_TEMPLATES, ai_quota: 6 });
   expect(LITE_TEMPLATES).toHaveLength(20);
   expect(D.starter.features.templates.every((t) => LITE_TEMPLATES.includes(t))).toBe(true);
   expect(LITE_TEMPLATES.every((t) => templates.some((x) => x.id === t))).toBe(true);
@@ -103,7 +106,7 @@ test("violations: what the content uses that the package doesn't include", () =>
 
 test("featureLines describes a package", () => {
   expect(featureLines(TRIAL_FEATURES, { templates: 22, cvTemplates: 9 })).toEqual([
-    "6 templat situs & 3 templat CV", "6 item portofolio", "Penyimpanan 50 MB", "Asisten AI 5 kali per bulan", "Riwayat 5 versi", "Statistik pengunjung 7 hari",
+    "6 templat situs & 3 templat CV", "6 item portofolio", "Penyimpanan 50 MB", "Asisten AI 1 kali per bulan", "Riwayat 5 versi", "Statistik pengunjung 7 hari",
   ]);
   const a = featureLines(DEFAULT_PLANS.agency.features, { sites: 10, templates: 22, cvTemplates: 9 });
   expect(a).toContain("Hingga 10 situs dalam satu akun");
@@ -123,16 +126,16 @@ test("a card lists only what it adds to the package it covers", () => {
   expect(planBase(list, agency)).toBe(pro);
   expect(planBase(list, institution)).toBe(agency);
   const plus = (p, b) => featureLines(p.features, { sites: p.max_sites, templates: 22, cvTemplates: 9 }, { features: b.features, sites: b.max_sites });
-  expect(plus(agency, pro)).toEqual(["Hingga 10 situs dalam satu akun", "Undang pemilik situs sebagai editor", "Penyimpanan 5 GB", "Buat banyak situs sekaligus dari CSV"]);
+  expect(plus(agency, pro)).toEqual(["Hingga 10 situs dalam satu akun", "Undang pemilik situs sebagai editor", "Penyimpanan 5 GB", "Asisten AI 30 kali per hari", "Buat banyak situs sekaligus dari CSV"]);
   expect(plus(institution, agency)).toEqual(["Hingga 300 situs dalam satu akun"]);
   expect(plus(lite, starter)).toEqual(featureLines(lite.features, { templates: 22, cvTemplates: 9 })); // differs from Starter in every line
-  expect(plus(pro, lite)).toEqual(["Semua 22 templat situs & 9 templat CV", "Domain .my.id (namaanda.my.id)"]); // v30: Pro unlocks every template
+  expect(plus(pro, lite)).toEqual(["Semua 22 templat situs & 9 templat CV", "Domain .my.id (namaanda.my.id)", "Asisten AI 10 kali per bulan"]); // v30: Pro unlocks every template; v34: more AI
   // the unpaid base is never a card: Starter lists all its lines, after "tampil publik"; Lite builds on Starter
   const counts = { templates: 22, cvTemplates: 9, root: "kawancv.web.id" };
   expect(planCard(list, starter, counts)).toEqual({ base: null, lines: ["Situs tampil publik di kawancv.web.id/nama", ...featureLines(starter.features, counts)] });
   expect(planCard(list, lite, counts).base).toBe(starter);
   expect(planCard(list, trial, counts)).toEqual({ base: null, lines: ["Situs tampil publik 15 hari di kawancv.web.id/nama", ...featureLines(trial.features, counts)] }); // v28
-  expect(planCard(list, pro, { templates: 22, cvTemplates: 9, root: "kawancv.web.id" })).toMatchObject({ base: lite, lines: ["Semua 22 templat situs & 9 templat CV", "Domain .my.id (namaanda.my.id)"] });
+  expect(planCard(list, pro, { templates: 22, cvTemplates: 9, root: "kawancv.web.id" })).toMatchObject({ base: lite, lines: ["Semua 22 templat situs & 9 templat CV", "Domain .my.id (namaanda.my.id)", "Asisten AI 10 kali per bulan"] });
   // a cheaper package with less storage than Pro does not claim "Semua di Pro"
   const small = { ...pro, id: "kecil", features: { ...pro.features, storage_mb: 512 } };
   expect(planBase([trial, pro, small], small)).toBe(trial);
