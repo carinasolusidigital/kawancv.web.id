@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 // The app's confirm dialog (src/components/dashboard/dialog.jsx): press its main button.
 const confirmDialog = async (name = "Lanjutkan") => fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name }));
 
-import { AiTab, FlagsTab, MethodsTab, PaymentsTab, PricesTab, UsersTab } from "./OperatorConsole";
+import { AiTab, BusinessMetrics, FlagsTab, MethodsTab, PaymentsTab, PricesTab, UsersTab } from "./OperatorConsole";
 import { aiAssist } from "../../lib/content";
 import { DEFAULT_PLANS, featuresOf } from "../../lib/plans";
 import templates from "../../data/templates";
@@ -264,4 +264,22 @@ test("AI tab: shows what is in use, saves only a change, and tests the unsaved c
   fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
   await screen.findByText(/Pengaturan AI disimpan/);
   expect(save).toHaveBeenCalledWith("gemini", "gemini-4-neon");
+});
+
+test("business metrics: rates against their targets, and no data instead of 0% when nothing to count", () => {
+  const m = { new_sites_30d: 20, activated_30d: 9, trial_ended_90d: 50, converted_90d: 1, churned_30d: 1, pro: 39,
+    paid_orders_30d: 4, revenue_30d: 300000, published: 10, cv_clicks_30d: 25, active_7d: 0, ai_requests_30d: 7 };
+  render(<BusinessMetrics m={m} />);
+  const tile = (name) => screen.getByText(name, { selector: "span" }).closest(".stat-tile");
+  expect(within(tile("Aktivasi")).getByText("45%")).toBeInTheDocument();
+  expect(within(tile("Aktivasi")).getByText(/Sesuai target/)).toBeInTheDocument();
+  expect(within(tile("Konversi Trial")).getByText("2%")).toBeInTheDocument(); // 1 of 50
+  expect(within(tile("Churn bulanan")).getByText("2,5%")).toBeInTheDocument(); // 1 of (1 + 39)
+  expect(within(tile("Rata-rata pembayaran")).getByText("Rp75.000")).toBeInTheDocument();
+  expect(within(tile("Unduhan CV per situs")).getByText("2,5")).toBeInTheDocument();
+  expect(within(tile("AI per situs aktif")).getByText("–")).toBeInTheDocument(); // no active site: no ratio
+  const empty = render(<BusinessMetrics m={{ ...m, new_sites_30d: 0, activated_30d: 0, converted_90d: 0 }} />);
+  const activation = within(empty.container).getByText("Aktivasi", { selector: "span" }).closest(".stat-tile");
+  expect(within(activation).getByText(/Belum ada data/)).toBeInTheDocument();
+  expect(within(empty.container).getByText("Konversi Trial", { selector: "span" }).closest(".stat-tile")).toHaveTextContent("Di bawah target");
 });

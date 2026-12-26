@@ -2013,3 +2013,15 @@ body[data-template="artist"] .timeline-period { color: color-mix(in srgb, var(--
 /* v34: the AI quota gets its own block in the package form. */
 .op-ai-quota { padding: 12px 14px; margin-bottom: 12px; border: 1px solid #f5d0fe; border-radius: 12px; background: #fdf4ff; }
 .op-ai-quota .bi-stars { color: #d946ef; }
+/* v37: business metrics on the admin Ringkasan: three per row on wide screens, two on narrow ones (as .stat-grid). */
+@media (min-width: 992px) { .stat-grid.biz-metrics { grid-template-columns: repeat(3, 1fr); } }
+.biz-metrics .stat-tile small { line-height: 1.4; }
+.biz-metrics .badge { font-weight: 600; white-space: normal; text-align: left; }
+/* Phones: the tile is a grid (icon | number + label); a detail line or badge spans both columns instead of
+   landing in the icon column and squeezing the number. Admin tiles hold Rupiah amounts: one per row. */
+.stat-tile { min-width: 0; }
+.stat-tile small, .stat-tile .badge { overflow-wrap: break-word; max-width: 100%; }
+@media (max-width: 575px) {
+  .stat-tile small, .stat-tile .badge { grid-column: 1 / -1; justify-self: start; margin-top: 6px; }
+  .op .stat-grid { grid-template-columns: 1fr; }
+}

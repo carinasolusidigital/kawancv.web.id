@@ -139,7 +139,12 @@ select t_ok((select count(*) from public.get_public_site('budi')) = 0, 'B (never
 reset role;
 set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select t_ok((select first_published_at is not null from public.sites where slug = 'andi'), 'v37: the first publish is recorded');
+reset role;
+update public.sites set first_published_at = '2026-01-01' where slug = 'andi';
+set role authenticated;
 select public.publish_site(current_setting('t.site_a')::uuid);
+select t_ok((select first_published_at = '2026-01-01' from public.sites where slug = 'andi'), 'v37: publishing again keeps the first publish date');
 select t_ok((select count(*) from public.site_revisions) = 1 and (select data ->> 'v' from public.site_revisions) = '1',
   'publishing again keeps the previous version as a revision');
 select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
@@ -1432,6 +1437,28 @@ exception when check_violation then raise notice 'ok - only Claude or Gemini';
 end $$;
 select public.admin_set_ai_settings('claude', '');
 select t_ok((select provider = 'claude' and model is null from public.ai_settings), 'v35: an empty model means the default');
+reset role;
+
+-- v37: business metrics move with the data they count (fajar: no owner, so not a tester; no Agency).
+update public.sites set created_at = now() - interval '60 days', first_published_at = null, trial_until = now() + interval '10 days',
+  plan = 'free', pro_until = null where slug = 'fajar';
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+create temp table t_m37 as select * from public.admin_metrics();
+reset role;
+update public.sites set created_at = now() - interval '2 hours', first_published_at = now() - interval '1 hour', trial_until = now() - interval '1 day',
+  plan = 'pro', pro_until = now() - interval '1 day' where slug = 'fajar';
+set role authenticated;
+select t_ok((select m.new_sites_30d = o.new_sites_30d + 1 and m.activated_30d = o.activated_30d + 1 from public.admin_metrics() m, t_m37 o),
+  'v37: a new site published within 24 hours counts as activated');
+select t_ok((select m.trial_ended_90d = o.trial_ended_90d + 1 and m.converted_90d = o.converted_90d from public.admin_metrics() m, t_m37 o),
+  'v37: an ended trial without payment is not a conversion');
+select t_ok((select m.churned_30d = o.churned_30d + 1 from public.admin_metrics() m, t_m37 o), 'v37: a paid package that ran out counts as churn');
+reset role;
+insert into public.payments (order_id, site_id, period, amount, status, paid_at) select 'kcv-v37', id, 'once', 25000, 'paid', now() from public.sites where slug = 'fajar';
+set role authenticated;
+select t_ok((select m.converted_90d = o.converted_90d + 1 and m.paid_orders_30d = o.paid_orders_30d + 1 from public.admin_metrics() m, t_m37 o),
+  'v37: a paid order converts the ended trial and counts as an order');
 reset role;
 
 select 'ALL TENANT ISOLATION TESTS PASSED' as result;

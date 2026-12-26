@@ -21,6 +21,43 @@ export const Empty = ({ icon, text }) => (
   <div className="op-empty"><i className={`bi ${icon}`}></i><p>{text}</p></div>
 );
 
+// v37: the roadmap's business metrics (docs/SAAS-ROADMAP.md section 5), each against its starting target.
+const pct = (n, d) => (d ? (100 * n) / d : null);
+const fmtPct = (v) => `${v.toLocaleString("id-ID", { maximumFractionDigits: 1 })}%`;
+const fmtNum = (v) => v.toLocaleString("id-ID", { maximumFractionDigits: 1 });
+export function BusinessMetrics({ m }) {
+  const paid = (m.churned_30d || 0) + (m.pro || 0);
+  const rows = [
+    // [label, value or null (no data), shown value, detail, target text, on target?, icon, colour]
+    ["Aktivasi", pct(m.activated_30d, m.new_sites_30d), fmtPct, `${m.activated_30d ?? 0} dari ${m.new_sites_30d ?? 0} situs baru (30 hari) terbit dalam 24 jam`, "target ≥ 40%", (v) => v >= 40, "bi-rocket-takeoff", "#2563eb"],
+    ["Konversi Trial", pct(m.converted_90d, m.trial_ended_90d), fmtPct, `${m.converted_90d ?? 0} dari ${m.trial_ended_90d ?? 0} Trial yang berakhir (90 hari) membayar`, "target 2–4%", (v) => v >= 2, "bi-graph-up-arrow", "#10b981"],
+    ["Churn bulanan", pct(m.churned_30d, paid), fmtPct, `${m.churned_30d ?? 0} paket berbayar habis tanpa diperpanjang (30 hari)`, "target < 5%", (v) => v < 5, "bi-box-arrow-right", "#ef4444"],
+    ["Rata-rata pembayaran", m.paid_orders_30d ? Math.round(m.revenue_30d / m.paid_orders_30d) : null, rupiah, `${m.paid_orders_30d ?? 0} pembayaran lunas (30 hari)`, null, null, "bi-receipt", "#0d9488"],
+    ["Unduhan CV per situs", m.published ? m.cv_clicks_30d / m.published : null, fmtNum, `${m.cv_clicks_30d ?? 0} klik unduh CV dari ${m.published ?? 0} situs terbit (30 hari)`, null, null, "bi-file-earmark-arrow-down", "#f59e0b"],
+    ["AI per situs aktif", m.active_7d ? m.ai_requests_30d / m.active_7d : null, fmtNum, `${m.ai_requests_30d ?? 0} permintaan AI (30 hari), ${m.active_7d ?? 0} situs aktif 7 hari; pantau biaya di Claude Console / Google Cloud`, null, null, "bi-stars", "#d946ef"],
+  ];
+  return (
+    <section className="mb-4" aria-labelledby="biz-metrics">
+      <h2 id="biz-metrics" className="h6 fw-bold mb-2">Metrik bisnis</h2>
+      <div className="stat-grid biz-metrics">
+        {rows.map(([label, v, show, detail, target, ok, icon, color]) => (
+          <div key={label} className="stat-tile" style={{ "--c": color }}>
+            <span className="stat-icon"><i className={`bi ${icon}`} aria-hidden="true"></i></span>
+            <strong>{v == null ? "–" : show(v)}</strong>
+            <span>{label}</span>
+            <small className="text-muted">{detail}</small>
+            {target && (
+              <span className={`badge mt-1 ${v == null ? "text-bg-light" : ok(v) ? "text-bg-success" : "text-bg-warning"}`}>
+                {v == null ? "Belum ada data" : ok(v) ? "Sesuai target" : "Di bawah target"} · {target}
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function RevenueTable({ rows }) {
   if (!rows?.length) return <Empty icon="bi-graph-up" text="Belum ada pembayaran dalam 12 bulan terakhir." />;
   const total = rows.reduce((a, r) => a + Number(r.revenue), 0);

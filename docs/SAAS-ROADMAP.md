@@ -184,10 +184,13 @@ Kode fitur sudah lengkap; tahap ini menguji semuanya di Supabase, Vercel, Midtra
 - [x] Kebijakan Privasi menyebut penyedia AI yang mungkin dipakai (Anthropic atau Google); teks Trial tidak lagi menyebut "fitur Starter" karena kuota AI-nya berbeda
 - [x] Daftar periksa beta (`docs/SAAS-SETUP.md` bagian 6) memuat langkah v36: Asisten AI, uji koneksi, saklar Midtrans
 - [ ] Pemilik produk menjalankan daftar periksa sampai semua tercentang (termasuk ganti kunci yang pernah tersalin dan reset kata sandi admin/tester)
+- [x] Metrik bisnis di Ringkasan admin (v37)
 - [ ] Undang 10–20 pengguna beta (mis. dari kampus atau komunitas pencari kerja), pantau metrik bagian 5 selama 2–4 minggu
 - [ ] Kumpulkan masukan, perbaiki bug yang ditemukan, putuskan harga final sebelum peluncuran publik
 
 ## 5. Metrik yang dipantau
+
+Sejak skema v37 metrik ini tampil di panel admin, **Ringkasan → Metrik bisnis**, dengan penanda sesuai/di bawah target (akun tester tidak dihitung). Definisinya: aktivasi = situs baru 30 hari yang terbit ≤24 jam sejak dibuat; konversi = situs yang Trial-nya berakhir dalam 90 hari dan pernah membayar (akun Agensi/Institusi tidak dihitung); churn = paket berbayar yang habis dalam 30 hari tanpa diperpanjang, dibagi (habis + aktif). Biaya AI per pengguna dihitung manual dari tagihan Claude/Google dibagi jumlah permintaan.
 
 | Tahap | Metrik |
 |---|---|

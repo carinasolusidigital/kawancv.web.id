@@ -5,7 +5,7 @@ import { REPORT_REASONS } from "../../lib/content";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { siteUrl } from "../../lib/tenant";
 import { fmtDate } from "./ui";
-import { AiTab, Empty, FlagsTab, MethodsTab, PaymentsTab, PricesTab, RevenueTable, UsersTab } from "./OperatorConsole";
+import { AiTab, BusinessMetrics, Empty, FlagsTab, MethodsTab, PaymentsTab, PricesTab, RevenueTable, UsersTab } from "./OperatorConsole";
 import { catalogFrom, isForever, rupiah } from "../../lib/plans";
 import { ask } from "./dialog";
 
@@ -292,6 +292,7 @@ export default function Operator() {
               </button>
             ))}
           </div>
+          <BusinessMetrics m={metrics} />
           <RevenueTable rows={revenue} />
         </section>
       )}

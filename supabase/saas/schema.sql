@@ -369,7 +369,8 @@ begin
     raise exception 'Belum termasuk paket Anda: %. Ganti dulu, atau pilih paket yang lebih lengkap.', array_to_string(v, ', ')
       using errcode = 'P0001', hint = 'pro_required';
   end if;
-  update public.sites set published = draft, published_at = now() where id = p_site returning published_at into t;
+  update public.sites set published = draft, published_at = now(), first_published_at = coalesce(first_published_at, now()) -- v37: activation metric
+   where id = p_site returning published_at into t;
   return t;
 end $$;
 
@@ -1153,9 +1154,11 @@ revoke all on function public.cvcms_due_reminders() from public, anon, authentic
 grant execute on function public.cvcms_due_reminders() to service_role;
 
 -- Operator dashboard numbers (roadmap section 5).
-create or replace function public.admin_metrics()
+drop function if exists public.admin_metrics(); -- v37 added columns; a function's result columns can't change in place
+create function public.admin_metrics()
 returns table (users bigint, signups_7d bigint, sites bigint, published bigint, active_7d bigint, pro bigint, agencies bigint,
-               revenue_30d bigint, cv_clicks_30d bigint, visits_30d bigint, ai_requests_30d bigint)
+               revenue_30d bigint, cv_clicks_30d bigint, visits_30d bigint, ai_requests_30d bigint,
+               new_sites_30d bigint, activated_30d bigint, trial_ended_90d bigint, converted_90d bigint, churned_30d bigint, paid_orders_30d bigint)
 language plpgsql stable security definer set search_path = public as $$
 begin
   perform public.cvcms_require_operator();
@@ -1175,7 +1178,21 @@ begin
         and (p.site_id is null or p.site_id in (select s.id from s))),
     (select coalesce(sum(e.count), 0)::bigint from public.site_events e where e.kind = 'cv' and e.day > current_date - 30 and e.site_id in (select s.id from s)),
     (select coalesce(sum(v.count), 0)::bigint from public.site_visits v where v.day > current_date - 30 and v.site_id in (select s.id from s)),
-    (select coalesce(sum(q.count), 0)::bigint from public.ai_usage q where q.day > current_date - 30 and q.site_id in (select s.id from s));
+    (select coalesce(sum(q.count), 0)::bigint from public.ai_usage q where q.day > current_date - 30 and q.site_id in (select s.id from s)),
+    -- v37, roadmap section 5. Activation: new sites published within 24 hours of being created.
+    (select count(*) from s x where x.created_at > now() - interval '30 days'),
+    (select count(*) from s x where x.created_at > now() - interval '30 days' and x.first_published_at <= x.created_at + interval '24 hours'),
+    -- Conversion: sites whose trial ended in the last 90 days, and of those the ones that paid for themselves
+    -- (Agency/Institution accounts left out: they pay per account, not per site).
+    (select count(*) from s x where x.trial_until > now() - interval '90 days' and x.trial_until <= now()
+        and not exists (select 1 from public.agencies a where a.user_id = x.owner_id)),
+    (select count(*) from s x where x.trial_until > now() - interval '90 days' and x.trial_until <= now()
+        and not exists (select 1 from public.agencies a where a.user_id = x.owner_id)
+        and exists (select 1 from public.payments p where p.site_id = x.id and p.status = 'paid')),
+    -- Churn: a paid package that ran out in the last 30 days (a renewal moves pro_until forward, so these were not renewed).
+    (select count(*) from s x where x.plan <> 'free' and x.pro_until > now() - interval '30 days' and x.pro_until <= now()),
+    (select count(*) from public.payments p where p.status = 'paid' and p.paid_at > now() - interval '30 days'
+        and (p.site_id is null or p.site_id in (select s.id from s)));
 end $$;
 revoke all on function public.admin_metrics() from public;
 grant execute on function public.admin_metrics() to authenticated;
@@ -1987,5 +2004,11 @@ end $$;
 revoke all on function public.admin_set_ai_settings(text, text) from public, anon;
 grant execute on function public.admin_set_ai_settings(text, text) to authenticated;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 36 $$;
+-- ---------- v37: business metrics (admin Ringkasan). The first publish is kept; published_at moves on every publish ----------
+alter table public.sites add column if not exists first_published_at timestamptz;
+-- Sites published before v37: the oldest kept revision, else the last publish (revisions are trimmed, so this is a best guess).
+update public.sites x set first_published_at = least(x.published_at, (select min(r.created_at) from public.site_revisions r where r.site_id = x.id))
+ where x.first_published_at is null and x.published_at is not null;
+
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 37 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;
