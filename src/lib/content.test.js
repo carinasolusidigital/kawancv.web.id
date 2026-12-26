@@ -107,3 +107,11 @@ test("v40 applyLook: owner fonts loaded once from Google Fonts, colours that are
   applyLook({ ...content, theme: { ...content.theme, font: undefined, bodyFont: undefined } });
   expect(document.head.querySelectorAll("link[id^=font-]").length).toBe(2); // template fonts come with index.html
 });
+
+test("hex6 and contrast", async () => {
+  const { contrast, hex6 } = await import("./content");
+  expect(hex6("#ABC")).toBe("#aabbcc");
+  expect(hex6("red")).toBe("#000000");
+  expect(contrast("#000000", "#ffffff")).toBeCloseTo(21, 0);
+  expect(contrast("#2563eb", "#ffffff")).toBeCloseTo(5.17, 1);
+});

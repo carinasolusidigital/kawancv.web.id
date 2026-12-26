@@ -1240,7 +1240,9 @@ body[data-preview] .reveal { opacity: 1; transform: none; }
 }
 .segmented button.active { background: #fff; color: var(--dp); box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08); }
 
-.color-input { display: flex; gap: 8px; }
+.color-input { display: flex; flex-wrap: wrap; gap: 8px; }
+.color-input .form-control:not(.form-control-color) { flex: 1 1 0; min-width: 0; }
+.color-input .invalid-feedback { flex-basis: 100%; margin-top: 0; }
 .color-input .form-control-color { width: 52px; padding: 4px; flex-shrink: 0; }
 
 /* Dropzone */

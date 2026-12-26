@@ -492,8 +492,19 @@ export function loadFont(key) {
 }
 
 // Colours go into CSS variables, where any text would be accepted (even url(...)): only #rgb / #rrggbb pass.
-const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+export const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const color = (v, fallback) => (HEX.test(v || "") ? v : fallback);
+// "#abc" -> "#aabbcc": the form <input type="color"> accepts (anything else shows black there).
+export const hex6 = (v) => (HEX.test(v || "") ? (v.length === 4 ? "#" + [...v.slice(1)].map((c) => c + c).join("") : v).toLowerCase() : "#000000");
+// WCAG contrast ratio of two hex colours (1-21).
+export function contrast(a, b) {
+  const lum = (h) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => parseInt(hex6(h).slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
 
 // Push the chosen template + colors onto the page (CSS vars and body data-* hooks).
 export function applyLook(content, lang = "id") {

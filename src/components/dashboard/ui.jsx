@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useId, useRef, useState } from "react";
 import { Button, Form, Spinner } from "react-bootstrap";
-import { IMAGE_TYPES, compressImage, mediaKind, uploadImage } from "../../lib/content";
+import { HEX, IMAGE_TYPES, compressImage, hex6, mediaKind, uploadImage } from "../../lib/content";
 import { ask } from "./dialog";
 
 export const MB = 1024 * 1024;
@@ -160,8 +160,16 @@ export function Field({ field, value, onChange }) {
   } else if (type === "color") {
     input = (
       <div className="color-input">
-        <Form.Control type="color" value={value} onChange={(e) => onChange(e.target.value)} />
-        <Form.Control id={`${id}-hex`} aria-label={`${label} (kode warna)`} value={value} onChange={(e) => onChange(e.target.value)} />
+        <Form.Control type="color" value={hex6(value)} onChange={(e) => onChange(e.target.value)} />
+        <Form.Control
+          id={`${id}-hex`}
+          aria-label={`${label} (kode warna)`}
+          value={value}
+          maxLength={7}
+          isInvalid={!HEX.test(value || "")}
+          onChange={(e) => onChange(e.target.value.trim().replace(/^(?=[0-9a-f]{3}$|[0-9a-f]{6}$)/i, "#"))}
+        />
+        <Form.Control.Feedback type="invalid">Tulis kode hex, misalnya #2563eb. Sampai benar, situs memakai warna bawaan templat.</Form.Control.Feedback>
       </div>
     );
   } else {

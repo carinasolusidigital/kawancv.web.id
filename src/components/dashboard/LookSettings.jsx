@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Button, Form } from "react-bootstrap";
-import { loadFont } from "../../lib/content";
+import { HEX, contrast, loadFont } from "../../lib/content";
 import { FONT_CHOICES, fonts, getTemplate, lookFonts, resolveTemplate } from "../../data/templates";
 import { presetGroups, themePresets } from "./config";
 import { FieldGroup, Panel } from "./ui";
@@ -17,6 +17,14 @@ export default function LookSettings({ content, set }) {
   const pick = (p) => setTheme({ accent: p.accent, accent2: p.accent2, sidebar: p.sidebar });
   const same = (p) => p.accent === theme.accent && p.accent2 === theme.accent2 && p.sidebar === theme.sidebar;
   const presets = [{ name: "Bawaan templat", group: "all", ...tpl.theme }, ...themePresets];
+  const shown = presets.filter((p) => group === "all" || p.group === group);
+  const activeName = presets.find(same)?.name; // one tick, even when a palette equals the template's colours
+  // Text on these colours is white (buttons, sidebar, hero). Thresholds sit below every built-in palette.
+  const light = (v, min) => HEX.test(v || "") && contrast(v, "#ffffff") < min;
+  const warnings = [
+    light(theme.accent, 2.4) && "Warna utama terlalu terang: teks putih di tombol dan tautan di latar putih sulit dibaca.",
+    light(theme.sidebar, 4.5) && "Warna latar gelap terlalu terang: teks putih di bilah sisi dan bagian pembuka sulit dibaca.",
+  ].filter(Boolean);
 
   useEffect(() => {
     loadFont(f.heading);
@@ -52,23 +60,24 @@ export default function LookSettings({ content, set }) {
             variant="light"
             size="sm"
             onClick={() => {
-              const others = themePresets.filter((p) => !same(p));
-              pick(others[Math.floor(Math.random() * others.length)]);
+              const others = shown.filter((p) => !same(p)); // from the group on screen
+              const pool = others.length ? others : themePresets.filter((p) => !same(p));
+              pick(pool[Math.floor(Math.random() * pool.length)]);
             }}
           >
             <i className="bi bi-shuffle"></i> Acak
           </Button>
         </div>
         <div className="preset-grid">
-          {presets.filter((p) => group === "all" || p.group === group).map((p) => (
-            <button key={p.name} type="button" className={`preset ${same(p) ? "active" : ""}`} aria-pressed={same(p)} onClick={() => pick(p)}>
+          {shown.map((p) => (
+            <button key={p.name} type="button" className={`preset ${p.name === activeName ? "active" : ""}`} aria-pressed={p.name === activeName} onClick={() => pick(p)}>
               <span className="preset-swatch">
                 <span style={{ background: p.sidebar }}></span>
                 <span style={{ background: p.accent }}></span>
                 <span style={{ background: p.accent2 }}></span>
               </span>
               {p.name}
-              {same(p) && <i className="bi bi-check-circle-fill"></i>}
+              {p.name === activeName && <i className="bi bi-check-circle-fill"></i>}
             </button>
           ))}
         </div>
@@ -83,8 +92,14 @@ export default function LookSettings({ content, set }) {
             { key: "sidebar", label: "Warna latar gelap", type: "color", half: true, hint: "Bilah sisi, navigasi, dan bagian pembuka." },
           ]}
         />
-        <ThemeMockup theme={theme} profile={content.profile} template={{ ...resolveTemplate(content), font: f.heading }} />
-        <Button variant="link" className="px-0 mt-2" onClick={() => pick(tpl.theme)}>
+        {warnings.map((w) => (
+          <p key={w} className="small text-warning-emphasis mb-2" role="status">
+            <i className="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
+            {w}
+          </p>
+        ))}
+        <ThemeMockup theme={{ ...theme, ...Object.fromEntries(["accent", "accent2", "sidebar"].map((k) => [k, HEX.test(theme[k] || "") ? theme[k] : tpl.theme[k]])) }} profile={content.profile} template={{ ...resolveTemplate(content), font: f.heading }} />
+        <Button variant="link" className="px-0 mt-2" disabled={same(tpl.theme)} onClick={() => pick(tpl.theme)}>
           <i className="bi bi-arrow-counterclockwise"></i> Kembalikan warna bawaan templat
         </Button>
       </Panel>
