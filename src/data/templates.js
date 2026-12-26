@@ -508,15 +508,45 @@ export function heroBgCss(url, dim, base) {
   return `linear-gradient(${tint}, ${tint}), url("${u.replace(/"/g, "%22")}") center / cover no-repeat`;
 }
 
-export const fonts = {
-  sans: '"Plus Jakarta Sans", system-ui, sans-serif',
-  display: '"Outfit", "Plus Jakarta Sans", system-ui, sans-serif',
-  serif: '"Fraunces", Georgia, serif',
-};
+// Fonts the owner can pick (v40). Only open-source families from Google Fonts, all under the SIL Open Font
+// License: free to use, also commercially. The first three are loaded by index.html (the templates' own fonts);
+// the rest load on demand from `google` (the css2 "family" parameter). Only these keys are ever used, never a
+// name typed by the owner.
+export const FONT_CHOICES = [
+  { key: "sans", label: "Plus Jakarta Sans", kind: "Sans", css: '"Plus Jakarta Sans", system-ui, sans-serif' },
+  { key: "display", label: "Outfit", kind: "Sans", css: '"Outfit", "Plus Jakarta Sans", system-ui, sans-serif' },
+  { key: "serif", label: "Fraunces", kind: "Serif", css: '"Fraunces", Georgia, serif' },
+  { key: "inter", label: "Inter", kind: "Sans", css: '"Inter", system-ui, sans-serif', google: "Inter:wght@400;500;600;700;800" },
+  { key: "poppins", label: "Poppins", kind: "Sans", css: '"Poppins", system-ui, sans-serif', google: "Poppins:wght@400;500;600;700;800" },
+  { key: "montserrat", label: "Montserrat", kind: "Sans", css: '"Montserrat", system-ui, sans-serif', google: "Montserrat:wght@400;500;600;700;800" },
+  { key: "worksans", label: "Work Sans", kind: "Sans", css: '"Work Sans", system-ui, sans-serif', google: "Work+Sans:wght@400;500;600;700;800" },
+  { key: "nunito", label: "Nunito", kind: "Sans", css: '"Nunito", system-ui, sans-serif', google: "Nunito:wght@400;500;600;700;800" },
+  { key: "sora", label: "Sora", kind: "Sans", css: '"Sora", system-ui, sans-serif', google: "Sora:wght@400;500;600;700;800" },
+  { key: "space", label: "Space Grotesk", kind: "Sans", css: '"Space Grotesk", system-ui, sans-serif', google: "Space+Grotesk:wght@400;500;600;700" },
+  { key: "playfair", label: "Playfair Display", kind: "Serif", css: '"Playfair Display", Georgia, serif', google: "Playfair+Display:wght@500;600;700;800" },
+  { key: "lora", label: "Lora", kind: "Serif", css: '"Lora", Georgia, serif', google: "Lora:wght@400;500;600;700" },
+  { key: "merriweather", label: "Merriweather", kind: "Serif", css: '"Merriweather", Georgia, serif', google: "Merriweather:wght@400;700;900" },
+  { key: "dmserif", label: "DM Serif Display", kind: "Serif", css: '"DM Serif Display", Georgia, serif', google: "DM+Serif+Display", headingOnly: true },
+];
+export const fonts = Object.fromEntries(FONT_CHOICES.map((f) => [f.key, f.css]));
 
 export function getTemplate(id) {
   return templates.find((t) => t.id === id) || templates[0];
 }
+
+// v40: each template keeps its own colours and fonts in content.themes[id]. Switching template saves the current
+// ones under the template being left and brings back the new template's saved ones, or its defaults.
+export function withTemplate(content, id) {
+  const t = getTemplate(id);
+  const themes = { ...(content.themes || {}), ...(content.template ? { [content.template]: content.theme } : {}) };
+  return { ...content, template: t.id, theme: themes[t.id] || t.theme, themes };
+}
+
+// The heading and body fonts in use: the owner's choice, else the template's heading font and Plus Jakarta Sans.
+export const lookFonts = (theme = {}, tpl) => ({
+  heading: fonts[theme.font] ? theme.font : tpl.font,
+  body: fonts[theme.bodyFont] && !FONT_CHOICES.find((f) => f.key === theme.bodyFont).headingOnly ? theme.bodyFont : "sans",
+});
 
 // Template with the user's label overrides for it; blank = template default.
 // English uses generic English defaults + content.labelsEn[templateId].

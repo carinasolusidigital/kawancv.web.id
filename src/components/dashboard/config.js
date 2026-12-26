@@ -66,7 +66,7 @@ export const sections = [
   { id: "extras", group: "content", label: "Sertifikat & Lainnya", icon: "bi-award", color: "#eab308", desc: "Sertifikat, penghargaan, bahasa, dan testimoni." },
   { id: "contact", group: "content", label: "Kontak", icon: "bi-chat-dots", color: "#10b981", desc: "Alamat, email, WhatsApp, blog, dan media sosial." },
   { id: "template", group: "look", label: "Templat", icon: "bi-layout-text-window", color: "#0ea5e9", desc: "Tampilan sesuai profesi, label, dan pengaturan bagian pembuka per templat." },
-  { id: "theme", group: "look", label: "Warna Tema", icon: "bi-palette", color: "#f97316", desc: "Warna utama situs Anda." },
+  { id: "theme", group: "look", label: "Warna & Huruf", icon: "bi-palette", color: "#f97316", desc: "Palet warna, warna utama dan kedua, serta jenis huruf templat yang Anda pakai." },
   { id: "layout", group: "look", label: "Susunan Bagian", icon: "bi-layers", color: "#22c55e", desc: "Urutan bagian di situs dan bagian yang disembunyikan." },
   { id: "cv", group: "cv", label: "CV (PDF)", icon: "bi-file-earmark-person", color: "#0891b2", desc: "CV bawaan atau PDF unggahan, templat CV, dan foto." },
   { id: "features", group: "cv", label: "Fitur Situs", icon: "bi-toggles", color: "#a855f7", desc: "Tombol Unduh CV, formulir kontak, dan dua bahasa." },

@@ -6,15 +6,16 @@ import { allowed, violations } from "../../lib/plans";
 import { DASHBOARD, isSaas, ROOT_DOMAIN } from "../../lib/edition";
 import { siteUrl } from "../../lib/tenant";
 import defaultContent from "../../data/defaultContent";
-import templates, { getTemplate, heroDims, heroLabels, heroSettings, layoutLabels, resolveTemplate, templateGroups } from "../../data/templates";
+import templates, { getTemplate, heroDims, heroLabels, heroSettings, layoutLabels, resolveTemplate, templateGroups, withTemplate } from "../../data/templates";
 import socials, { getSocial, safeUrl } from "../../data/socials";
-import { labelFields, languageLevels, navGroups, presetGroups, sectionIds, sections, themePresets, timelineFields } from "./config";
+import { labelFields, languageLevels, navGroups, sectionIds, sections, timelineFields } from "./config";
 import { labelsEn } from "../../data/i18n";
 import { EditLang, Field, FieldGroup, ListEditor, Panel, clean } from "./ui";
 import Messages from "./Messages";
 import { CvDocument, cvShowsPhoto, cvTemplates, getCvTemplate } from "../CvPage";
 import PreviewModal from "./PreviewModal";
 import ThemeMockup from "./ThemeMockup";
+import LookSettings from "./LookSettings";
 import Overview from "./Overview";
 import DatabaseSettings from "./DatabaseSettings";
 import DomainSettings from "./DomainSettings";
@@ -34,7 +35,6 @@ export default function Editor({ session, onAddSite }) {
   const dirty = content !== saved;
   const saveRef = useRef();
   const [preview, setPreview] = useState(null); // null | { title, templateId? }
-  const [presetGroup, setPresetGroup] = useState("all");
   const [tplGroup, setTplGroup] = useState("all");
   // v21: templates still being tested show only to testers; the one a site already uses always shows.
   const shownTpl = templates.filter((t) => featureOn(t.flag) || t.id === content?.template);
@@ -80,7 +80,7 @@ export default function Editor({ session, onAddSite }) {
   useEffect(() => {
     if (!content) return;
     const tpl = preview?.templateId && getTemplate(preview.templateId);
-    writePreview(tpl ? { ...content, template: tpl.id, theme: tpl.theme } : content);
+    writePreview(tpl ? withTemplate(content, tpl.id) : content);
   }, [content, preview]);
 
   useEffect(() => {
@@ -358,7 +358,7 @@ export default function Editor({ session, onAddSite }) {
                             className={on ? "btn-light flex-grow-1" : "btn-save flex-grow-1"}
                             variant={on ? "light" : "primary"}
                             disabled={on}
-                            onClick={() => setContent({ ...content, template: t.id, theme: t.theme })}
+                            onClick={() => setContent(withTemplate(content, t.id))}
                           >
                             {on ? "Sedang dipakai" : "Gunakan"}
                           </Button>
@@ -829,68 +829,7 @@ export default function Editor({ session, onAddSite }) {
             />
           )}
 
-          {active === "theme" && (
-            <>
-              <Panel title="Preset warna" desc={`${themePresets.length} kombinasi warna siap pakai.`}>
-                <div className="list-toolbar">
-                  <div className="segmented">
-                    {presetGroups.map((g) => (
-                      <button key={g.value} type="button" className={presetGroup === g.value ? "active" : ""} onClick={() => setPresetGroup(g.value)}>
-                        {g.label}
-                      </button>
-                    ))}
-                  </div>
-                  <Button
-                    variant="light"
-                    size="sm"
-                    onClick={() => {
-                      const others = themePresets.filter((p) => p.accent !== content.theme.accent);
-                      const p = others[Math.floor(Math.random() * others.length)];
-                      set("theme", { accent: p.accent, accent2: p.accent2, sidebar: p.sidebar });
-                    }}
-                  >
-                    <i className="bi bi-shuffle"></i> Acak
-                  </Button>
-                </div>
-                <div className="preset-grid">
-                  {themePresets.filter((p) => presetGroup === "all" || p.group === presetGroup).map((p) => {
-                    const on = p.accent === content.theme.accent && p.accent2 === content.theme.accent2 && p.sidebar === content.theme.sidebar;
-                    return (
-                      <button
-                        key={p.name}
-                        type="button"
-                        className={`preset ${on ? "active" : ""}`}
-                        onClick={() => set("theme", { accent: p.accent, accent2: p.accent2, sidebar: p.sidebar })}
-                      >
-                        <span className="preset-swatch">
-                          <span style={{ background: p.sidebar }}></span>
-                          <span style={{ background: p.accent }}></span>
-                          <span style={{ background: p.accent2 }}></span>
-                        </span>
-                        {p.name}
-                        {on && <i className="bi bi-check-circle-fill"></i>}
-                      </button>
-                    );
-                  })}
-                </div>
-              </Panel>
-              <Panel title="Warna kustom" desc="Pratinjau di bawah berubah langsung.">
-                <FieldGroup
-                  value={content.theme}
-                  onChange={(v) => set("theme", v)}
-                  fields={[
-                    { key: "accent", label: "Warna utama", type: "color", half: true },
-                    { key: "accent2", label: "Warna kedua (gradasi)", type: "color", half: true },
-                    { key: "sidebar", label: "Warna bilah sisi", type: "color", half: true },
-                  ]}
-                />
-                <ThemeMockup theme={content.theme} profile={content.profile} template={resolveTemplate(content)} />
-                <Button variant="link" className="px-0 mt-2" onClick={() => set("theme", defaultContent.theme)}>
-                  <i className="bi bi-arrow-counterclockwise"></i> Kembalikan ke default
-                </Button>
-              </Panel>
-            </>
-          )}
+          {active === "theme" && <LookSettings content={content} set={set} />}
         </div>
         </EditLang.Provider>
       </main>
@@ -918,8 +857,7 @@ export default function Editor({ session, onAddSite }) {
           onApply={
             preview.templateId
               ? () => {
-                  const t = getTemplate(preview.templateId);
-                  setContent({ ...content, template: t.id, theme: t.theme });
+                  setContent(withTemplate(content, preview.templateId));
                   setPreview(null);
                 }
               : null

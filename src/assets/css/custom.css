@@ -21,7 +21,8 @@ html {
 }
 
 body {
-  font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* --font-body: the site owner's body font (v40, set by applyLook on public sites only; the dashboard keeps the default). */
+  font-family: var(--font-body, "Plus Jakarta Sans"), system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 h1, h2, h3, h4, h5,
 #hero h1 {
@@ -2129,3 +2130,7 @@ body[data-layout="panel"] .hero-actions, body[data-layout="panel"] .social-row {
 .mockup.is-panel .mockup-role { display: none; }
 .template-card .mockup.is-panel .mockup-photo, .template-card .mockup.is-dock .mockup-photo { width: 28px; height: 28px; margin-bottom: 4px; }
 .mockup.is-panel .mockup-btn { margin-top: 6px; align-self: flex-start; }
+/* v40: font preview in Warna & Huruf. */
+.font-sample { padding: 16px 18px; border: 1px solid #e8ebf3; border-radius: 12px; background: #fff; }
+.font-sample strong { display: block; font-size: 26px; font-weight: 700; line-height: 1.2; color: #0f172a; margin-bottom: 6px; }
+.font-sample p { margin: 0; font-size: 15px; color: #475569; }

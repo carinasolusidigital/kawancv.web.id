@@ -1,6 +1,6 @@
 import { supabase } from "./supabase";
 import defaultContent from "../data/defaultContent";
-import templates, { fonts, resolveTemplate } from "../data/templates";
+import templates, { FONT_CHOICES, fonts, lookFonts, resolveTemplate } from "../data/templates";
 import { safeUrl } from "../data/socials";
 import { DASHBOARD, isSaas, ROOT_DOMAIN } from "./edition";
 import { canonicalUrl, siteBase, tenantKey } from "./tenant";
@@ -483,14 +483,31 @@ export async function uploadImage(file, folder) {
   return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
 }
 
+// A font from FONT_CHOICES that index.html doesn't load already: add its Google Fonts stylesheet once.
+export function loadFont(key) {
+  const f = FONT_CHOICES.find((x) => x.key === key);
+  if (!f?.google || document.getElementById(`font-${key}`)) return;
+  const link = Object.assign(document.createElement("link"), { id: `font-${key}`, rel: "stylesheet", href: `https://fonts.googleapis.com/css2?family=${f.google}&display=swap` });
+  document.head.appendChild(link);
+}
+
+// Colours go into CSS variables, where any text would be accepted (even url(...)): only #rgb / #rrggbb pass.
+const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+const color = (v, fallback) => (HEX.test(v || "") ? v : fallback);
+
 // Push the chosen template + colors onto the page (CSS vars and body data-* hooks).
 export function applyLook(content, lang = "id") {
   const tpl = resolveTemplate(content, lang);
   const root = document.documentElement.style;
-  root.setProperty("--accent", content.theme.accent);
-  root.setProperty("--accent-2", content.theme.accent2);
-  root.setProperty("--sidebar", content.theme.sidebar);
-  root.setProperty("--font-heading", fonts[tpl.font]);
+  const theme = content.theme || {};
+  root.setProperty("--accent", color(theme.accent, tpl.theme.accent));
+  root.setProperty("--accent-2", color(theme.accent2, tpl.theme.accent2));
+  root.setProperty("--sidebar", color(theme.sidebar, tpl.theme.sidebar));
+  const f = lookFonts(theme, tpl); // v40: the owner's fonts, else the template's
+  loadFont(f.heading);
+  loadFont(f.body);
+  root.setProperty("--font-heading", fonts[f.heading]);
+  root.setProperty("--font-body", fonts[f.body]);
   root.setProperty("--radius", tpl.radius + "px");
   Object.assign(document.body.dataset, { template: tpl.id, layout: tpl.layout, hero: tpl.hero });
   return tpl;

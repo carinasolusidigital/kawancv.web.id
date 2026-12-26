@@ -88,3 +88,22 @@ test("featureOn: released for all, testers and admins only while testing, unknow
   expect(featureOn("missing", as(""))).toBe(true);
   expect(featureOn(undefined, as(""))).toBe(true);
 });
+
+import { applyLook } from "./content";
+import defaultContent from "../data/defaultContent";
+
+test("v40 applyLook: owner fonts loaded once from Google Fonts, colours that are not hex fall back to the template's", () => {
+  document.head.querySelectorAll("link[id^=font-]").forEach((l) => l.remove());
+  const content = { ...defaultContent, template: "writer", theme: { accent: "url(https://x.test/t.png)", accent2: "#be123c", sidebar: "#1c1917", font: "playfair", bodyFont: "inter" } };
+  applyLook(content);
+  applyLook(content);
+  const root = document.documentElement.style;
+  expect(root.getPropertyValue("--accent")).toBe("#b45309"); // writer's default, not the url
+  expect(root.getPropertyValue("--accent-2")).toBe("#be123c");
+  expect(root.getPropertyValue("--font-heading")).toContain("Playfair Display");
+  expect(root.getPropertyValue("--font-body")).toContain("Inter");
+  const links = [...document.head.querySelectorAll("link[id^=font-]")].map((l) => l.href);
+  expect(links).toEqual(["https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700;800&display=swap", "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"]);
+  applyLook({ ...content, theme: { ...content.theme, font: undefined, bodyFont: undefined } });
+  expect(document.head.querySelectorAll("link[id^=font-]").length).toBe(2); // template fonts come with index.html
+});

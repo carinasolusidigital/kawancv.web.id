@@ -8,6 +8,7 @@ const pages = [
   { name: "dasbor-ringkasan", url: "/users?pesan" }, // unread badge on the Pesan menu
   { name: "dasbor-profil", url: "/users", menu: "Profil" },
   { name: "dasbor-paket", url: "/users", menu: "Paket" },
+  { name: "dasbor-warna", url: "/users", menu: "Warna & Huruf" },
   { name: "admin-pengguna", url: "/admin?peran=operator", menu: "Pengguna" },
   { name: "admin-bukti-bayar", url: "/admin?peran=operator", menu: "Pembayaran", click: "Lihat bukti" },
   { name: "admin-ringkasan", url: "/admin?peran=operator", menu: "Ringkasan" },
