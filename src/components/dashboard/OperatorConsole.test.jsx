@@ -266,20 +266,27 @@ test("AI tab: shows what is in use, saves only a change, and tests the unsaved c
   expect(save).toHaveBeenCalledWith("gemini", "gemini-4-neon");
 });
 
-test("business metrics: rates against their targets, and no data instead of 0% when nothing to count", () => {
-  const m = { new_sites_30d: 20, activated_30d: 9, trial_ended_90d: 50, converted_90d: 1, churned_30d: 1, pro: 39,
-    paid_orders_30d: 4, revenue_30d: 300000, published: 10, cv_clicks_30d: 25, active_7d: 0, ai_requests_30d: 7 };
+test("business metrics: rates against their targets, small samples not judged, per-site figures over live sites", () => {
+  const m = { new_sites_30d: 20, activated_30d: 9, trial_ended_90d: 50, converted_90d: 3, churned_30d: 1, pro: 39,
+    paid_orders_30d: 4, revenue_30d: 300000, published: 30, live_sites: 10, cv_clicks_30d: 25, ai_requests_30d: 7 };
   render(<BusinessMetrics m={m} />);
   const tile = (name) => screen.getByText(name, { selector: "span" }).closest(".stat-tile");
-  expect(within(tile("Aktivasi")).getByText("45%")).toBeInTheDocument();
-  expect(within(tile("Aktivasi")).getByText(/Sesuai target/)).toBeInTheDocument();
-  expect(within(tile("Konversi Trial")).getByText("2%")).toBeInTheDocument(); // 1 of 50
-  expect(within(tile("Churn bulanan")).getByText("2,5%")).toBeInTheDocument(); // 1 of (1 + 39)
-  expect(within(tile("Rata-rata pembayaran")).getByText("Rp75.000")).toBeInTheDocument();
-  expect(within(tile("Unduhan CV per situs")).getByText("2,5")).toBeInTheDocument();
-  expect(within(tile("AI per situs aktif")).getByText("–")).toBeInTheDocument(); // no active site: no ratio
-  const empty = render(<BusinessMetrics m={{ ...m, new_sites_30d: 0, activated_30d: 0, converted_90d: 0 }} />);
-  const activation = within(empty.container).getByText("Aktivasi", { selector: "span" }).closest(".stat-tile");
-  expect(within(activation).getByText(/Belum ada data/)).toBeInTheDocument();
-  expect(within(empty.container).getByText("Konversi Trial", { selector: "span" }).closest(".stat-tile")).toHaveTextContent("Di bawah target");
+  expect(tile("Aktivasi")).toHaveTextContent("45%");
+  expect(tile("Aktivasi")).toHaveTextContent("Sesuai target");
+  expect(tile("Konversi Trial")).toHaveTextContent("6%"); // 3 of 50
+  expect(tile("Konversi Trial")).toHaveTextContent("Di atas target");
+  expect(tile("Churn bulanan")).toHaveTextContent("2,5%"); // 1 of (1 + 39)
+  expect(tile("Rata-rata pembayaran")).toHaveTextContent("Rp75.000");
+  expect(tile("Unduhan CV per situs")).toHaveTextContent("2,5"); // 25 over 10 live sites, not 30 ever published
+  expect(tile("AI per situs")).toHaveTextContent("0,7");
+});
+
+test("business metrics: no data and a sample under the minimum get a neutral badge, not a verdict", () => {
+  render(<BusinessMetrics m={{ new_sites_30d: 0, activated_30d: 0, trial_ended_90d: 3, converted_90d: 0, churned_30d: 0, pro: 0, live_sites: 0 }} />);
+  const tile = (name) => screen.getByText(name, { selector: "span" }).closest(".stat-tile");
+  expect(tile("Aktivasi")).toHaveTextContent("–");
+  expect(tile("Aktivasi")).toHaveTextContent("Belum ada data");
+  expect(tile("Konversi Trial")).toHaveTextContent("0%");
+  expect(tile("Konversi Trial")).toHaveTextContent("Data masih sedikit"); // 3 ended trials: too few to say "below target"
+  expect(tile("AI per situs")).toHaveTextContent("–");
 });

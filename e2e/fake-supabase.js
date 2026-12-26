@@ -10,7 +10,7 @@ const site = {
   notify_email: true, draft: defaultContent, published: defaultContent,
 };
 const rows = {
-  admin_metrics: [{ users: 128, signups_7d: 14, sites: 131, published: 97, active_7d: 41, pro: 36, agencies: 3, revenue_30d: 8940000, cv_clicks_30d: 312, visits_30d: 5210, ai_requests_30d: 640, new_sites_30d: 22, activated_30d: 10, trial_ended_90d: 60, converted_90d: 3, churned_30d: 1, paid_orders_30d: 41 }],
+  admin_metrics: [{ users: 128, signups_7d: 14, sites: 131, published: 97, active_7d: 41, pro: 36, agencies: 3, revenue_30d: 8940000, cv_clicks_30d: 312, visits_30d: 5210, ai_requests_30d: 640, new_sites_30d: 22, activated_30d: 10, trial_ended_90d: 60, converted_90d: 3, churned_30d: 1, paid_orders_30d: 41, live_sites: 84 }],
   admin_users: [
     { user_id: "u1", email: "andi@contoh.com", signed_up_at: now, last_sign_in_at: now, sites: 1, paid_sites: 1, paid_total: 249000, agency_until: null, role: "", package: "pro" },
     { user_id: "u2", email: "tester@contoh.com", signed_up_at: now, last_sign_in_at: now, sites: 1, paid_sites: 0, paid_total: 0, agency_until: null, role: "tester", package: "trial" },
@@ -43,7 +43,7 @@ function rpc(name) {
   if (name === "get_public_site") {
     return ok([{ id: site.id, data: { ...defaultContent, template: u.get("tpl") || defaultContent.template, settings: { ...defaultContent.settings, cvTemplate: u.get("cvt") || "ats" } } }]);
   }
-  if (name === "cvcms_saas_version") return ok(37);
+  if (name === "cvcms_saas_version") return ok(38);
   if (name === "my_role") return ok(u.get("peran") || "");
   if (name === "site_plan") return ok([{ package: "pro", lifetime: true, credit: 249000, features: null }]);
   return ok(rows[name] ?? (name.startsWith("admin_") || name.startsWith("list_") ? [] : null));

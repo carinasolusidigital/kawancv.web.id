@@ -190,7 +190,7 @@ Kode fitur sudah lengkap; tahap ini menguji semuanya di Supabase, Vercel, Midtra
 
 ## 5. Metrik yang dipantau
 
-Sejak skema v37 metrik ini tampil di panel admin, **Ringkasan → Metrik bisnis**, dengan penanda sesuai/di bawah target (akun tester tidak dihitung). Definisinya: aktivasi = situs baru 30 hari yang terbit ≤24 jam sejak dibuat; konversi = situs yang Trial-nya berakhir dalam 90 hari dan pernah membayar (akun Agensi/Institusi tidak dihitung); churn = paket berbayar yang habis dalam 30 hari tanpa diperpanjang, dibagi (habis + aktif). Biaya AI per pengguna dihitung manual dari tagihan Claude/Google dibagi jumlah permintaan.
+Sejak skema v37 metrik ini tampil di panel admin, **Ringkasan → Metrik bisnis**, dengan penanda sesuai/di bawah target (akun tester tidak dihitung). Definisinya (v38): aktivasi = situs yang dibuat 1–30 hari lalu dan terbit ≤24 jam sejak dibuat; konversi = situs yang Trial-nya berakhir 7–90 hari lalu dan pernah membayar (7 hari memberi waktu bagi yang membayar setelah situsnya hilang dari publik); keduanya tanpa situs milik akun Agensi/Institusi. Churn = paket berbayar yang habis dalam 30 hari tanpa diperpanjang, dibagi (habis + aktif). Unduhan CV dan AI per situs dibagi jumlah situs yang tampil publik. Target baru dinilai setelah ada 10 data. Biaya AI per pengguna dihitung manual dari tagihan Claude/Google dibagi jumlah permintaan.
 
 | Tahap | Metrik |
 |---|---|

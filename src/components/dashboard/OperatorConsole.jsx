@@ -25,34 +25,53 @@ export const Empty = ({ icon, text }) => (
 const pct = (n, d) => (d ? (100 * n) / d : null);
 const fmtPct = (v) => `${v.toLocaleString("id-ID", { maximumFractionDigits: 1 })}%`;
 const fmtNum = (v) => v.toLocaleString("id-ID", { maximumFractionDigits: 1 });
+export const MIN_SAMPLE = 10; // below this a rate swings too much to judge against a target
+const BADGE = {
+  ok: ["text-bg-success", "Sesuai target"],
+  high: ["text-bg-success", "Di atas target"],
+  low: ["text-bg-warning", "Di bawah target"],
+  few: ["text-bg-light border", "Data masih sedikit"],
+  none: ["text-bg-light border", "Belum ada data"],
+};
 export function BusinessMetrics({ m }) {
-  const paid = (m.churned_30d || 0) + (m.pro || 0);
+  const n = (k) => m[k] ?? 0;
+  const paid = n("churned_30d") + n("pro");
+  const live = n("live_sites");
   const rows = [
-    // [label, value or null (no data), shown value, detail, target text, on target?, icon, colour]
-    ["Aktivasi", pct(m.activated_30d, m.new_sites_30d), fmtPct, `${m.activated_30d ?? 0} dari ${m.new_sites_30d ?? 0} situs baru (30 hari) terbit dalam 24 jam`, "target ≥ 40%", (v) => v >= 40, "bi-rocket-takeoff", "#2563eb"],
-    ["Konversi Trial", pct(m.converted_90d, m.trial_ended_90d), fmtPct, `${m.converted_90d ?? 0} dari ${m.trial_ended_90d ?? 0} Trial yang berakhir (90 hari) membayar`, "target 2–4%", (v) => v >= 2, "bi-graph-up-arrow", "#10b981"],
-    ["Churn bulanan", pct(m.churned_30d, paid), fmtPct, `${m.churned_30d ?? 0} paket berbayar habis tanpa diperpanjang (30 hari)`, "target < 5%", (v) => v < 5, "bi-box-arrow-right", "#ef4444"],
-    ["Rata-rata pembayaran", m.paid_orders_30d ? Math.round(m.revenue_30d / m.paid_orders_30d) : null, rupiah, `${m.paid_orders_30d ?? 0} pembayaran lunas (30 hari)`, null, null, "bi-receipt", "#0d9488"],
-    ["Unduhan CV per situs", m.published ? m.cv_clicks_30d / m.published : null, fmtNum, `${m.cv_clicks_30d ?? 0} klik unduh CV dari ${m.published ?? 0} situs terbit (30 hari)`, null, null, "bi-file-earmark-arrow-down", "#f59e0b"],
-    ["AI per situs aktif", m.active_7d ? m.ai_requests_30d / m.active_7d : null, fmtNum, `${m.ai_requests_30d ?? 0} permintaan AI (30 hari), ${m.active_7d ?? 0} situs aktif 7 hari; pantau biaya di Claude Console / Google Cloud`, null, null, "bi-stars", "#d946ef"],
+    // label, value (null = no data), format, detail, target text, judge(value) -> ok/high/low, sample size, icon, colour
+    { label: "Aktivasi", v: pct(n("activated_30d"), n("new_sites_30d")), show: fmtPct, icon: "bi-rocket-takeoff", color: "#2563eb",
+      detail: `${n("activated_30d")} dari ${n("new_sites_30d")} situs baru terbit dalam 24 jam pertama (dibuat 1–30 hari lalu)`,
+      target: "target ≥ 40%", judge: (v) => (v >= 40 ? "ok" : "low"), sample: n("new_sites_30d") },
+    { label: "Konversi Trial", v: pct(n("converted_90d"), n("trial_ended_90d")), show: fmtPct, icon: "bi-graph-up-arrow", color: "#10b981",
+      detail: `${n("converted_90d")} dari ${n("trial_ended_90d")} situs yang Trial-nya berakhir 7–90 hari lalu sudah membayar`,
+      target: "target 2–4%", judge: (v) => (v > 4 ? "high" : v >= 2 ? "ok" : "low"), sample: n("trial_ended_90d") },
+    { label: "Churn bulanan", v: pct(n("churned_30d"), paid), show: fmtPct, icon: "bi-box-arrow-right", color: "#ef4444",
+      detail: `${n("churned_30d")} dari ${paid} paket berbayar habis tanpa diperpanjang (30 hari)`,
+      target: "target < 5%", judge: (v) => (v < 5 ? "ok" : "low"), sample: paid },
+    { label: "Rata-rata pembayaran", v: n("paid_orders_30d") ? Math.round(n("revenue_30d") / n("paid_orders_30d")) : null, show: rupiah, icon: "bi-receipt", color: "#0d9488",
+      detail: `${n("paid_orders_30d")} pembayaran lunas (30 hari)` },
+    { label: "Unduhan CV per situs", v: live ? n("cv_clicks_30d") / live : null, show: fmtNum, icon: "bi-file-earmark-arrow-down", color: "#f59e0b",
+      detail: `${n("cv_clicks_30d")} klik unduh CV (30 hari) dari ${live} situs yang tampil publik` },
+    { label: "AI per situs", v: live ? n("ai_requests_30d") / live : null, show: fmtNum, icon: "bi-stars", color: "#d946ef",
+      detail: `${n("ai_requests_30d")} permintaan AI (30 hari) dibagi ${live} situs yang tampil publik; biaya dipantau di Claude Console / Google Cloud` },
   ];
   return (
     <section className="mb-4" aria-labelledby="biz-metrics">
-      <h2 id="biz-metrics" className="h6 fw-bold mb-2">Metrik bisnis</h2>
+      <h2 id="biz-metrics" className="h6 fw-bold mb-1">Metrik bisnis</h2>
+      <p className="small text-muted mb-2">Patokan dari roadmap. Akun tester tidak dihitung; akun Agensi/Institusi tidak masuk aktivasi dan konversi. Penilaian target muncul setelah ada {MIN_SAMPLE} data.</p>
       <div className="stat-grid biz-metrics">
-        {rows.map(([label, v, show, detail, target, ok, icon, color]) => (
-          <div key={label} className="stat-tile" style={{ "--c": color }}>
-            <span className="stat-icon"><i className={`bi ${icon}`} aria-hidden="true"></i></span>
-            <strong>{v == null ? "–" : show(v)}</strong>
-            <span>{label}</span>
-            <small className="text-muted">{detail}</small>
-            {target && (
-              <span className={`badge mt-1 ${v == null ? "text-bg-light" : ok(v) ? "text-bg-success" : "text-bg-warning"}`}>
-                {v == null ? "Belum ada data" : ok(v) ? "Sesuai target" : "Di bawah target"} · {target}
-              </span>
-            )}
-          </div>
-        ))}
+        {rows.map(({ label, v, show, detail, target, judge, sample, icon, color }) => {
+          const state = !target ? null : v == null ? "none" : sample < MIN_SAMPLE ? "few" : judge(v);
+          return (
+            <div key={label} className="stat-tile" style={{ "--c": color }}>
+              <span className="stat-icon"><i className={`bi ${icon}`} aria-hidden="true"></i></span>
+              <strong>{v == null ? "–" : show(v)}</strong>
+              <span>{label}</span>
+              <small className="text-muted">{detail}</small>
+              {target && <span className={`badge mt-1 ${BADGE[state][0]}`}>{BADGE[state][1]} · {target}</span>}
+            </div>
+          );
+        })}
       </div>
     </section>
   );

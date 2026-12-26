@@ -1446,14 +1446,22 @@ set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
 create temp table t_m37 as select * from public.admin_metrics();
 reset role;
-update public.sites set created_at = now() - interval '2 hours', first_published_at = now() - interval '1 hour', trial_until = now() - interval '1 day',
-  plan = 'pro', pro_until = now() - interval '1 day' where slug = 'fajar';
+-- v38: a site younger than 24 hours is not judged yet; one whose trial ended under 7 days ago may still pay.
+update public.sites set created_at = now() - interval '2 hours', first_published_at = now() - interval '1 hour', trial_until = now() - interval '2 days'
+  where slug = 'fajar';
+set role authenticated;
+select t_ok((select m.new_sites_30d = o.new_sites_30d and m.trial_ended_90d = o.trial_ended_90d from public.admin_metrics() m, t_m37 o),
+  'v38: a site under 24 hours old and a trial ended 2 days ago are not counted yet');
+reset role;
+update public.sites set created_at = now() - interval '2 days', first_published_at = now() - interval '2 days' + interval '1 hour',
+  trial_until = now() - interval '10 days', plan = 'pro', pro_until = now() - interval '1 day' where slug = 'fajar';
 set role authenticated;
 select t_ok((select m.new_sites_30d = o.new_sites_30d + 1 and m.activated_30d = o.activated_30d + 1 from public.admin_metrics() m, t_m37 o),
   'v37: a new site published within 24 hours counts as activated');
 select t_ok((select m.trial_ended_90d = o.trial_ended_90d + 1 and m.converted_90d = o.converted_90d from public.admin_metrics() m, t_m37 o),
   'v37: an ended trial without payment is not a conversion');
 select t_ok((select m.churned_30d = o.churned_30d + 1 from public.admin_metrics() m, t_m37 o), 'v37: a paid package that ran out counts as churn');
+select t_ok((select m.live_sites = o.live_sites - 1 from public.admin_metrics() m, t_m37 o), 'v38: a published site past its trial and package is not live');
 reset role;
 insert into public.payments (order_id, site_id, period, amount, status, paid_at) select 'kcv-v37', id, 'once', 25000, 'paid', now() from public.sites where slug = 'fajar';
 set role authenticated;
