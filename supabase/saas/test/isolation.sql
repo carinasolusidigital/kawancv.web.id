@@ -1469,4 +1469,61 @@ select t_ok((select m.converted_90d = o.converted_90d + 1 and m.paid_orders_30d 
   'v37: a paid order converts the ended trial and counts as an order');
 reset role;
 
+-- ---------- v41: beta feedback and browser errors ----------
+delete from public.cvcms_hits;
+set role authenticated;
+select set_config('request.headers', '{"x-forwarded-for":"5.5.5.5"}', false);
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+insert into public.app_feedback (kind, site_id, page, message) values ('feedback', current_setting('t.site_a')::uuid, 'Profil', 'Tolong tambah kolom NIP');
+insert into public.app_feedback (kind, page, message, detail) values ('error', '/users', 'x is undefined', 'stack');
+select t_ok(true, 'v41: a user sends feedback and an error report');
+do $$ begin
+  insert into public.app_feedback (kind, site_id, message) values ('feedback', current_setting('t.site_b')::uuid, 'pura-pura dari situs orang');
+  raise exception 'FAIL: feedback tagged with someone else''s site';
+exception when insufficient_privilege then raise notice 'ok - v41: feedback cannot name a site the user does not edit';
+end $$;
+do $$ begin
+  insert into public.app_feedback (kind, message, user_id) values ('feedback', 'atas nama orang', 'bbbbbbbb-0000-0000-0000-000000000002');
+  raise exception 'FAIL: feedback sent as another user';
+exception when insufficient_privilege then raise notice 'ok - v41: feedback cannot be sent as another user';
+end $$;
+do $$ begin
+  insert into public.app_feedback (kind, message) values ('feedback', '   ');
+  raise exception 'FAIL: empty feedback accepted';
+exception when check_violation then raise notice 'ok - v41: empty feedback is refused';
+end $$;
+do $$ begin
+  perform 1 from public.app_feedback;
+  raise exception 'FAIL: users can read feedback';
+exception when insufficient_privilege then raise notice 'ok - v41: users cannot read feedback, not even their own';
+end $$;
+do $$ begin
+  perform public.admin_feedback();
+  raise exception 'FAIL: ordinary user listed feedback';
+exception when insufficient_privilege then raise notice 'ok - v41: only the operator lists feedback';
+end $$;
+do $$ begin
+  for i in 1..10 loop
+    insert into public.app_feedback (kind, message) values ('error', 'banjir ' || i);
+  end loop;
+  raise exception 'FAIL: feedback flood allowed';
+exception when raise_exception then raise notice 'ok - v41: feedback is rate limited';
+end $$;
+reset role;
+set role anon;
+do $$ begin
+  insert into public.app_feedback (kind, message) values ('feedback', 'anonim');
+  raise exception 'FAIL: visitors can send feedback';
+exception when insufficient_privilege then raise notice 'ok - v41: visitors cannot send feedback';
+end $$;
+reset role;
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003","app_metadata":{"role":"operator"}}', false);
+select t_ok((select count(*) = 2 and bool_and(email = 'andi@contoh.com') and count(*) filter (where slug = 'andi') = 1 from public.admin_feedback()),
+  'v41: the operator reads feedback with the sender''s email and site');
+select public.admin_resolve_feedback(array(select id from public.admin_feedback()));
+select t_ok((select count(*) from public.admin_feedback()) = 0, 'v41: the operator closes feedback');
+reset role;
+select set_config('request.headers', '', false);
+
 select 'ALL TENANT ISOLATION TESTS PASSED' as result;

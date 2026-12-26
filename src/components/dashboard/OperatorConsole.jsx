@@ -212,6 +212,66 @@ export function FlagsTab({ rows, rpc, onChanged }) {
   );
 }
 
+// v41: beta feedback and browser errors. Copies of one error are grouped, newest first, and closed together.
+export function FeedbackTab({ rows, rpc, onChanged }) {
+  const [kind, setKind] = useState("feedback");
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const groups = [];
+  for (const r of rows.filter((x) => x.kind === kind)) {
+    const g = kind === "error" && groups.find((x) => x.message === r.message);
+    if (g) g.ids.push(r.id), g.users.add(r.email);
+    else groups.push({ ...r, ids: [r.id], users: new Set([r.email]) });
+  }
+  const count = (k) => rows.filter((x) => x.kind === k).length;
+  const resolve = async (g) => {
+    setBusy(g.id);
+    setErr("");
+    try {
+      await rpc("admin_resolve_feedback", { p_ids: g.ids });
+      await onChanged();
+    } catch (e) {
+      setErr(e.message);
+    }
+    setBusy("");
+  };
+  return (
+    <section className="operator-body">
+      <div className="segmented mb-3" role="group" aria-label="Jenis">
+        {[["feedback", "Masukan"], ["error", "Error browser"]].map(([k, label]) => (
+          <button key={k} type="button" className={kind === k ? "active" : ""} aria-pressed={kind === k} onClick={() => setKind(k)}>
+            {label} ({count(k)})
+          </button>
+        ))}
+      </div>
+      {err && <p className="text-danger small" role="alert">{err}</p>}
+      {groups.length === 0 && <Empty icon="bi-check2-circle" text={kind === "error" ? "Tidak ada error terbuka." : "Tidak ada masukan terbuka."} />}
+      {groups.map((g) => (
+        <div key={g.id} className="operator-report">
+          <div className="d-flex flex-wrap gap-2 align-items-center small text-muted">
+            <b className="text-body">{g.email}</b>
+            {g.slug && <span>situs {g.slug}</span>}
+            {g.page && <span className="domain-badge wait">{g.page}</span>}
+            {g.ids.length > 1 && <span className="badge bg-danger">{g.ids.length}× · {g.users.size} pengguna</span>}
+            <span className="ms-auto">{fmtDate(g.created_at)}</span>
+          </div>
+          <p className={`mb-1 mt-2 ${kind === "error" ? "font-monospace small" : ""}`} style={{ whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{g.message}</p>
+          {g.detail && (
+            <details className="small text-muted">
+              <summary>{kind === "error" ? "Jejak error dan browser" : "Browser"}</summary>
+              <pre className="mb-0 mt-1" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{g.detail}</pre>
+            </details>
+          )}
+          <Button size="sm" variant="light" className="mt-2" disabled={busy === g.id} onClick={() => resolve(g)}>
+            <i className="bi bi-check2"></i> Tandai selesai{g.ids.length > 1 ? ` (${g.ids.length})` : ""}
+          </Button>
+        </div>
+      ))}
+      {rows.length === 300 && <p className="small text-muted">Menampilkan 300 terbaru. Tandai yang sudah ditangani agar yang lama muncul.</p>}
+    </section>
+  );
+}
+
 // v35: which AI the assistant uses. Keys live in Vercel env, never here.
 export function AiTab({ value, save }) {
   const [provider, setProvider] = useState(value?.provider || "claude");

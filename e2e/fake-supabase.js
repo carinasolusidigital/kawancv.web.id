@@ -15,6 +15,11 @@ const rows = {
     { user_id: "u1", email: "andi@contoh.com", signed_up_at: now, last_sign_in_at: now, sites: 1, paid_sites: 1, paid_total: 249000, agency_until: null, role: "", package: "pro" },
     { user_id: "u2", email: "tester@contoh.com", signed_up_at: now, last_sign_in_at: now, sites: 1, paid_sites: 0, paid_total: 0, agency_until: null, role: "tester", package: "trial" },
   ],
+  admin_feedback: [
+    { id: 1, kind: "feedback", page: "Portofolio", message: "Bisa tambah urutan portofolio dengan seret? Saya punya 12 karya.", detail: "Mozilla/5.0 (Linux; Android 14)", email: "andi@contoh.com", slug: "andi", created_at: now },
+    { id: 2, kind: "error", page: "/users#theme", message: "Cannot read properties of undefined (reading 'accent')", detail: "TypeError: Cannot read properties of undefined\n    at LookSettings (index.js:1:2)", email: "andi@contoh.com", slug: "andi", created_at: now },
+    { id: 3, kind: "error", page: "/users#theme", message: "Cannot read properties of undefined (reading 'accent')", detail: "", email: "tester@contoh.com", slug: "tester", created_at: now },
+  ],
   admin_revenue: [{ month: "2026-12-01", paid: 12, revenue: 2988000 }],
   admin_payments: [
     { order_id: "KCV-2612-0001", created_at: "2026-12-23T07:00:00.000Z", paid_at: null, period: "once", plan: "pro", amount: 251500, status: "pending", method: "manual", method_name: "Transfer BCA", proof_path: "u1/KCV-2612-0001.png", proof_at: "2026-12-23T07:02:00.000Z", note: null, email: "andi@contoh.com", slug: "andi" },
@@ -43,7 +48,7 @@ function rpc(name) {
   if (name === "get_public_site") {
     return ok([{ id: site.id, data: { ...defaultContent, template: u.get("tpl") || defaultContent.template, settings: { ...defaultContent.settings, cvTemplate: u.get("cvt") || "ats" } } }]);
   }
-  if (name === "cvcms_saas_version") return ok(39);
+  if (name === "cvcms_saas_version") return ok(41);
   if (name === "my_role") return ok(u.get("peran") || "");
   if (name === "site_plan") return ok([{ package: "pro", lifetime: true, credit: 249000, features: null }]);
   return ok(rows[name] ?? (name.startsWith("admin_") || name.startsWith("list_") ? [] : null));

@@ -196,6 +196,32 @@ export async function acceptInvite(token) {
 
 // ---------- SaaS: the showcase gallery ----------
 
+// ---------- SaaS v41: beta feedback and browser errors (the operator reads them in /admin, tab Masukan) ----------
+const feedbackRow = (kind, page, message, detail) => ({
+  kind,
+  site_id: mySite?.id || null,
+  page: String(page || "").slice(0, 200),
+  message: String(message).trim().slice(0, 2000),
+  detail: String(detail || "").slice(0, 4000),
+});
+export async function sendFeedback(message, page) {
+  const { error } = await supabase.from("app_feedback").insert(feedbackRow("feedback", page, message, navigator.userAgent));
+  if (error) throw new Error(error.hint === "rate_limit" ? "Terlalu banyak kiriman. Coba lagi beberapa menit lagi." : "Masukan gagal terkirim. Coba lagi.");
+}
+// Noise that says nothing about our code: cross-origin scripts (extensions) and a harmless browser warning.
+const ERROR_NOISE = /^Script error\.?$|ResizeObserver loop/;
+const sentErrors = new Set();
+// Fire and forget: at most 3 different errors per page load, never throws (it runs inside error handlers).
+export function reportError(err, page) {
+  const message = String(err?.message || err || "").trim().slice(0, 2000);
+  if (!isSaas || !message || ERROR_NOISE.test(message) || sentErrors.has(message) || sentErrors.size >= 3) return;
+  sentErrors.add(message);
+  supabase
+    .from("app_feedback")
+    .insert(feedbackRow("error", page, message, `${err?.stack || ""}\n${navigator.userAgent}`))
+    .then(() => {}, () => {});
+}
+
 // Owner-editable switches on the site row: { showcase } or { notify_email } (column grants in schema.sql).
 export async function updateSite(patch) {
   const { error } = await supabase.from("sites").update(patch).eq("id", mySite.id);
@@ -617,7 +643,7 @@ export const EMAIL_RE = /^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/;
 // Bump together with cvcms_version() in public/setup.sql whenever the SQL changes.
 export const SCHEMA_VERSION = 2;
 // SaaS: bump together with cvcms_saas_version() in supabase/saas/schema.sql.
-export const SAAS_SCHEMA_VERSION = 39;
+export const SAAS_SCHEMA_VERSION = 41;
 
 // "ready" | "setup" (missing or outdated SQL) | "credentials" (bad URL/key) | "error" (network etc.)
 export async function checkSetup() {

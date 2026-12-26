@@ -13,6 +13,7 @@ const pages = [
   { name: "admin-bukti-bayar", url: "/admin?peran=operator", menu: "Pembayaran", click: "Lihat bukti" },
   { name: "admin-ringkasan", url: "/admin?peran=operator", menu: "Ringkasan" },
   { name: "admin-ai", url: "/admin?peran=operator", menu: "Asisten AI" },
+  { name: "admin-masukan", url: "/admin?peran=operator", menu: "Masukan" },
   { name: "situs-developer", url: "/andi?tpl=developer" },
   { name: "situs-hr", url: "/andi?tpl=hr" },
   { name: "situs-dock", url: "/andi?tpl=videographer" },

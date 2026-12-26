@@ -2024,5 +2024,53 @@ update public.sites x set first_published_at = least(x.published_at, (select min
 insert into public.feature_flags (key, name, description, status) values
   ('templates-2027-01', 'Template Januari 2027', 'Layout baru dock bawah dan panel profil terbagi: Videografer, Pelatih Kebugaran, Penulis/Copywriter, Agen Properti.', 'testers')
 on conflict (key) do nothing;
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 39 $$;
+-- ---------- v41: beta feedback and browser errors from the dashboard (signed-in users send, only the operator reads) ----------
+create table if not exists public.app_feedback (
+  id bigint generated always as identity primary key,
+  kind text not null check (kind in ('feedback', 'error')),
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  site_id uuid references public.sites (id) on delete set null,
+  page text not null default '' check (char_length(page) <= 200),
+  message text not null check (char_length(btrim(message)) between 1 and 2000),
+  detail text not null default '' check (char_length(detail) <= 4000),
+  resolved boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists app_feedback_open_idx on public.app_feedback (resolved, created_at desc);
+alter table public.app_feedback enable row level security;
+revoke all on public.app_feedback from anon, authenticated;
+grant insert (kind, site_id, page, message, detail) on public.app_feedback to authenticated;
+drop policy if exists "users send feedback" on public.app_feedback;
+create policy "users send feedback" on public.app_feedback for insert to authenticated
+  with check (user_id = auth.uid() and not resolved
+    and (site_id is null or public.cvcms_owns_site(site_id) or public.cvcms_is_editor(site_id)));
+-- shortcut: one bucket for both kinds (10 per IP per 10 minutes, 30 per site per hour); the dashboard also sends
+-- at most 3 errors per page load. Resolved rows are never deleted: add a cleanup if the table grows past ~100k rows.
+drop trigger if exists app_feedback_rate_limit on public.app_feedback;
+create trigger app_feedback_rate_limit before insert on public.app_feedback
+  for each row execute function public.cvcms_rate_limit('feedback', '10', '30');
+
+create or replace function public.admin_feedback()
+returns table (id bigint, kind text, page text, message text, detail text, email text, slug text, created_at timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform public.cvcms_require_operator();
+  return query
+    select f.id, f.kind, f.page, f.message, f.detail, u.email::text, s.slug, f.created_at
+      from public.app_feedback f join auth.users u on u.id = f.user_id left join public.sites s on s.id = f.site_id
+     where not f.resolved
+     order by f.created_at desc
+     limit 300;
+end $$;
+-- An array, so the console can close every copy of one error at once.
+create or replace function public.admin_resolve_feedback(p_ids bigint[]) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.cvcms_require_operator();
+  update public.app_feedback set resolved = true where id = any (p_ids);
+end $$;
+revoke all on function public.admin_feedback(), public.admin_resolve_feedback(bigint[]) from public, anon;
+grant execute on function public.admin_feedback(), public.admin_resolve_feedback(bigint[]) to authenticated;
+
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 41 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

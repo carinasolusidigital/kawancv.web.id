@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
-import { acceptInvite, checkSetup, getMySite } from "../lib/content";
+import { acceptInvite, checkSetup, getMySite, reportError } from "../lib/content";
 import { DASHBOARD, isSaas } from "../lib/edition";
 import { CreateSite, EnvGuide, Login, SetupWizard } from "./dashboard/Auth";
 import Editor from "./dashboard/Editor";
@@ -39,6 +39,20 @@ export default function Dashboard() {
       : getMySite();
     if (invite) window.history.replaceState(null, "", DASHBOARD);
     load.then(setSite, (e) => setSiteErr(e.message));
+  }, [userId]);
+
+  // v41: browser errors of signed-in users go to the operator (tab Masukan), so beta bugs surface without a report.
+  useEffect(() => {
+    if (!isSaas || !userId) return;
+    const page = () => window.location.pathname + window.location.hash;
+    const onError = (e) => reportError(e.error || e.message, page());
+    const onRejection = (e) => reportError(e.reason, page());
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => {
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onRejection);
+    };
   }, [userId]);
 
   if (!supabase) return <EnvGuide />;

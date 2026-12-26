@@ -12,3 +12,12 @@ test("ask: Batal gives false, a prompt gives the typed text, and the dialog goes
   expect(await note).toBe("Dana belum masuk");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
+
+test("ask with rows gives a multi-line box", async () => {
+  const text = ask("Masukan?", { input: "", rows: 5, ok: "Kirim" });
+  const box = await screen.findByLabelText("Masukan?");
+  expect(box.tagName).toBe("TEXTAREA");
+  fireEvent.change(box, { target: { value: "baris 1\nbaris 2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
+  expect(await text).toBe("baris 1\nbaris 2");
+});

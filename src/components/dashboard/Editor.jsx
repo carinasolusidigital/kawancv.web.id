@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Form, Spinner } from "react-bootstrap";
 import { supabase } from "../../lib/supabase";
-import { AVATAR as Foto, countUnread, currentSite, getMySite, loadContent, publishSite, publishState, saveContent, updateSite, writePreview, getAgency, mySiteList, siteBrand, switchSite, siteFeatures, MEDIA_TYPES, featureOn } from "../../lib/content";
+import { AVATAR as Foto, countUnread, currentSite, getMySite, loadContent, publishSite, publishState, saveContent, sendFeedback, updateSite, writePreview, getAgency, mySiteList, siteBrand, switchSite, siteFeatures, MEDIA_TYPES, featureOn } from "../../lib/content";
 import { allowed, violations } from "../../lib/plans";
 import { DASHBOARD, isSaas, ROOT_DOMAIN } from "../../lib/edition";
 import { siteUrl } from "../../lib/tenant";
@@ -16,6 +16,7 @@ import { CvDocument, cvShowsPhoto, cvTemplates, getCvTemplate } from "../CvPage"
 import PreviewModal from "./PreviewModal";
 import ThemeMockup from "./ThemeMockup";
 import LookSettings from "./LookSettings";
+import { ask } from "./dialog";
 import Overview from "./Overview";
 import DatabaseSettings from "./DatabaseSettings";
 import DomainSettings from "./DomainSettings";
@@ -199,6 +200,17 @@ export default function Editor({ session, onAddSite }) {
     window.location.reload(); // every view (messages, stats, media) starts again from the new site
   };
   const section = sections.find((s) => s.id === active);
+  // v41: beta feedback, tagged with the menu it was sent from.
+  const feedback = async () => {
+    const text = await ask(`Ceritakan kendala, bug, atau ide Anda. Tim KawanCV membaca setiap masukan.\nDikirim dari menu: ${section.label}`, { input: "", rows: 5, ok: "Kirim" });
+    if (!text?.trim()) return;
+    try {
+      await sendFeedback(text, section.label);
+      setToast({ variant: "success", text: "Terima kasih, masukan Anda terkirim." });
+    } catch (e) {
+      setToast({ variant: "danger", text: e.message });
+    }
+  };
   const enMode = content.settings.bilingual && editLang === "en";
   const setSetting = (k, v) => set("settings", { ...content.settings, [k]: v });
   const cvUpload = content.settings.cvSource === "upload";
@@ -273,7 +285,12 @@ export default function Editor({ session, onAddSite }) {
           <span className="dash-user-email" title={session.user.email}>
             <i className="bi bi-person-check"></i> {session.user.email}
           </span>
-          <div className="d-flex gap-2">
+          <div className="d-flex flex-wrap gap-2">
+            {isSaas && (
+              <button type="button" className="side-btn side-feedback" onClick={feedback} title="Kirim masukan atau laporkan bug">
+                <i className="bi bi-chat-square-heart"></i> Kirim masukan
+              </button>
+            )}
             <a href={publicUrl} target="_blank" rel="noopener noreferrer" className="side-btn">
               <i className="bi bi-box-arrow-up-right"></i> Situs
             </a>

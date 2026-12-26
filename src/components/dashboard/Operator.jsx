@@ -5,7 +5,7 @@ import { REPORT_REASONS } from "../../lib/content";
 import { ROOT_DOMAIN } from "../../lib/edition";
 import { siteUrl } from "../../lib/tenant";
 import { fmtDate } from "./ui";
-import { AiTab, BusinessMetrics, Empty, FlagsTab, MethodsTab, PaymentsTab, PricesTab, RevenueTable, UsersTab } from "./OperatorConsole";
+import { AiTab, BusinessMetrics, Empty, FeedbackTab, FlagsTab, MethodsTab, PaymentsTab, PricesTab, RevenueTable, UsersTab } from "./OperatorConsole";
 import { catalogFrom, isForever, rupiah } from "../../lib/plans";
 import { ask } from "./dialog";
 
@@ -22,6 +22,7 @@ const SECTIONS = [
   { id: "features", group: "biz", label: "Fitur", icon: "bi-toggles", color: "#64748b", desc: "Rilis fitur bertahap: mati, penguji saja, lalu semua pengguna." },
   { id: "sites", group: "mod", label: "Akun & situs", icon: "bi-globe2", color: "#8b5cf6", desc: "Cari situs, lihat paketnya, nonaktifkan bila melanggar." },
   { id: "reports", group: "mod", label: "Laporan", icon: "bi-flag", color: "#ef4444", desc: "Laporan pengunjung tentang situs yang bermasalah." },
+  { id: "feedback", group: "mod", label: "Masukan", icon: "bi-chat-square-heart", color: "#14b8a6", desc: "Masukan pengguna dan error yang terjadi di browser mereka." },
   { id: "gallery", group: "mod", label: "Galeri", icon: "bi-images", color: "#ec4899", desc: "Situs yang minta tampil di galeri contoh halaman depan." },
 ];
 
@@ -30,6 +31,7 @@ export default function Operator() {
   const [q, setQ] = useState("");
   const [rows, setRows] = useState(null);
   const [reports, setReports] = useState(null);
+  const [feedback, setFeedback] = useState(null);
   const [gallery, setGallery] = useState(null);
   const [metrics, setMetrics] = useState(null);
   const [users, setUsers] = useState(null);
@@ -75,7 +77,7 @@ export default function Operator() {
   const load = useCallback(async (search = "") => {
     setErr("");
     try {
-      const [s, r, g, m, u, p, rv, c, pm, ps, ff, as] = await Promise.all([
+      const [s, r, g, m, u, p, rv, c, pm, ps, ff, as, fb] = await Promise.all([
         rpc("admin_sites", { p_search: search }), rpc("admin_reports"), rpc("admin_showcase"), rpc("admin_metrics"),
         rpc("admin_users", { p_search: "" }), rpc("admin_payments", { p_status: "" }), rpc("admin_revenue"),
         supabase.from("plan_catalog").select("*").then(({ data, error }) => { if (error) throw error; return data; }),
@@ -83,7 +85,9 @@ export default function Operator() {
         supabase.from("payment_settings").select("midtrans_enabled").maybeSingle().then(({ data }) => data),
         loadFlags(),
         supabase.from("ai_settings").select("provider,model").maybeSingle().then(({ data }) => data || {}),
+        rpc("admin_feedback"),
       ]);
+      setFeedback(fb);
       setAi(as);
       setFlags(ff);
       setMethods(pm);
@@ -121,7 +125,7 @@ export default function Operator() {
 
   const pending = payments?.filter((p) => p.method === "manual" && p.status === "pending" && p.proof_at).length || 0; // proofs to check
   const waiting = gallery?.filter((g) => !g.approved).length || 0;
-  const badge = { payments: pending, reports: reports?.length || 0, gallery: waiting };
+  const badge = { payments: pending, reports: reports?.length || 0, gallery: waiting, feedback: feedback?.length || 0 };
   const section = SECTIONS.find((s) => s.id === tab);
   const go = (id) => {
     setTab(id);
@@ -306,6 +310,7 @@ export default function Operator() {
       )}
       {methods && tab === "methods" && <MethodsTab rows={methods} save={saveMethod} remove={removeMethod} midtrans={midtrans} setMidtrans={switchMidtrans} />}
       {ai && tab === "ai" && <AiTab value={ai} save={saveAi} />}
+      {feedback && tab === "feedback" && <FeedbackTab rows={feedback} rpc={rpc} onChanged={() => rpc("admin_feedback").then(setFeedback)} />}
       {flags && tab === "features" && <FlagsTab rows={flags} rpc={rpc} onChanged={() => loadFlags().then(setFlags)} />}
       {plans && tab === "prices" && (
         <PricesTab rows={plans} rpc={rpc} onSaved={() => supabase.from("plan_catalog").select("*").then(({ data }) => data && setPlans(data))} />

@@ -185,6 +185,7 @@ Kode fitur sudah lengkap; tahap ini menguji semuanya di Supabase, Vercel, Midtra
 - [x] Daftar periksa beta (`docs/SAAS-SETUP.md` bagian 6) memuat langkah v36: Asisten AI, uji koneksi, saklar Midtrans
 - [ ] Pemilik produk menjalankan daftar periksa sampai semua tercentang (termasuk ganti kunci yang pernah tersalin dan reset kata sandi admin/tester)
 - [x] Metrik bisnis di Ringkasan admin (v37)
+- [x] Tombol "Kirim masukan" di dasbor dan catatan error browser pengguna yang masuk; keduanya dibaca di panel admin, menu Masukan (v41)
 - [ ] Undang 10–20 pengguna beta (mis. dari kampus atau komunitas pencari kerja), pantau metrik bagian 5 selama 2–4 minggu
 - [ ] Kumpulkan masukan, perbaiki bug yang ditemukan, putuskan harga final sebelum peluncuran publik
 

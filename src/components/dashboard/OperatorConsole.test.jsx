@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 // The app's confirm dialog (src/components/dashboard/dialog.jsx): press its main button.
 const confirmDialog = async (name = "Lanjutkan") => fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name }));
 
-import { AiTab, BusinessMetrics, FlagsTab, MethodsTab, PaymentsTab, PricesTab, UsersTab } from "./OperatorConsole";
+import { AiTab, BusinessMetrics, FeedbackTab, FlagsTab, MethodsTab, PaymentsTab, PricesTab, UsersTab } from "./OperatorConsole";
 import { aiAssist } from "../../lib/content";
 import { DEFAULT_PLANS, featuresOf } from "../../lib/plans";
 import templates from "../../data/templates";
@@ -289,4 +289,24 @@ test("business metrics: no data and a sample under the minimum get a neutral bad
   expect(tile("Konversi Trial")).toHaveTextContent("0%");
   expect(tile("Konversi Trial")).toHaveTextContent("Data masih sedikit"); // 3 ended trials: too few to say "below target"
   expect(tile("AI per situs")).toHaveTextContent("–");
+});
+
+test("FeedbackTab: feedback and errors apart; copies of one error grouped and closed together", async () => {
+  const at = "2026-12-27T08:00:00.000Z";
+  const rows = [
+    { id: 1, kind: "feedback", page: "Profil", message: "Tolong tambah kolom NIP", detail: "UA", email: "a@contoh.com", slug: "andi", created_at: at },
+    { id: 2, kind: "error", page: "/users", message: "x is undefined", detail: "stack", email: "a@contoh.com", slug: "andi", created_at: at },
+    { id: 3, kind: "error", page: "/users", message: "x is undefined", detail: "stack", email: "b@contoh.com", slug: "budi", created_at: at },
+  ];
+  const calls = [];
+  const onChanged = vi.fn();
+  render(<FeedbackTab rows={rows} rpc={async (n, a) => calls.push({ n, a })} onChanged={onChanged} />);
+  expect(screen.getByText("Tolong tambah kolom NIP")).toBeInTheDocument();
+  expect(screen.queryByText("x is undefined")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Error browser (2)" }));
+  expect(screen.getAllByText("x is undefined")).toHaveLength(1);
+  expect(screen.getByText("2× · 2 pengguna")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Tandai selesai \(2\)/ }));
+  await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
+  expect(calls).toEqual([{ n: "admin_resolve_feedback", a: { p_ids: [2, 3] } }]);
 });

@@ -1194,6 +1194,9 @@ body[data-preview] .reveal { opacity: 1; transform: none; }
   transition: background 0.2s;
 }
 .side-btn:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+/* v41: full row above Situs/Keluar in the side column; inline with them in the phone/tablet top bar. */
+@media (min-width: 992px) { .side-feedback { flex-basis: 100%; } }
+@media (max-width: 991px) { .dash-user .flex-wrap { flex-wrap: nowrap !important; } }
 
 /* Main */
 .dash-main { margin-left: 264px; padding: 32px 40px 120px; }
