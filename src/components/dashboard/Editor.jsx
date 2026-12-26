@@ -6,7 +6,7 @@ import { allowed, violations } from "../../lib/plans";
 import { DASHBOARD, isSaas, ROOT_DOMAIN } from "../../lib/edition";
 import { siteUrl } from "../../lib/tenant";
 import defaultContent from "../../data/defaultContent";
-import templates, { getTemplate, heroDims, heroLabels, heroSettings, resolveTemplate, templateGroups } from "../../data/templates";
+import templates, { getTemplate, heroDims, heroLabels, heroSettings, layoutLabels, resolveTemplate, templateGroups } from "../../data/templates";
 import socials, { getSocial, safeUrl } from "../../data/socials";
 import { labelFields, languageLevels, navGroups, presetGroups, sectionIds, sections, themePresets, timelineFields } from "./config";
 import { labelsEn } from "../../data/i18n";
@@ -341,7 +341,7 @@ export default function Editor({ session, onAddSite }) {
                         </div>
                         <p>{t.desc}</p>
                         <div className="template-tags">
-                          <span>{t.layout === "top" ? "Bilah navigasi atas" : "Sidebar"}</span>
+                          <span>{layoutLabels[t.layout]}</span>
                           <span>{heroLabels[t.hero]}</span>
                           <span>{t.font === "serif" ? "Serif" : t.font === "display" ? "Display" : "Sans"}</span>
                           <span>{t.labels.portfolio}</span>

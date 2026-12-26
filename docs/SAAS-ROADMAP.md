@@ -146,7 +146,7 @@ Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Claude API/Supabase sunggu
 - [x] Statistik lanjutan: klik Unduh CV dan klik email/WhatsApp (semua paket), sumber kunjungan (Pro)
 - [x] Galeri "Contoh situs" (Batch 2): opt-in pemilik + persetujuan operator, tampil di halaman pemasaran
 - [x] ~~Program referral~~ (Batch 2, saldo potongan di v17): dihapus di skema v18
-- [ ] Template baru setiap bulan (Desember 2026: Kecantikan/MUA, Konsultan/Freelancer, Teknisi/Otomotif, Perbankan/Customer Service; total 26)
+- [ ] Template baru setiap bulan (Desember 2026: Kecantikan/MUA, Konsultan/Freelancer, Teknisi/Otomotif, Perbankan/Customer Service. Januari 2027, skema v39: dua layout baru, **dock bawah** (Videografer & Editor, Pelatih Kebugaran) dan **panel profil terbagi** (Penulis & Copywriter, Agen Properti), dirilis lewat flag `templates-2027-01` di tab Fitur; total 30)
 
 ### Fase 4 — B2B & skala
 Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Supabase/Midtrans sungguhan). Keputusan: Institusi Rp2.500.000/thn untuk 300 situs, situs siswa dimiliki institusi (siswa jadi editor). Agensi Rp149.000/bln atau Rp1.490.000/thn, 10 situs, klien diundang lewat tautan.

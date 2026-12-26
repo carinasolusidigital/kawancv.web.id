@@ -470,7 +470,7 @@ export default function Home({ content, template, ui, lang }) {
             </div>
             {socialIcons}
           </div>
-          {template.hero === "split" && (
+          {(template.hero === "split" || template.layout === "dock" || template.layout === "panel") && ( // the new layouts are built around the photo
             <div className="hero-photo">
               <img src={profile.photo || AVATAR} alt={profile.name} />
             </div>

@@ -17,6 +17,7 @@ function Header({ content, template, ui, lang, onLang }) {
   const { profile, contact } = content;
   const L = template.labels;
   const isTop = template.layout === "top";
+  const icons = template.layout === "sidebar" || template.layout === "dock"; // top and panel menus are text only
   const [isNavOpen, setIsNavOpen] = useState(false);
   const [active, setActive] = useState("#hero");
   const [scrolled, setScrolled] = useState(false);
@@ -68,7 +69,7 @@ function Header({ content, template, ui, lang, onLang }) {
               setIsNavOpen(false);
             }}
           >
-            {!isTop && <i className={`bi ${l.icon}`}></i>} <span>{l.label}</span>
+            {icons && <i className={`bi ${l.icon}`} aria-hidden="true"></i>} <span>{l.label}</span>
           </a>
         </li>
       ))}
@@ -86,7 +87,7 @@ function Header({ content, template, ui, lang, onLang }) {
       {safeUrl(contact.blog) && (
         <li>
           <a href={safeUrl(contact.blog)} target="_blank" rel="noopener noreferrer" className="nav-link">
-            {!isTop && <i className="bi bi-globe"></i>} <span>Blog</span>
+            {icons && <i className="bi bi-globe" aria-hidden="true"></i>} <span>Blog</span>
             <i className="bi bi-box-arrow-up-right nav-ext"></i>
           </a>
         </li>
@@ -115,6 +116,30 @@ function Header({ content, template, ui, lang, onLang }) {
       <i className="bi bi-arrow-up-short"></i>
     </a>
   );
+
+  // Dock: one floating bar at the bottom holds every link (Home included), so no menu button or back-to-top.
+  if (template.layout === "dock") {
+    return (
+      <nav className="dock" aria-label="Navigasi utama">
+        <ul>{navItems}</ul>
+      </nav>
+    );
+  }
+
+  // Panel: the hero is the fixed left half (Home.jsx); the menu is a row of tabs over the scrolling right half.
+  if (template.layout === "panel") {
+    return (
+      <>
+        {/* No wrapping div: position sticky only holds inside its parent, which here is the whole page. */}
+        <header className="panelnav">
+          <nav aria-label="Navigasi utama">
+            <ul>{navItems}</ul>
+          </nav>
+        </header>
+        {backToTop}
+      </>
+    );
+  }
 
   if (isTop) {
     return (

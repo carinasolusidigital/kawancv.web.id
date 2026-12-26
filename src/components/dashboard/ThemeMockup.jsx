@@ -4,6 +4,9 @@ import { fonts, getTemplate, heroBgCss } from "../../data/templates";
 
 export default function ThemeMockup({ theme, profile, template = getTemplate() }) {
   const top = template.layout === "top";
+  const dock = template.layout === "dock";
+  const panel = template.layout === "panel";
+  const side = !top && !dock && !panel;
   const light = template.hero === "light";
   const split = template.hero === "split";
   const heroBg = heroBgCss(template.heroBg, template.heroDim, light ? "#f8fafc" : theme.sidebar) || (light
@@ -11,9 +14,14 @@ export default function ThemeMockup({ theme, profile, template = getTemplate() }
     : template.hero === "gradient" || split
       ? `radial-gradient(circle at 20% 25%, ${theme.accent}aa, transparent 50%), radial-gradient(circle at 85% 30%, ${theme.accent2}88, transparent 45%), ${theme.sidebar}`
       : `radial-gradient(circle at 85% 20%, ${theme.accent}66, transparent 50%), ${theme.sidebar}`);
-  const center = top && !split;
+  const center = (top && !split) || dock;
+  const photo = (
+    <span className="mockup-photo" style={{ boxShadow: `0 0 0 3px ${theme.accent}`, borderRadius: template.radius === 0 ? 0 : "50%" }}>
+      <img src={profile.photo || Foto} alt="" />
+    </span>
+  );
   return (
-    <div className={`mockup ${top ? "is-top" : ""}`} style={{ fontFamily: fonts[template.font] }}>
+    <div className={`mockup ${top ? "is-top" : ""} ${dock ? "is-dock" : ""} ${panel ? "is-panel" : ""}`} style={{ fontFamily: fonts[template.font] }}>
       {top && (
         <div className="mockup-topbar" style={{ background: light ? "#fff" : theme.sidebar, borderBottom: light ? "1px solid #e2e8f0" : 0 }}>
           <span className="mockup-avatar sm"><img src={profile.photo || Foto} alt="" /></span>
@@ -22,7 +30,7 @@ export default function ThemeMockup({ theme, profile, template = getTemplate() }
           </span>
         </div>
       )}
-      {!top && (
+      {side && (
       <div className="mockup-side" style={{ background: theme.sidebar }}>
         <span className="mockup-avatar" style={{ boxShadow: `0 0 0 3px ${theme.accent}55` }}>
           <img src={profile.photo || Foto} alt="" />
@@ -32,7 +40,8 @@ export default function ThemeMockup({ theme, profile, template = getTemplate() }
         ))}
       </div>
       )}
-      <div className={`mockup-hero ${split ? "is-split" : ""}`} style={{ background: heroBg, color: light ? "#0f172a" : "#fff" }}>
+      <div className={`mockup-hero ${split && !dock && !panel ? "is-split" : ""}`} style={{ background: heroBg, color: light ? "#0f172a" : "#fff" }}>
+        {(dock || panel) && photo}
         <div className="mockup-hero-text" style={{ textAlign: center ? "center" : "left", alignItems: center ? "center" : "flex-start" }}>
         <small style={{ color: light ? theme.accent : theme.accent2 }}>{template.eyebrow.toUpperCase()}</small>
         <strong>{profile.name}</strong>
@@ -44,15 +53,19 @@ export default function ThemeMockup({ theme, profile, template = getTemplate() }
         </span>
         <span className="mockup-btn" style={{ background: theme.accent, color: "#fff", borderRadius: Math.min(template.radius, 20) }}>{template.cta}</span>
         </div>
-        {split && (
-          <span
-            className="mockup-photo"
-            style={{ boxShadow: `0 0 0 3px ${theme.accent}`, borderRadius: template.radius === 0 ? 0 : "50%" }}
-          >
-            <img src={profile.photo || Foto} alt="" />
+        {split && !dock && !panel && photo}
+        {dock && (
+          <span className="mockup-dockbar" style={{ background: theme.sidebar }}>
+            <span style={{ background: theme.accent }}></span><span></span><span></span><span></span>
           </span>
         )}
       </div>
+      {panel && (
+        <div className="mockup-content">
+          <span className="mockup-tabs"><span style={{ background: theme.accent }}></span><span></span><span></span></span>
+          {[90, 70, 80, 55].map((w) => <span key={w} className="mockup-text" style={{ width: `${w}%` }}></span>)}
+        </div>
+      )}
     </div>
   );
 }

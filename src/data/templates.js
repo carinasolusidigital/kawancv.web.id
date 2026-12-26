@@ -411,15 +411,84 @@ const templates = [
     labels: { skills: "Kompetensi Layanan", tools: "Sistem & Aplikasi", experience: "Pengalaman", portfolio: "Pencapaian & Pelatihan", contact: "Hubungi Saya" },
     categories: ["Pelayanan", "Target", "Pelatihan", "Penghargaan"],
   }),
+  // January 2027: two new layouts. "dock": floating bottom navigation, one narrow column of cards.
+  // "panel": the profile stays fixed on the left half of the screen while the sections scroll on the right.
+  define({
+    id: "videographer",
+    flag: "templates-2027-01",
+    name: "Videografer & Editor",
+    icon: "bi-camera-reels",
+    desc: "Navigasi dock melayang di bawah, kartu profil di tengah, nuansa sinematik gelap.",
+    layout: "dock",
+    hero: "image",
+    font: "display",
+    radius: 20,
+    theme: { accent: "#ef4444", accent2: "#f59e0b", sidebar: "#0c0a09" },
+    eyebrow: "Di balik kamera,",
+    cta: "Tonton Karya",
+    labels: { skills: "Keahlian Produksi", tools: "Kamera & Software", experience: "Pengalaman Produksi", portfolio: "Showreel & Proyek", contact: "Diskusikan Proyek" },
+    categories: ["Iklan", "Dokumenter", "Pernikahan", "Konten Sosial"],
+  }),
+  define({
+    id: "fitness",
+    flag: "templates-2027-01",
+    name: "Pelatih Kebugaran",
+    icon: "bi-heart-pulse",
+    desc: "Navigasi dock di bawah, kartu-kartu tegas, hijau limau yang energik.",
+    layout: "dock",
+    hero: "gradient",
+    font: "display",
+    radius: 24,
+    theme: { accent: "#65a30d", accent2: "#06b6d4", sidebar: "#0f1a0a" },
+    eyebrow: "Siap berlatih? Saya",
+    cta: "Lihat Program",
+    labels: { skills: "Spesialisasi", tools: "Sertifikasi & Metode", experience: "Pengalaman Melatih", portfolio: "Program & Hasil Klien", contact: "Mulai Latihan" },
+    categories: ["Penurunan Berat", "Kekuatan", "Kelas Grup", "Online"],
+  }),
+  define({
+    id: "writer",
+    flag: "templates-2027-01",
+    name: "Penulis & Copywriter",
+    icon: "bi-pen",
+    desc: "Panel profil tetap di kiri, tulisan bergulir di kanan, judul serif bernuansa kertas.",
+    layout: "panel",
+    hero: "light",
+    font: "serif",
+    radius: 6,
+    theme: { accent: "#b45309", accent2: "#be123c", sidebar: "#1c1917" },
+    eyebrow: "Tulisan oleh",
+    cta: "Baca Tulisan",
+    labels: { about: "Tentang Penulis", tools: "Alat Menulis", experience: "Pengalaman Menulis", portfolio: "Tulisan Pilihan", contact: "Kirim Brief" },
+    categories: ["Artikel", "Copywriting", "Naskah", "Buku"],
+  }),
+  define({
+    id: "realestate",
+    flag: "templates-2027-01",
+    name: "Agen Properti",
+    icon: "bi-house-door",
+    desc: "Layar terbagi: panel profil tetap di kiri, listing dan testimoni di kanan, hijau zamrud dan emas.",
+    layout: "panel",
+    hero: "gradient",
+    font: "sans",
+    radius: 14,
+    theme: { accent: "#047857", accent2: "#ca8a04", sidebar: "#06201a" },
+    eyebrow: "Agen properti Anda,",
+    cta: "Lihat Listing",
+    labels: { skills: "Layanan", tools: "Area & Spesialisasi", experience: "Pengalaman", portfolio: "Listing & Transaksi", testimonials: "Kata Klien", contact: "Jadwalkan Survei" },
+    categories: ["Rumah", "Apartemen", "Ruko", "Tanah"],
+  }),
 ];
 
 // Category filter for the dashboard template picker.
 export const templateGroups = [
   { value: "tech", label: "Teknologi", ids: ["developer", "data", "itsupport", "engineering"] },
-  { value: "business", label: "Bisnis & Kantor", ids: ["marketing", "sales", "accounting", "hr", "admin", "pm", "logistics", "legal", "consultant", "banking"] },
-  { value: "creative", label: "Kreatif", ids: ["designer", "content", "photographer", "architect", "artist", "beauty"] },
-  { value: "service", label: "Layanan & Pendidikan", ids: ["education", "health", "culinary", "hospitality", "student", "technician"] },
+  { value: "business", label: "Bisnis & Kantor", ids: ["marketing", "sales", "accounting", "hr", "admin", "pm", "logistics", "legal", "consultant", "banking", "realestate"] },
+  { value: "creative", label: "Kreatif", ids: ["designer", "content", "photographer", "architect", "artist", "beauty", "videographer", "writer"] },
+  { value: "service", label: "Layanan & Pendidikan", ids: ["education", "health", "culinary", "hospitality", "student", "technician", "fitness"] },
 ];
+
+// What each layout is called in the template picker.
+export const layoutLabels = { sidebar: "Sidebar", top: "Bilah navigasi atas", dock: "Dock bawah", panel: "Panel profil terbagi" };
 
 export const heroLabels = { image: "Bagian pembuka pola", gradient: "Bagian pembuka gradasi", light: "Bagian pembuka terang", split: "Bagian pembuka + foto" };
 export const heroDims = [

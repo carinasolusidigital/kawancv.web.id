@@ -2018,5 +2018,11 @@ update public.sites x set first_published_at = least(x.published_at, (select min
  where x.first_published_at is null and x.published_at is not null;
 
 -- v38: admin_metrics counts fairer cohorts (see the function) and the sites live now.
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 38 $$;
+-- v39: the January 2027 templates (two new layouts: dock and panel) start with testers and the operator;
+-- the operator releases them to everyone in the admin panel's Fitur tab. Pro has every template; Starter/Lite
+-- lists in plan_catalog don't name them, so they are Pro-only until the operator ticks them there.
+insert into public.feature_flags (key, name, description, status) values
+  ('templates-2027-01', 'Template Januari 2027', 'Layout baru dock bawah dan panel profil terbagi: Videografer, Pelatih Kebugaran, Penulis/Copywriter, Agen Properti.', 'testers')
+on conflict (key) do nothing;
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 39 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

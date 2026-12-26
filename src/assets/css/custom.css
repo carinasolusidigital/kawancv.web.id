@@ -2025,3 +2025,107 @@ body[data-template="artist"] .timeline-period { color: color-mix(in srgb, var(--
   .stat-tile small, .stat-tile .badge { grid-column: 1 / -1; justify-self: start; margin-top: 6px; }
   .op .stat-grid { grid-template-columns: 1fr; }
 }
+
+/* ---------- Templates: dock layout (January 2027) ----------
+   No side or top bar: a floating pill at the bottom holds the menu. The hero is a centred profile card and the
+   sections are cards in one narrow column. */
+body[data-layout="dock"] #main { margin-left: 0; background: var(--surface-alt); }
+body[data-layout="dock"] #hero.hero { min-height: auto; padding: 80px 0 72px; }
+body[data-layout="dock"] .hero-scroll { display: none; }
+body[data-layout="dock"] .hero-container { display: flex; flex-direction: column; align-items: center; text-align: center; max-width: 760px; }
+body[data-layout="dock"] .hero-photo { order: -1; width: 148px; margin-bottom: 28px; }
+body[data-layout="dock"] .hero-photo::before { inset: -8px; }
+body[data-layout="dock"] .hero-photo img { border-width: 4px; }
+body[data-layout="dock"] #hero h1 { font-size: clamp(36px, 6vw, 58px); }
+body[data-layout="dock"] .hero-lead { margin-left: auto; margin-right: auto; }
+body[data-layout="dock"] .hero-actions, body[data-layout="dock"] .social-row { justify-content: center; }
+body[data-layout="dock"] #main > section { padding: 14px 0; background: transparent; }
+body[data-layout="dock"] #main > section:first-of-type { padding-top: 40px; }
+body[data-layout="dock"] #main > section > .container {
+  max-width: 880px; padding: 44px 40px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: calc(var(--radius) + 8px); box-shadow: var(--shadow);
+}
+body[data-layout="dock"] .contact-form { box-shadow: none; }
+body[data-layout="dock"] .site-footer { border-top: 0; padding-bottom: 112px; } /* clear of the dock */
+@media (max-width: 575px) {
+  body[data-layout="dock"] #hero.hero { padding: 56px 0 48px; }
+  body[data-layout="dock"] #main > section > .container { padding: 28px 20px; margin-inline: 12px; width: auto; }
+}
+.dock {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 997;
+  max-width: calc(100vw - 24px); padding: 6px; border-radius: 999px;
+  background: color-mix(in srgb, var(--sidebar) 90%, transparent); backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
+}
+.dock ul { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; }
+.dock ul::-webkit-scrollbar { display: none; }
+.dock .nav-link {
+  display: flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 999px; white-space: nowrap;
+  color: rgba(255, 255, 255, 0.75); font-size: 13.5px; font-weight: 600; transition: background 0.25s, color 0.25s;
+}
+.dock .nav-link i { font-size: 16px; }
+.dock .nav-link:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+.dock .nav-link.active { color: #fff; background: var(--accent); }
+.dock .nav-ext { display: none; }
+.dock .lang-switch-item { display: flex; align-items: center; padding: 0 4px; }
+@media (max-width: 767px) {
+  /* Icons only; the label stays for screen readers. */
+  .dock .nav-link { padding: 11px 13px; }
+  .dock .nav-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+
+/* ---------- Templates: panel layout (January 2027) ----------
+   Wide screens: the hero is the fixed left 40% of the screen (photo, name, buttons) and the sections scroll on the
+   right under a row of text tabs. Narrow screens: the hero comes first and the tabs stick to the top. */
+body[data-layout="panel"] { scroll-padding-top: 64px; }
+body[data-layout="panel"] #main { margin-left: 0; }
+body[data-layout="panel"] #hero.hero { min-height: auto; padding: 56px 0; }
+body[data-layout="panel"] .hero-scroll { display: none; }
+body[data-layout="panel"] .hero-container { display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
+body[data-layout="panel"] .hero-photo { order: -1; justify-self: auto; width: 120px; margin: 0 0 26px 8px; }
+body[data-layout="panel"] .hero-photo::before { inset: -7px; }
+body[data-layout="panel"] .hero-photo img { border-width: 4px; }
+body[data-layout="panel"] #hero h1 { font-size: clamp(34px, 4vw, 54px); }
+body[data-layout="panel"] .hero-lead { margin-left: 0; }
+body[data-layout="panel"] .hero-actions, body[data-layout="panel"] .social-row { justify-content: flex-start; }
+.panelnav {
+  position: sticky; top: 0; z-index: 997; border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(12px);
+}
+.panelnav ul { display: flex; gap: 4px; margin: 0; padding: 0 16px; list-style: none; overflow-x: auto; scrollbar-width: none; }
+.panelnav ul::-webkit-scrollbar { display: none; }
+.panelnav .nav-link {
+  display: block; padding: 18px 12px 16px; white-space: nowrap; color: var(--muted); font-size: 14px; font-weight: 600;
+  border-bottom: 2px solid transparent; transition: color 0.25s, border-color 0.25s;
+}
+.panelnav .nav-link:hover { color: var(--ink); }
+.panelnav .nav-link.active { color: var(--accent); border-bottom-color: var(--accent); }
+.panelnav .nav-ext { font-size: 10px; margin-left: 2px; }
+.panelnav .lang-switch-item { display: flex; align-items: center; margin-left: auto; padding-left: 8px; }
+.panelnav .lang-switch { background: var(--surface-alt); }
+.panelnav .lang-switch button:not(.active) { color: var(--ink); }
+@media (min-width: 1200px) {
+  body[data-layout="panel"] #hero.hero { position: fixed; top: 0; bottom: 0; left: 0; z-index: 1; width: 40vw; padding: 48px 0; overflow-y: auto; }
+  body[data-layout="panel"] #hero .hero-container { max-width: none; padding: 0 56px; margin: auto 0; }
+  body[data-layout="panel"] #main, body[data-layout="panel"] .panelnav { margin-left: 40vw; }
+  body[data-layout="panel"] .panelnav ul { padding: 0 40px; }
+  body[data-layout="panel"] #main .container { max-width: 980px; padding-inline: 48px; }
+}
+/* Template picker previews of the January 2027 layouts. */
+.mockup.is-dock .mockup-hero { position: relative; align-items: center; justify-content: flex-start; padding-top: 16px; }
+.mockup.is-dock .mockup-photo, .mockup.is-panel .mockup-photo { width: 34px; height: 34px; margin-bottom: 6px; }
+.mockup-dockbar { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 5px; padding: 5px 7px; border-radius: 999px; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.3); }
+.mockup-dockbar span { width: 14px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.3); }
+.mockup.is-panel .mockup-hero { flex: 0 0 46%; padding: 14px; }
+.mockup.is-panel .mockup-hero strong { font-size: 15px; }
+.mockup-content { flex: 1; display: flex; flex-direction: column; gap: 9px; padding: 12px 14px; background: #fff; }
+.mockup-tabs { display: flex; gap: 6px; padding-bottom: 8px; margin-bottom: 4px; border-bottom: 1px solid #e2e8f0; }
+.mockup-tabs span { width: 20px; height: 6px; border-radius: 3px; background: #e2e8f0; }
+.mockup-text { height: 7px; border-radius: 4px; background: #eef2f7; }
+/* Small preview cards: the dock bar stands for the menu (the button would sit under it); the panel half keeps photo, name and button. */
+.mockup.is-dock .mockup-btn { display: none; }
+.mockup.is-dock .mockup-role { margin-bottom: 0; }
+.mockup.is-panel .mockup-hero { justify-content: center; gap: 2px; overflow: hidden; }
+.mockup.is-panel .mockup-role { display: none; }
+.template-card .mockup.is-panel .mockup-photo, .template-card .mockup.is-dock .mockup-photo { width: 28px; height: 28px; margin-bottom: 4px; }
+.mockup.is-panel .mockup-btn { margin-top: 6px; align-self: flex-start; }
