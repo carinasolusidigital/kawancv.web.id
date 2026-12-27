@@ -262,9 +262,16 @@ export function FeedbackTab({ rows, rpc, onChanged }) {
               <pre className="mb-0 mt-1" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{g.detail}</pre>
             </details>
           )}
-          <Button size="sm" variant="light" className="mt-2" disabled={busy === g.id} onClick={() => resolve(g)}>
-            <i className="bi bi-check2"></i> Tandai selesai{g.ids.length > 1 ? ` (${g.ids.length})` : ""}
-          </Button>
+          <div className="d-flex flex-wrap gap-2 mt-2">
+            {kind === "feedback" && (
+              <a className="btn btn-sm btn-outline-primary" href={`mailto:${g.email}?subject=${encodeURIComponent("Masukan Anda untuk KawanCV")}&body=${encodeURIComponent(`\n\n> ${g.message.replace(/\n/g, "\n> ")}`)}`}>
+                <i className="bi bi-reply"></i> Balas lewat email
+              </a>
+            )}
+            <Button size="sm" variant="light" disabled={busy === g.id} onClick={() => resolve(g)}>
+              <i className="bi bi-check2"></i> Tandai selesai{g.ids.length > 1 ? ` (${g.ids.length})` : ""}
+            </Button>
+          </div>
         </div>
       ))}
       {rows.length === 300 && <p className="small text-muted">Menampilkan 300 terbaru. Tandai yang sudah ditangani agar yang lama muncul.</p>}

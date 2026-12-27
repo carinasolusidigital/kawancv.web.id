@@ -21,6 +21,8 @@ test("errors: noise skipped, each message once, at most 3 per page load, never t
   reportError(new Error("Script error."), "/users");
   reportError("ResizeObserver loop completed with undelivered notifications.", "/users");
   reportError(undefined, "/users");
+  reportError(new TypeError("Failed to fetch"), "/users");
+  reportError(new DOMException("signal timed out", "TimeoutError"), "/users");
   expect(inserts).toHaveLength(0);
   const e = new Error("x is undefined");
   reportError(e, "/users#theme");

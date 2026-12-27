@@ -302,6 +302,7 @@ test("FeedbackTab: feedback and errors apart; copies of one error grouped and cl
   const onChanged = vi.fn();
   render(<FeedbackTab rows={rows} rpc={async (n, a) => calls.push({ n, a })} onChanged={onChanged} />);
   expect(screen.getByText("Tolong tambah kolom NIP")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Balas lewat email/ }).getAttribute("href")).toMatch(/^mailto:a@contoh\.com\?subject=/);
   expect(screen.queryByText("x is undefined")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Error browser (2)" }));
   expect(screen.getAllByText("x is undefined")).toHaveLength(1);

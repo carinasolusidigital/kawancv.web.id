@@ -16,21 +16,25 @@ export function ask(text, { input, rows, alert = false, ok = alert ? "OK" : "Lan
   });
 }
 
+const MAX_TEXT = 2000; // app_feedback.message limit
+
 function Ask({ text, input, rows, alert, ok, done }) {
   const [show, setShow] = useState(true);
   const [value, setValue] = useState(input ?? "");
   const close = (v) => (setShow(false), done(v));
   const cancel = () => close(input === undefined ? false : null);
   return (
-    <Modal show={show} onHide={alert ? () => close(true) : cancel} centered>
+    // Multi-line text takes effort: a tap outside must not throw it away (Batal and Esc still close).
+    <Modal show={show} onHide={alert ? () => close(true) : cancel} backdrop={rows ? "static" : true} centered>
       <Form onSubmit={(e) => (e.preventDefault(), close(input === undefined ? true : value))}>
         <Modal.Body>
           <p className="mb-0" style={{ whiteSpace: "pre-line" }}>{text}</p>
-          {input !== undefined && <Form.Control className="mt-3" as={rows ? "textarea" : "input"} rows={rows} maxLength={rows ? 2000 : undefined} value={value} onChange={(e) => setValue(e.target.value)} aria-label={text} autoFocus />}
+          {input !== undefined && <Form.Control className="mt-3" as={rows ? "textarea" : "input"} rows={rows} maxLength={rows ? MAX_TEXT : undefined} value={value} onChange={(e) => setValue(e.target.value)} aria-label={text} autoFocus />}
+          {rows && <div className="small text-muted text-end mt-1">{value.length}/{MAX_TEXT}</div>}
         </Modal.Body>
         <Modal.Footer>
           {!alert && <Button variant="light" onClick={cancel}>Batal</Button>}
-          <Button type="submit" variant="primary" autoFocus={input === undefined}>{ok}</Button>
+          <Button type="submit" variant="primary" autoFocus={input === undefined} disabled={!!rows && !value.trim()}>{ok}</Button>
         </Modal.Footer>
       </Form>
     </Modal>

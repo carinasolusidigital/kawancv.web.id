@@ -7,6 +7,8 @@ let mySite = null;
 const inserted = [];
 let draft = null;
 const rpcs = [];
+const feedbackRows = [];
+let feedbackError = null;
 vi.mock("../lib/supabase", () => {
   const ok = (data) => Promise.resolve({ data, error: null });
   const sitesQuery = () => {
@@ -37,7 +39,7 @@ vi.mock("../lib/supabase", () => {
   };
   return {
     supabase: {
-      from: (t) => (t === "sites" ? sitesQuery() : anyQuery()),
+      from: (t) => (t === "sites" ? sitesQuery() : t === "app_feedback" ? { insert: (row) => (feedbackRows.push(row), Promise.resolve({ error: feedbackError })) } : anyQuery()),
       rpc: (name, args) => {
         rpcs.push(name);
         if (name === "cvcms_saas_version") return ok(41);
@@ -140,4 +142,24 @@ test("trial over: the dashboard says the site is offline; on Pro the domain form
   expect(screen.getByRole("button", { name: /Hubungkan/ })).toBeDisabled(); // v29: .my.id only
   fireEvent.change(domain, { target: { value: "andipratama.my.id" } });
   expect(screen.getByRole("button", { name: /Hubungkan/ })).toBeEnabled();
+});
+
+test("Kirim masukan: empty can't be sent; a failed send reopens the dialog with the text kept", async () => {
+  window.scrollTo = vi.fn();
+  render(<Dashboard />); // the site from the test above: straight to the editor
+  fireEvent.click(await screen.findByRole("button", { name: /Kirim masukan/ }));
+  const box = await screen.findByRole("textbox", { name: /Ceritakan kendala/ });
+  expect(screen.getByRole("button", { name: "Kirim" })).toBeDisabled();
+  feedbackError = { hint: "rate_limit" };
+  fireEvent.change(box, { target: { value: "Pratinjau tidak muncul di HP" } });
+  expect(screen.getByText("28/2000")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
+  const again = await screen.findByRole("button", { name: "Kirim ulang" });
+  expect(screen.getByText(/Terlalu banyak kiriman/)).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: /Ceritakan kendala/ })).toHaveValue("Pratinjau tidak muncul di HP");
+  feedbackError = null;
+  fireEvent.click(again);
+  expect(await screen.findByText("Terima kasih, masukan Anda terkirim.")).toBeInTheDocument();
+  expect(feedbackRows).toHaveLength(2);
+  expect(feedbackRows[1]).toMatchObject({ kind: "feedback", message: "Pratinjau tidak muncul di HP", site_id: "site-1" });
 });

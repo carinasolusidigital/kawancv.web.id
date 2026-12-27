@@ -208,8 +208,9 @@ export async function sendFeedback(message, page) {
   const { error } = await supabase.from("app_feedback").insert(feedbackRow("feedback", page, message, navigator.userAgent));
   if (error) throw new Error(error.hint === "rate_limit" ? "Terlalu banyak kiriman. Coba lagi beberapa menit lagi." : "Masukan gagal terkirim. Coba lagi.");
 }
-// Noise that says nothing about our code: cross-origin scripts (extensions) and a harmless browser warning.
-const ERROR_NOISE = /^Script error\.?$|ResizeObserver loop/;
+// Noise that says nothing about our code: cross-origin scripts (extensions), a harmless browser warning,
+// and a dropped connection or timeout (the report would mostly fail too, and it isn't a bug).
+const ERROR_NOISE = /^Script error\.?$|ResizeObserver loop|^Failed to fetch$|^Load failed$|^NetworkError when attempting|signal timed out|aborted/i;
 const sentErrors = new Set();
 // Fire and forget: at most 3 different errors per page load, never throws (it runs inside error handlers).
 export function reportError(err, page) {

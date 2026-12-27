@@ -201,14 +201,21 @@ export default function Editor({ session, onAddSite }) {
   };
   const section = sections.find((s) => s.id === active);
   // v41: beta feedback, tagged with the menu it was sent from.
+  // A failed send reopens the dialog with the text kept, so nothing typed is lost.
   const feedback = async () => {
-    const text = await ask(`Ceritakan kendala, bug, atau ide Anda. Tim KawanCV membaca setiap masukan.\nDikirim dari menu: ${section.label}`, { input: "", rows: 5, ok: "Kirim" });
-    if (!text?.trim()) return;
-    try {
-      await sendFeedback(text, section.label);
-      setToast({ variant: "success", text: "Terima kasih, masukan Anda terkirim." });
-    } catch (e) {
-      setToast({ variant: "danger", text: e.message });
+    const intro = `Ceritakan kendala, bug, atau ide Anda. Tim KawanCV membaca setiap masukan dan membalas ke ${session.user.email} bila perlu.\nDikirim dari menu: ${section.label}`;
+    let text = "";
+    let failed = "";
+    for (;;) {
+      text = await ask(failed ? `${intro}\n\n⚠ ${failed}` : intro, { input: text, rows: 5, ok: failed ? "Kirim ulang" : "Kirim" });
+      if (!text?.trim()) return;
+      try {
+        await sendFeedback(text, section.label);
+        setToast({ variant: "success", text: "Terima kasih, masukan Anda terkirim." });
+        return;
+      } catch (e) {
+        failed = e.message;
+      }
     }
   };
   const enMode = content.settings.bilingual && editLang === "en";
