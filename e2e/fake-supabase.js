@@ -1,5 +1,5 @@
 // Visual tests only: a fake Supabase client, so every page renders the same data without a backend.
-// URL switches: ?keluar (signed out), ?baru (no site yet), ?pesan (3 unread messages), ?peran=operator (admin), ?tpl= / ?cvt= (public site and CV template).
+// URL switches: ?keluar (signed out), ?baru (no site yet), ?pesan (3 unread messages), ?surat (a package with letters, one saved), ?peran=operator (admin), ?tpl= / ?cvt= (public site and CV template).
 import defaultContent from "../src/data/defaultContent";
 
 const now = "2026-12-01T08:15:00.000Z";
@@ -27,12 +27,21 @@ const rows = {
   ],
 };
 
+const letter = {
+  id: 1, title: "Staf Administrasi – PT Maju Bersama", updated_at: now,
+  data: {
+    company: "PT Maju Bersama", position: "Staf Administrasi", recipient: "HRD Manager", address: "Jl. Asia Afrika No. 8, Bandung", city: "Bandung", date: "2026-12-24",
+    body: "Dengan hormat,\n\nMelalui surat ini, saya bermaksud mengajukan lamaran pekerjaan untuk posisi Staf Administrasi di PT Maju Bersama.\n\nSaya memiliki pengalaman sebagai Admin Kantor di CV Sentosa (2022–2025). Keahlian yang saya kuasai antara lain Excel, pengarsipan, dan korespondensi.\n\nBesar harapan saya untuk dapat mengikuti tahap seleksi berikutnya. Atas perhatian Bapak/Ibu, saya ucapkan terima kasih.",
+  },
+};
+
 // Every call returns a promise that also has .abortSignal(), like the real query builder.
 const ok = (data) => Object.assign(Promise.resolve({ data, error: null, count: Array.isArray(data) ? data.length : 0 }), { abortSignal() { return this; } });
 
 function query(table) {
   const data = table === "sites" ? (params().has("baru") ? [] : [site])
     : table === "site_messages" && params().has("pesan") ? [1, 2, 3].map((i) => ({ id: `m${i}`, site_id: site.id, name: `Pengirim ${i}`, email: `p${i}@contoh.com`, message: "Halo, saya tertarik bekerja sama.", read: false, created_at: now }))
+    : table === "site_letters" && params().has("surat") ? [letter]
     : table === "feature_flags" ? [{ key: "templates-2026-12", name: "Templat Desember 2026", description: "4 templat baru.", status: "all" }]
     : [];
   const q = new Proxy({}, { get: (_, p) => {
@@ -48,9 +57,9 @@ function rpc(name) {
   if (name === "get_public_site") {
     return ok([{ id: site.id, data: { ...defaultContent, template: u.get("tpl") || defaultContent.template, settings: { ...defaultContent.settings, cvTemplate: u.get("cvt") || "ats" } } }]);
   }
-  if (name === "cvcms_saas_version") return ok(41);
+  if (name === "cvcms_saas_version") return ok(42);
   if (name === "my_role") return ok(u.get("peran") || "");
-  if (name === "site_plan") return ok([{ package: "pro", lifetime: true, credit: 249000, features: null }]);
+  if (name === "site_plan") return ok([{ package: "pro", lifetime: true, credit: 249000, features: u.has("surat") ? { letters: true } : null }]);
   return ok(rows[name] ?? (name.startsWith("admin_") || name.startsWith("list_") ? [] : null));
 }
 

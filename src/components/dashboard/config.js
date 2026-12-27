@@ -69,6 +69,7 @@ export const sections = [
   { id: "theme", group: "look", label: "Warna & Huruf", icon: "bi-palette", color: "#f97316", desc: "Palet warna, warna utama dan kedua, serta jenis huruf templat yang Anda pakai." },
   { id: "layout", group: "look", label: "Susunan Bagian", icon: "bi-layers", color: "#22c55e", desc: "Urutan bagian di situs dan bagian yang disembunyikan." },
   { id: "cv", group: "cv", label: "CV (PDF)", icon: "bi-file-earmark-person", color: "#0891b2", desc: "CV bawaan atau PDF unggahan, templat CV, dan foto." },
+  ...(isSaas ? [{ id: "letters", group: "cv", label: "Surat Lamaran", icon: "bi-envelope-paper", color: "#7c3aed", desc: "Surat lamaran kerja dari profil Anda: isi perusahaan dan posisi, edit isinya, lalu cetak atau simpan PDF." }] : []),
   { id: "features", group: "cv", label: "Fitur Situs", icon: "bi-toggles", color: "#a855f7", desc: "Tombol Unduh CV, formulir kontak, dan dua bahasa." },
   ...(isSaas ? [{ id: "ai", group: "content", label: "Asisten AI", icon: "bi-stars", color: "#d946ef", desc: "Impor CV dari PDF, perbaiki teks, terjemahkan, dan periksa kata kunci ATS." }] : []),
   // SaaS only: plan and payment, free address and own domain, team (Agency), the account (delete).

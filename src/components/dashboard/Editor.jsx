@@ -16,6 +16,7 @@ import { CvDocument, cvShowsPhoto, cvTemplates, getCvTemplate } from "../CvPage"
 import PreviewModal from "./PreviewModal";
 import ThemeMockup from "./ThemeMockup";
 import LookSettings from "./LookSettings";
+import LetterSettings from "./LetterSettings";
 import { ask } from "./dialog";
 import Overview from "./Overview";
 import DatabaseSettings from "./DatabaseSettings";
@@ -839,6 +840,7 @@ export default function Editor({ session, onAddSite }) {
 
           {active === "clients" && owner && <ClientsSettings agency={agency} notify={(variant, text) => setToast({ variant, text })} go={go} onOpen={pickSite} />}
 
+          {active === "letters" && <LetterSettings content={content} publicUrl={publicUrl} notify={(variant, text) => setToast({ variant, text })} go={go} />}
           {active === "ai" && <AiAssistant content={content} setContent={setContent} notify={(variant, text) => setToast({ variant, text })} go={go} />}
 
           {active === "plan" && <BillingSettings notify={(variant, text) => setToast({ variant, text })} onChange={setSite} />}

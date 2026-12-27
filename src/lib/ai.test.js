@@ -182,3 +182,20 @@ test("connection test: operators only, no quota, tries the unsaved choice and sh
     new URL(url).pathname === "/auth/v1/user" ? { ok: true, status: 200, json: async () => ({ id: "u1", app_metadata: { role: "operator" } }) } : { ok: true, status: 200, json: async () => [] });
   expect(nokey.json.error).toContain("API key Gemini belum diisi");
 });
+
+test("letter (v42): Trial is refused before the quota; a paid package gets a body written from the CV only", async () => {
+  const trial = world({ site: { id: "s1", status: "active", plan: "free", pro_until: null } });
+  const t = await trial.run({ task: "letter", company: "PT Maju", position: "Staf IT", cv: "Andi — Developer" });
+  expect(t.status).toBe(403);
+  expect(trial.state.takes).toEqual([]);
+  const w = world({ out: { body: "Dengan hormat,\n\nSaya ..." } });
+  expect((await w.run({ task: "letter", company: "PT Maju", position: "", cv: "x" })).status).toBe(400);
+  expect((await w.run({ task: "letter", company: "PT Maju", position: "Staf IT", cv: "Tools: " })).status).toBe(400); // an empty profile
+  expect(w.state.takes).toEqual([]);
+  const r = await w.run({ task: "letter", company: "PT Maju", position: "Staf IT", recipient: "HRD", cv: "Andi — Developer" });
+  expect(r).toEqual({ status: 200, json: { body: "Dengan hormat,\n\nSaya ..." } });
+  const text = w.state.calls[0].req.messages[0].content[0].text;
+  expect(text).toContain("posisi Staf IT di PT Maju, ditujukan kepada HRD");
+  expect(text).toContain("<cv>\nAndi — Developer\n</cv>");
+  expect(text).toContain("Jangan menambah fakta");
+});

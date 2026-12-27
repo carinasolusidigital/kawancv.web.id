@@ -146,6 +146,7 @@ Batch 1 dan 2 ✅ selesai di kode (belum diuji dengan Claude API/Supabase sunggu
 - [x] Statistik lanjutan: klik Unduh CV dan klik email/WhatsApp (semua paket), sumber kunjungan (Pro)
 - [x] Galeri "Contoh situs" (Batch 2): opt-in pemilik + persetujuan operator, tampil di halaman pemasaran
 - [x] ~~Program referral~~ (Batch 2, saldo potongan di v17): dihapus di skema v18
+- [x] Surat lamaran (skema v42, paket Starter ke atas): isi perusahaan, tujuan, tanggal, dan posisi; isi surat disusun dari profil atau ditulis AI (1 kuota), tetap bisa diedit, disimpan hingga 20 per situs, dicetak atau disimpan PDF
 - [ ] Template baru setiap bulan (Desember 2026: Kecantikan/MUA, Konsultan/Freelancer, Teknisi/Otomotif, Perbankan/Customer Service. Januari 2027, skema v39: dua layout baru, **dock bawah** (Videografer & Editor, Pelatih Kebugaran) dan **panel profil terbagi** (Penulis & Copywriter, Agen Properti), dirilis lewat flag `templates-2027-01` di tab Fitur; total 30)
 
 ### Fase 4 — B2B & skala

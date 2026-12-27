@@ -371,6 +371,26 @@ export async function deleteCv(id) {
   if (error) throw error;
 }
 
+// v42: cover letters, saved per site (table site_letters, at most 20; packages with feature "letters").
+export async function listLetters() {
+  const { data, error } = await supabase.from("site_letters").select("id,title,data,updated_at").eq("site_id", mySite.id).order("updated_at", { ascending: false });
+  if (error) throw error;
+  return data;
+}
+// Returns the letter's id (new or the same).
+export async function saveLetter(id, title, data) {
+  const row = { title: title.trim().slice(0, 120) || "Surat lamaran", data };
+  const { data: saved, error } = id
+    ? await supabase.from("site_letters").update({ ...row, updated_at: new Date().toISOString() }).eq("id", id).select("id").single()
+    : await supabase.from("site_letters").insert({ ...row, site_id: mySite.id }).select("id").single();
+  if (error) throw new Error(error.code === "42501" ? (id ? "Paket Anda tidak termasuk surat lamaran." : "Batas 20 surat tersimpan tercapai, atau paket Anda tidak termasuk surat lamaran.") : error.code === "23514" ? "Surat terlalu panjang." : error.message);
+  return saved.id;
+}
+export async function deleteLetter(id) {
+  const { error } = await supabase.from("site_letters").delete().eq("id", id);
+  if (error) throw error;
+}
+
 export async function listPayments() {
   const { data, error } = await supabase
     .from("payments")
@@ -644,7 +664,7 @@ export const EMAIL_RE = /^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/;
 // Bump together with cvcms_version() in public/setup.sql whenever the SQL changes.
 export const SCHEMA_VERSION = 2;
 // SaaS: bump together with cvcms_saas_version() in supabase/saas/schema.sql.
-export const SAAS_SCHEMA_VERSION = 41;
+export const SAAS_SCHEMA_VERSION = 42;
 
 // "ready" | "setup" (missing or outdated SQL) | "credentials" (bad URL/key) | "error" (network etc.)
 export async function checkSetup() {

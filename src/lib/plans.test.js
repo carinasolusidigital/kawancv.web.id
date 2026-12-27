@@ -58,7 +58,8 @@ test("plan catalog seeds in the SQL match the JS defaults; rows override them", 
   expect(sql).toContain(`values ('starter', 'pro', '${D.starter.name}', '${D.starter.description}', ${D.starter.price}, null, true, ${D.starter.sort},`);
   expect(sql).toContain(`'trial'), public.cvcms_trial_features()), 6)`); // v27 sold it for 6 months; v31 makes it 3
   for (const id of ["lite", "pro"]) expect(sql).toContain(`set sort = ${D[id].sort} where kind = 'pro' and lower(btrim(name)) = '${id}'`);
-  expect(D.starter.features).toEqual({ ...D.trial.features, ai_quota: 3 }); // Starter = the basic features, public; v34: AI 3 vs Trial's 1
+  expect(D.starter.features).toEqual({ ...D.trial.features, ai_quota: 3, letters: true }); // Starter = the basic features, public; v34: AI 3 vs Trial's 1; v42: + letters
+  expect(sql).toContain(`update public.plan_catalog set features = features || '{"letters": true}' where kind <> 'trial';`); // v42: every paid package
   // v34: AI quota per month: Trial 1, Starter 3, Lite 6, Pro 10; the migration sets the same numbers
   expect([D.trial, D.starter, D.lite, D.pro].map((p) => [p.features.ai_quota, p.features.ai_per || "month"])).toEqual([[1, "month"], [3, "month"], [6, "month"], [10, "month"]]);
   for (const [n, q] of [["starter", 3], ["lite", 6], ["pro", 10]]) expect(sql).toContain(`'{"ai_quota": ${q}, "ai_per": "month"}' where kind = 'pro' and lower(btrim(name)) = '${n}'`);
@@ -128,7 +129,7 @@ test("a card lists only what it adds to the package it covers", () => {
   const plus = (p, b) => featureLines(p.features, { sites: p.max_sites, templates: 22, cvTemplates: 9 }, { features: b.features, sites: b.max_sites });
   expect(plus(agency, pro)).toEqual(["Hingga 10 situs dalam satu akun", "Undang pemilik situs sebagai editor", "Penyimpanan 5 GB", "Asisten AI 30 kali per hari", "Buat banyak situs sekaligus dari CSV"]);
   expect(plus(institution, agency)).toEqual(["Hingga 300 situs dalam satu akun"]);
-  expect(plus(lite, starter)).toEqual(featureLines(lite.features, { templates: 22, cvTemplates: 9 })); // differs from Starter in every line
+  expect(plus(lite, starter)).toEqual(featureLines(lite.features, { templates: 22, cvTemplates: 9 }).filter((l) => !l.startsWith("Surat lamaran"))); // differs from Starter in every line but cover letters (v42)
   expect(plus(pro, lite)).toEqual(["Semua 22 templat situs & 9 templat CV", "Domain .my.id (namaanda.my.id)", "Asisten AI 10 kali per bulan"]); // v30: Pro unlocks every template; v34: more AI
   // the unpaid base is never a card: Starter lists all its lines, after "tampil publik"; Lite builds on Starter
   const counts = { templates: 22, cvTemplates: 9, root: "kawancv.web.id" };

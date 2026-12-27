@@ -22,8 +22,8 @@ select t_ok((select name = 'Trial' and days = 15 and months is null from public.
 select t_ok((select array_agg(id) from public.plan_catalog where featured) = array['pro'], 'v32: Pro is the highlighted card');
 select t_ok((select description like '%domain .my.id%' from public.plan_catalog where kind = 'pro' and name = 'Pro'), 'v29: Pro''s description says .my.id');
 select t_ok((select kind = 'pro' and price = 25000 and months = 3 and active and sort = 1
-                    and features - 'ai_quota' = (select features - 'ai_quota' from public.plan_catalog where id = 'trial')
-               from public.plan_catalog where id = 'starter'), 'v31: Starter is Rp25.000 for 3 months with the basic features');
+                    and features - 'ai_quota' - 'letters' = (select features - 'ai_quota' - 'letters' from public.plan_catalog where id = 'trial')
+               from public.plan_catalog where id = 'starter'), 'v31: Starter is Rp25.000 for 3 months with the basic features (v42: plus letters)');
 select t_ok((select array_agg(p.features ->> 'ai_quota' || '/' || (p.features ->> 'ai_per') order by p.sort) from public.plan_catalog p where p.kind in ('trial', 'pro'))
             = array['1/month', '3/month', '6/month', '10/month'], 'v34: AI per month: Trial 1, Starter 3, Lite 6, Pro 10');
 select t_ok((select bool_and(features ->> 'ai_quota' = '30' and features ->> 'ai_per' = 'day') from public.plan_catalog where kind in ('agency', 'institution')),
@@ -1344,9 +1344,9 @@ insert into public.sites (slug) values ('fajar');
 reset role;
 update public.sites set published = '{"v": 1}', published_at = now() where slug = 'fajar';
 select t_ok((select trial_until between now() + interval '14 days 23 hours' and now() + interval '15 days 1 hour' from public.sites where slug = 'fajar'), 'v31: a new site gets 15 days');
-select t_ok((select public.cvcms_site_features(id) - 'ai_quota' = (select features - 'ai_quota' from public.plan_catalog where id = 'starter')
-               and public.cvcms_site_features(id) ->> 'ai_quota' = '1' from public.sites where slug = 'fajar'),
-  'v28: the trial has Starter''s features (v34: with 1 AI request a month instead of 3)');
+select t_ok((select public.cvcms_site_features(id) - 'ai_quota' - 'letters' = (select features - 'ai_quota' - 'letters' from public.plan_catalog where id = 'starter')
+               and public.cvcms_site_features(id) ->> 'ai_quota' = '1' and public.cvcms_site_features(id) ->> 'letters' = 'false' from public.sites where slug = 'fajar'),
+  'v28: the trial has Starter''s features (v34: with 1 AI request a month instead of 3; v42: without letters)');
 set role anon;
 select t_ok((select count(*) from public.get_public_site('fajar')) = 1, 'v28: visitors can open a site in its trial');
 reset role;
@@ -1525,5 +1525,60 @@ select public.admin_resolve_feedback(array(select id from public.admin_feedback(
 select t_ok((select count(*) from public.admin_feedback()) = 0, 'v41: the operator closes feedback');
 reset role;
 select set_config('request.headers', '', false);
+
+-- ---------- v42: cover letters (Starter and up, 20 per site, owner and editors only) ----------
+-- The seeded packages (ones the tests above saved through admin_save_plan carry only the features they were given).
+select t_ok((select bool_and(coalesce((features ->> 'letters')::boolean, false) = (kind <> 'trial')) from public.plan_catalog
+              where id in ('trial', 'starter', 'lite', 'pro', 'agency', 'institution')),
+  'v42: every paid package has letters, the trial row does not');
+update public.sites set plan = 'free', pro_until = null, package = null where slug = 'andi';
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+do $$ begin
+  insert into public.site_letters (site_id, title, data) values (current_setting('t.site_a')::uuid, 'Staf IT', '{"company": "PT Maju"}');
+  raise exception 'FAIL: a trial site saved a letter';
+exception when insufficient_privilege then raise notice 'ok - v42: a trial site cannot save letters';
+end $$;
+reset role;
+update public.sites set plan = 'pro', pro_until = null, package = 'starter' where slug = 'andi';
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+insert into public.site_letters (site_id, title, data) select current_setting('t.site_a')::uuid, 'Lamaran ' || g, '{"company": "PT Maju"}' from generate_series(1, 20) g;
+update public.site_letters set data = '{"company": "PT Baru"}', updated_at = now() where title = 'Lamaran 1';
+select t_ok((select count(*) = 20 and count(*) filter (where data ->> 'company' = 'PT Baru') = 1 from public.site_letters), 'v42: a Starter owner saves, edits and reads letters');
+do $$ begin
+  insert into public.site_letters (site_id, title, data) values (current_setting('t.site_a')::uuid, 'ke-21', '{}');
+  raise exception 'FAIL: a 21st letter was saved';
+exception when insufficient_privilege then raise notice 'ok - v42: at most 20 letters per site';
+end $$;
+do $$ begin
+  insert into public.site_letters (site_id, title, data) values (current_setting('t.site_a')::uuid, 'kosong', '[]');
+  raise exception 'FAIL: a letter that is not an object was saved';
+exception when check_violation or insufficient_privilege then raise notice 'ok - v42: letter data must be an object';
+end $$;
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-0000-0000-0000-000000000002"}', false);
+update public.site_letters set title = 'dibajak' where true;
+delete from public.site_letters where true;
+select t_ok((select count(*) from public.site_letters) = 0, 'v42: others cannot read A''s letters');
+do $$ begin
+  insert into public.site_letters (site_id, title, data) values (current_setting('t.site_a')::uuid, 'titipan', '{}');
+  raise exception 'FAIL: B saved a letter on A''s site';
+exception when insufficient_privilege then raise notice 'ok - v42: others cannot save letters on A''s site';
+end $$;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+select t_ok((select count(*) = 20 and bool_and(title <> 'dibajak') from public.site_letters), 'v42: others cannot change or delete A''s letters');
+reset role;
+update public.sites set plan = 'free', pro_until = null, package = null where slug = 'andi';
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001"}', false);
+do $$ begin
+  update public.site_letters set title = 'diubah' where title = 'Lamaran 2';
+  raise exception 'FAIL: a letter changed after the package lost letters';
+exception when insufficient_privilege then raise notice 'ok - v42: after the package ends letters cannot be changed';
+end $$;
+delete from public.site_letters where title = 'Lamaran 2';
+select t_ok((select count(*) from public.site_letters) = 19, 'v42: after the package ends the owner still reads and deletes letters');
+reset role;
+delete from public.site_letters;
 
 select 'ALL TENANT ISOLATION TESTS PASSED' as result;

@@ -243,7 +243,7 @@ create or replace function public.cvcms_trial_features() returns jsonb
 language sql immutable as $$
   select jsonb_build_object('templates', to_jsonb(public.cvcms_free_templates()), 'cv_templates', to_jsonb(public.cvcms_free_cv_templates()),
     'portfolio', 6, 'video', false, 'cv_upload', false, 'domain', false, 'bilingual', false, 'notify', false, 'hide_badge', false,
-    'storage_mb', 50, 'ai_quota', 1, 'ai_per', 'month', 'revisions', 5, 'stats_days', 7, 'csv_import', false) -- v34: AI 1 a month (was 5)
+    'storage_mb', 50, 'ai_quota', 1, 'ai_per', 'month', 'revisions', 5, 'stats_days', 7, 'csv_import', false, 'letters', false) -- v34: AI 1 a month (was 5); v42: no cover letters
 $$;
 create or replace function public.cvcms_allowed(p_list jsonb, p_id text) returns boolean
 language sql immutable as $$ select jsonb_typeof(p_list) is distinct from 'array' or p_list ? p_id $$;
@@ -2072,5 +2072,47 @@ end $$;
 revoke all on function public.admin_feedback(), public.admin_resolve_feedback(bigint[]) from public, anon;
 grant execute on function public.admin_feedback(), public.admin_resolve_feedback(bigint[]) to authenticated;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 41 $$;
+-- ---------- v42: cover letters (surat lamaran), saved per site, at most 20; packages with feature 'letters' (Starter and up) ----------
+create table if not exists public.site_letters (
+  id bigint generated always as identity primary key,
+  site_id uuid not null references public.sites (id) on delete cascade,
+  title text not null check (char_length(btrim(title)) between 1 and 120),
+  -- { company, recipient, address, city, date (yyyy-mm-dd), position, body }
+  data jsonb not null check (jsonb_typeof(data) = 'object' and octet_length(data::text) <= 20000),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists site_letters_site_idx on public.site_letters (site_id, updated_at desc);
+-- Owner or editor, and the site's package includes letters; p_new also checks the 20-letter limit.
+create or replace function public.cvcms_letters_ok(p_site uuid, p_new boolean) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.cvcms_owns_site(p_site)
+     and public.cvcms_feature_on(public.cvcms_site_features(p_site), 'letters')
+     and (not p_new or (select count(*) from public.site_letters where site_id = p_site) < 20)
+$$;
+revoke all on function public.cvcms_letters_ok(uuid, boolean) from public, anon;
+grant execute on function public.cvcms_letters_ok(uuid, boolean) to authenticated; -- the policies run as the user
+alter table public.site_letters enable row level security;
+revoke all on public.site_letters from anon, authenticated;
+grant select, insert (site_id, title, data), update (title, data, updated_at), delete on public.site_letters to authenticated;
+drop policy if exists "owner reads own letters" on public.site_letters;
+create policy "owner reads own letters" on public.site_letters for select to authenticated using (public.cvcms_owns_site(site_id));
+drop policy if exists "owner saves up to 20 letters" on public.site_letters;
+create policy "owner saves up to 20 letters" on public.site_letters for insert to authenticated
+  with check (public.cvcms_letters_ok(site_id, true));
+-- A package that lost letters keeps reading and deleting them, but can't change them.
+drop policy if exists "owner edits own letters" on public.site_letters;
+create policy "owner edits own letters" on public.site_letters for update to authenticated
+  using (public.cvcms_owns_site(site_id)) with check (public.cvcms_letters_ok(site_id, false));
+drop policy if exists "owner deletes own letters" on public.site_letters;
+create policy "owner deletes own letters" on public.site_letters for delete to authenticated using (public.cvcms_owns_site(site_id));
+-- Once: every paid package gets letters (the operator can switch it off per package in the admin panel afterwards).
+do $$ begin
+  if not exists (select 1 from public.cvcms_migrations where name = 'v42-letters') then
+    update public.plan_catalog set features = features || '{"letters": true}' where kind <> 'trial';
+    insert into public.cvcms_migrations (name) values ('v42-letters');
+  end if;
+end $$;
+
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 42 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

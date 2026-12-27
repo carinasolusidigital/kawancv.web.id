@@ -9,6 +9,7 @@ const pages = [
   { name: "dasbor-profil", url: "/users", menu: "Profil" },
   { name: "dasbor-paket", url: "/users", menu: "Paket" },
   { name: "dasbor-warna", url: "/users", menu: "Warna & Huruf" },
+  { name: "dasbor-surat", url: "/users?surat", menu: "Surat Lamaran", open: "Staf Administrasi" },
   { name: "admin-pengguna", url: "/admin?peran=operator", menu: "Pengguna" },
   { name: "admin-bukti-bayar", url: "/admin?peran=operator", menu: "Pembayaran", click: "Lihat bukti" },
   { name: "admin-ringkasan", url: "/admin?peran=operator", menu: "Ringkasan" },
@@ -38,6 +39,10 @@ for (const p of pages) {
       // By accessible name: on phones the menu is icon-only, so this also checks screen readers still hear the label.
       await page.getByRole("navigation", { name: /^Menu/ }).getByRole("button", { name: new RegExp(`^${p.menu}( \\d+)?$`) }).click(); // a count badge may follow the name
       await expect(page.locator(".page-head h1")).toHaveText(p.menu);
+    }
+    if (p.open) {
+      await page.getByRole("button", { name: new RegExp(`^${p.open}`) }).click();
+      await expect(page.locator(".letter-paper")).toBeVisible();
     }
     if (p.click) {
       await page.getByRole("button", { name: p.click }).click();

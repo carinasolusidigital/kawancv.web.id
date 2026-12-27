@@ -112,6 +112,29 @@ const TASKS = {
       },
     ],
   },
+  // v42: the body of a cover letter; the dashboard adds the date, recipient, subject, closing and name around it.
+  letter: {
+    effort: "low",
+    feature: "letters",
+    check: (b) =>
+      ["company", "position"].every((k) => typeof b[k] === "string" && b[k].trim() && b[k].length <= 200) &&
+      (b.recipient === undefined || (typeof b.recipient === "string" && b.recipient.length <= 200)) &&
+      typeof b.cv === "string" && b.cv.replace(/^Tools:\s*$/gm, "").trim() && b.cv.length <= 20000, // cvText of an empty profile is just "Tools: "
+    schema: obj({ body: str }),
+    content: (b) => [
+      {
+        type: "text",
+        text:
+          `Tulis isi surat lamaran kerja dalam Bahasa Indonesia yang formal, hangat, dan wajar untuk posisi ${b.position.trim()} di ${b.company.trim()}` +
+          `${b.recipient?.trim() ? `, ditujukan kepada ${b.recipient.trim()}` : ""}. ` +
+          'Mulai dengan "Dengan hormat," lalu 3–4 paragraf: maksud melamar; pengalaman, pendidikan, dan keahlian dari CV yang paling relevan dengan posisi itu; ' +
+          "alasan tertarik dan kontribusi yang bisa diberikan; penutup berisi harapan untuk wawancara dan ucapan terima kasih. " +
+          'Jangan tulis tanggal, alamat tujuan, perihal, salam penutup ("Hormat saya"), atau nama penanda tangan, karena bagian itu ditambahkan otomatis. ' +
+          "Jangan menambah fakta, angka, alat, atau pengalaman yang tidak ada di CV. Pisahkan paragraf dengan satu baris kosong.\n\n" +
+          `<cv>\n${b.cv}\n</cv>`,
+      },
+    ],
+  },
   import: {
     effort: "medium",
     check: (b) => typeof b.pdf === "string" && b.pdf.length <= MAX_PDF_B64 && b.pdf.startsWith("JVBER"), // base64 of "%PDF"
@@ -136,6 +159,7 @@ const BAD_INPUT = {
   ats: "Tempel teks lowongan minimal 30 karakter (maksimal 10.000), dan CV maksimal 20.000 karakter.",
   tailor: "Tempel teks lowongan minimal 30 karakter (maksimal 10.000). CV yang sangat panjang tidak bisa disesuaikan otomatis.",
   import: "Berkas harus PDF, maksimal 3 MB.",
+  letter: "Isi nama perusahaan dan posisi (maksimal 200 karakter), dan lengkapi profil Anda dulu.",
 };
 
 // Each provider answers { out } (the parsed JSON) or { fail: [status, message], detail }; unexpected errors throw.
@@ -266,6 +290,7 @@ export async function handleAi({ token, body = {}, site: siteId }, env, f = fetc
   if (!site) return reply(404, { error: "Buat situs terlebih dahulu." });
   if (site.status === "suspended") return reply(403, { error: "Situs sedang dinonaktifkan." });
   const feat = await features(site.id); // v16: AI quota per package
+  if (task.feature && !feat[task.feature]) return reply(403, { error: "Fitur ini belum termasuk paket Anda. Lihat menu Paket." }); // before any quota is used
   const limit = feat.ai_quota;
   const monthly = feat.ai_per !== "day";
   const take = await sb("/rest/v1/rpc/cvcms_ai_take", { method: "POST", body: JSON.stringify({ p_site: site.id, p_limit: limit, p_month: monthly }) });

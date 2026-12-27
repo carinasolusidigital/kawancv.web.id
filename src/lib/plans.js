@@ -33,14 +33,15 @@ export const PLAN_KINDS = { pro: "Perorangan (1 situs)", agency: "Agensi (banyak
 export const TRIAL_FEATURES = {
   templates: FREE_TEMPLATES, cv_templates: FREE_CV_TEMPLATES, portfolio: FREE_PORTFOLIO, video: false, cv_upload: false,
   domain: false, bilingual: false, notify: false, hide_badge: false,
-  storage_mb: 50, ai_quota: 1, ai_per: "month", revisions: 5, stats_days: FREE_STATS_DAYS, csv_import: false,
+  storage_mb: 50, ai_quota: 1, ai_per: "month", revisions: 5, stats_days: FREE_STATS_DAYS, csv_import: false, letters: false,
 };
-const FULL = { templates: null, cv_templates: null, portfolio: null, video: true, cv_upload: true, domain: true, bilingual: true, notify: true, hide_badge: true, ai_quota: 30, ai_per: "day", revisions: 30, stats_days: 365 };
+const FULL = { templates: null, cv_templates: null, portfolio: null, video: true, cv_upload: true, letters: true, domain: true, bilingual: true, notify: true, hide_badge: true, ai_quota: 30, ai_per: "day", revisions: 30, stats_days: 365 };
 // For the admin form and the comparison lists: [key, label, type].
 export const FEATURE_FIELDS = [
   ["portfolio", "Item portofolio", "limit"],
   ["video", "Video di portofolio", "bool"],
   ["cv_upload", "Unggah CV PDF", "bool"],
+  ["letters", "Surat lamaran", "bool"],
   ["domain", "Domain .my.id", "bool"],
   ["bilingual", "Dua bahasa", "bool"],
   ["notify", "Notifikasi email pesan masuk", "bool"],
@@ -69,6 +70,7 @@ export function featureLines(f, { sites = null, templates = 0, cvTemplates = 0 }
       x.portfolio == null ? "Portofolio tanpa batas" : `${x.portfolio} item portofolio`,
       x.video && "Video di portofolio",
       x.cv_upload && "Unggah CV PDF Anda sendiri",
+      x.letters && "Surat lamaran kerja, simpan hingga 20",
       x.domain && "Domain .my.id (namaanda.my.id)",
       x.bilingual && "Situs dua bahasa (Indonesia & Inggris)",
       x.notify && "Email saat ada pesan masuk",
@@ -91,7 +93,7 @@ export function covers(f, b) {
   const x = featuresOf(f), y = featuresOf(b);
   const list = (a, c) => a == null || (c != null && c.every((id) => a.includes(id)));
   return list(x.templates, y.templates) && list(x.cv_templates, y.cv_templates) && (x.portfolio == null || (y.portfolio != null && x.portfolio >= y.portfolio))
-    && ["video", "cv_upload", "domain", "bilingual", "notify", "hide_badge", "csv_import"].every((k) => x[k] || !y[k])
+    && ["video", "cv_upload", "letters", "domain", "bilingual", "notify", "hide_badge", "csv_import"].every((k) => x[k] || !y[k])
     && ["storage_mb", "revisions", "stats_days"].every((k) => x[k] >= y[k]) && perMonth(x) >= perMonth(y);
 }
 // The package a card can say "Semua di …, plus:" about: the nearest one before it (catalog order) that it covers.
@@ -103,7 +105,7 @@ export const planBase = (list, p) =>
 const PRO_FEATURES = { ...FULL, storage_mb: 2048, csv_import: false };
 export const DEFAULT_PLANS = {
   trial: { kind: "trial", name: "Trial", description: "Coba 15 hari: situs tampil publik dengan fitur dasar. Setelah itu pilih paket agar tetap tampil.", price: 0, max_sites: null, sort: 0, days: 15, features: TRIAL_FEATURES },
-  starter: { kind: "pro", name: "Starter", description: "Situs tampil publik dengan fitur dasar untuk mulai.", price: 25000, max_sites: null, sort: 1, months: 3, features: { ...TRIAL_FEATURES, ai_quota: 3 } }, // v34: AI 3 a month (Trial 1)
+  starter: { kind: "pro", name: "Starter", description: "Situs tampil publik dengan fitur dasar untuk mulai.", price: 25000, max_sites: null, sort: 1, months: 3, features: { ...TRIAL_FEATURES, ai_quota: 3, letters: true } }, // v34: AI 3 a month (Trial 1); v42: cover letters from Starter up
   lite: { kind: "pro", name: "Lite", description: "Situs tampil publik dengan 20 templat situs, semua templat CV, dan fitur lengkap, tanpa domain sendiri.", price: 50000, max_sites: null, sort: 2, months: 6, features: { ...PRO_FEATURES, domain: false, templates: LITE_TEMPLATES, cv_templates: LITE_CV_TEMPLATES, ai_quota: 6, ai_per: "month" } },
   pro: { kind: "pro", name: "Pro", description: "Semua templat situs dan CV, ditambah domain .my.id, termasuk gratis namaanda.my.id dari KawanCV selama Pro aktif.", price: 100000, max_sites: null, sort: 3, months: 12, featured: true, features: { ...PRO_FEATURES, ai_quota: 10, ai_per: "month" } },
   agency: { kind: "agency", name: "Agensi", description: `Hingga ${AGENCY_SITES} situs Pro dalam satu akun, undang klien sebagai editor.`, price: 1490000, max_sites: AGENCY_SITES, sort: 4, features: { ...FULL, storage_mb: 5120, csv_import: true } },
