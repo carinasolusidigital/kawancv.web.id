@@ -1592,4 +1592,11 @@ select t_ok(public.cvcms_allowed(public.cvcms_package_features('lite') -> 'cv_te
             and not public.cvcms_allowed(public.cvcms_trial_features() -> 'cv_templates', 'ats-harvard'),
   'v43: Lite may publish with an ATS template, the trial may not');
 
+-- ---------- v44: bento and editorial site templates ----------
+select t_ok((select status = 'testers' from public.feature_flags where key = 'templates-2027-02'), 'v44: the February 2027 templates start with testers');
+select t_ok(public.cvcms_allowed(public.cvcms_package_features('pro') -> 'templates', 'musician')
+            and not public.cvcms_allowed(public.cvcms_package_features('lite') -> 'templates', 'musician')
+            and not public.cvcms_allowed(public.cvcms_package_features('starter') -> 'templates', 'journalist'),
+  'v44: the new templates are Pro-only until the operator ticks them');
+
 select 'ALL TENANT ISOLATION TESTS PASSED' as result;

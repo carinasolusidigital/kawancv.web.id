@@ -444,9 +444,54 @@ export default function Home({ content, template, ui, lang }) {
   // Lists that are empty render nothing, even if the section is switched on.
   const hasData = (id) => !Array.isArray(content[id]) || content[id].length > 0;
 
+  const actions = (
+    <div className="hero-actions">
+      <a href={`#${anchors.portfolio}`} className="btn-primary-modern">
+        {template.cta} <i className="bi bi-arrow-right"></i>
+      </a>
+      <a href={`#${anchors.contact}`} className="btn-ghost-modern">
+        {ui.contactMe}
+      </a>
+      {settings.cvButton && cvLink && (
+        <a href={cvLink} className="btn-ghost-modern" onClick={() => trackEvent("cv")} {...(cvExternal ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+          <i className="bi bi-download"></i> {ui.downloadCv}
+        </a>
+      )}
+    </div>
+  );
+  // Bento hero: one tile per fact. Counts only for lists the visitor can open.
+  const stats = ["experience", "portfolio"]
+    .filter((id) => visible.some((s) => s.id === id) && content[id].length)
+    .map((id) => ({ id, n: content[id].length, label: L[id] }));
+  const bento = template.layout === "bento";
+
   return (
     <div>
       <section id="hero" className={`hero ${heroBg ? "has-bg" : ""}`} style={heroBg ? { background: heroBg } : undefined}>
+        {bento ? (
+          <div className="bento container">
+            <div className="tile tile-intro">
+              <p className="hero-eyebrow">{template.eyebrow}</p>
+              <h1>{profile.name}</h1>
+              <p className="hero-lead">{heroLead}</p>
+              {actions}
+            </div>
+            <div className="tile tile-photo">
+              <img src={profile.photo || AVATAR} alt={profile.name} />
+            </div>
+            <div className="tile tile-role">
+              <i className="bi bi-stars" aria-hidden="true"></i>
+              <p className="hero-role"><span ref={el}></span></p>
+            </div>
+            {stats.map((t) => (
+              <a key={t.id} href={`#${anchors[t.id]}`} className="tile tile-stat">
+                <strong>{t.n}</strong>
+                <span>{t.label}</span>
+              </a>
+            ))}
+            {socialIcons && <div className="tile tile-social">{socialIcons}</div>}
+          </div>
+        ) : (
         <div className="hero-container container">
           <div className="hero-text">
             <p className="hero-eyebrow">{template.eyebrow}</p>
@@ -455,27 +500,16 @@ export default function Home({ content, template, ui, lang }) {
               <span ref={el}></span>
             </p>
             <p className="hero-lead">{heroLead}</p>
-            <div className="hero-actions">
-              <a href={`#${anchors.portfolio}`} className="btn-primary-modern">
-                {template.cta} <i className="bi bi-arrow-right"></i>
-              </a>
-              <a href={`#${anchors.contact}`} className="btn-ghost-modern">
-                {ui.contactMe}
-              </a>
-              {settings.cvButton && cvLink && (
-                <a href={cvLink} className="btn-ghost-modern" onClick={() => trackEvent("cv")} {...(cvExternal ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
-                  <i className="bi bi-download"></i> {ui.downloadCv}
-                </a>
-              )}
-            </div>
+            {actions}
             {socialIcons}
           </div>
-          {(template.hero === "split" || template.layout === "dock" || template.layout === "panel") && ( // the new layouts are built around the photo
+          {(template.hero === "split" || ["dock", "panel", "editorial"].includes(template.layout)) && ( // the new layouts are built around the photo
             <div className="hero-photo">
               <img src={profile.photo || AVATAR} alt={profile.name} />
             </div>
           )}
         </div>
+        )}
         <a href={`#${firstId}`} className="hero-scroll" aria-label={ui.scrollDown}>
           <i className="bi bi-chevron-down"></i>
         </a>

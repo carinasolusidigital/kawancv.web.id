@@ -57,7 +57,7 @@ function rpc(name) {
   if (name === "get_public_site") {
     return ok([{ id: site.id, data: { ...defaultContent, template: u.get("tpl") || defaultContent.template, settings: { ...defaultContent.settings, cvTemplate: u.get("cvt") || "ats" } } }]);
   }
-  if (name === "cvcms_saas_version") return ok(43);
+  if (name === "cvcms_saas_version") return ok(44);
   if (name === "my_role") return ok(u.get("peran") || "");
   if (name === "site_plan") return ok([{ package: "pro", lifetime: true, credit: 249000, features: u.has("surat") ? { letters: true } : null }]);
   return ok(rows[name] ?? (name.startsWith("admin_") || name.startsWith("list_") ? [] : null));

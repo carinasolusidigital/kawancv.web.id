@@ -141,6 +141,42 @@ function Header({ content, template, ui, lang, onLang }) {
     );
   }
 
+  // Bento: a floating glass pill at the top (initials + text links); the hero below is a grid of tiles (Home.jsx).
+  if (template.layout === "bento") {
+    const initials = profile.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+    return (
+      <>
+        <header className="bentonav">
+          <a href="#hero" className="bentonav-brand" aria-label={ui.home}>{initials}</a>
+          <nav aria-label="Navigasi utama">
+            <ul>{navItems}</ul>
+          </nav>
+        </header>
+        {backToTop}
+      </>
+    );
+  }
+
+  // Editorial: a newspaper masthead (date line, the name as the paper's title) and a sticky row of section links.
+  if (template.layout === "editorial") {
+    const date = new Date().toLocaleDateString(lang === "en" ? "en-GB" : "id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    return (
+      <>
+        <header className="masthead">
+          <div className="container">
+            <p className="masthead-line"><span>{date}</span><span>{profile.role}</span></p>
+            <a href="#hero" className="masthead-name">{profile.name}</a>
+          </div>
+        </header>
+        {/* A sibling, not inside the masthead: sticky only holds inside its parent. */}
+        <nav className="masthead-nav" aria-label="Navigasi utama">
+          <ul className="container">{navItems}</ul>
+        </nav>
+        {backToTop}
+      </>
+    );
+  }
+
   if (isTop) {
     return (
       <div>

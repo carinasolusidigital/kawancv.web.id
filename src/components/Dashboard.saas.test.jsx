@@ -42,7 +42,7 @@ vi.mock("../lib/supabase", () => {
       from: (t) => (t === "sites" ? sitesQuery() : t === "app_feedback" ? { insert: (row) => (feedbackRows.push(row), Promise.resolve({ error: feedbackError })) } : anyQuery()),
       rpc: (name, args) => {
         rpcs.push(name);
-        if (name === "cvcms_saas_version") return ok(43);
+        if (name === "cvcms_saas_version") return ok(44);
         if (name === "publish_site") return ok("2026-01-02T00:00:00Z");
         return ok(null);
       },

@@ -477,18 +477,84 @@ const templates = [
     labels: { skills: "Layanan", tools: "Area & Spesialisasi", experience: "Pengalaman", portfolio: "Listing & Transaksi", testimonials: "Kata Klien", contact: "Jadwalkan Survei" },
     categories: ["Rumah", "Apartemen", "Ruko", "Tanah"],
   }),
+  // February 2027: two more layouts. "bento": the hero is a grid of tiles under a floating glass pill and each
+  // section is one big tile. "editorial": a newspaper page with a masthead, headline and numbered sections.
+  define({
+    id: "musician",
+    flag: "templates-2027-02",
+    name: "Musisi & Produser",
+    icon: "bi-music-note-beamed",
+    desc: "Grid bento: kartu-kartu nama, foto, peran dan angka; menu kapsul kaca melayang di atas.",
+    layout: "bento",
+    hero: "light",
+    font: "sora",
+    radius: 22,
+    theme: { accent: "#e11d48", accent2: "#f97316", sidebar: "#1f0a14" },
+    eyebrow: "Dari studio ke panggung,",
+    cta: "Dengarkan Karya",
+    labels: { skills: "Keahlian Musik", tools: "Alat & DAW", experience: "Panggung & Rilisan", portfolio: "Rilisan & Proyek", contact: "Undang Tampil" },
+    categories: ["Single", "Album", "Scoring", "Panggung"],
+  }),
+  define({
+    id: "gamedev",
+    flag: "templates-2027-02",
+    name: "Pengembang Game",
+    icon: "bi-controller",
+    desc: "Grid bento gelap bernuansa neon: kartu angka, peran dan foto, isi berupa ubin besar.",
+    layout: "bento",
+    hero: "image",
+    font: "space",
+    radius: 18,
+    theme: { accent: "#7c3aed", accent2: "#22d3ee", sidebar: "#0b0b14" },
+    eyebrow: "Player one:",
+    cta: "Main Demo",
+    labels: { skills: "Keahlian", tools: "Engine & Tools", experience: "Studio & Game Jam", portfolio: "Game & Prototipe", contact: "Ajak Kolaborasi" },
+    categories: ["PC", "Mobile", "Game Jam", "VR/AR"],
+  }),
+  define({
+    id: "journalist",
+    flag: "templates-2027-02",
+    name: "Jurnalis & Reporter",
+    icon: "bi-newspaper",
+    desc: "Halaman koran: masthead nama, judul besar miring, huruf awal besar, bagian bernomor.",
+    layout: "editorial",
+    hero: "light",
+    font: "playfair",
+    radius: 0,
+    theme: { accent: "#dc2626", accent2: "#0f172a", sidebar: "#111111" },
+    eyebrow: "Liputan utama",
+    cta: "Baca Liputan",
+    labels: { about: "Profil Penulis", skills: "Bidang Liputan", tools: "Alat Kerja", experience: "Redaksi & Media", portfolio: "Liputan Pilihan", contact: "Kirim Tips" },
+    categories: ["Berita", "Feature", "Investigasi", "Opini"],
+  }),
+  define({
+    id: "researcher",
+    flag: "templates-2027-02",
+    name: "Peneliti & Akademisi",
+    icon: "bi-journal-text",
+    desc: "Tata letak jurnal ilmiah: masthead, judul serif, bagian bernomor dan garis tegas.",
+    layout: "editorial",
+    hero: "light",
+    font: "serif",
+    radius: 2,
+    theme: { accent: "#1d4ed8", accent2: "#0891b2", sidebar: "#0b1a33" },
+    eyebrow: "Bidang riset",
+    cta: "Lihat Publikasi",
+    labels: { about: "Abstrak", skills: "Bidang Keahlian", tools: "Metode & Perangkat", experience: "Riwayat Akademik", portfolio: "Publikasi & Riset", contact: "Korespondensi" },
+    categories: ["Jurnal", "Konferensi", "Hibah", "Buku"],
+  }),
 ];
 
 // Category filter for the dashboard template picker.
 export const templateGroups = [
-  { value: "tech", label: "Teknologi", ids: ["developer", "data", "itsupport", "engineering"] },
+  { value: "tech", label: "Teknologi", ids: ["developer", "data", "itsupport", "engineering", "gamedev"] },
   { value: "business", label: "Bisnis & Kantor", ids: ["marketing", "sales", "accounting", "hr", "admin", "pm", "logistics", "legal", "consultant", "banking", "realestate"] },
-  { value: "creative", label: "Kreatif", ids: ["designer", "content", "photographer", "architect", "artist", "beauty", "videographer", "writer"] },
-  { value: "service", label: "Layanan & Pendidikan", ids: ["education", "health", "culinary", "hospitality", "student", "technician", "fitness"] },
+  { value: "creative", label: "Kreatif", ids: ["designer", "content", "photographer", "architect", "artist", "beauty", "videographer", "writer", "musician", "journalist"] },
+  { value: "service", label: "Layanan & Pendidikan", ids: ["education", "health", "culinary", "hospitality", "student", "technician", "fitness", "researcher"] },
 ];
 
 // What each layout is called in the template picker.
-export const layoutLabels = { sidebar: "Sidebar", top: "Bilah navigasi atas", dock: "Dock bawah", panel: "Panel profil terbagi" };
+export const layoutLabels = { sidebar: "Sidebar", top: "Bilah navigasi atas", dock: "Dock bawah", panel: "Panel profil terbagi", bento: "Grid bento", editorial: "Editorial koran" };
 
 export const heroLabels = { image: "Bagian pembuka pola", gradient: "Bagian pembuka gradasi", light: "Bagian pembuka terang", split: "Bagian pembuka + foto" };
 export const heroDims = [

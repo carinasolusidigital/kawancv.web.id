@@ -451,7 +451,7 @@ export default function Editor({ session, onAddSite }) {
                       { key: "bg", label: "Gambar latar (opsional)", type: "image", folder: "hero", hint: "Foto lebar, mis. 1920×1080. Kosongkan untuk latar bawaan templat." },
                       { key: "heroLead", label: "Kalimat singkat", type: "textarea", tr: true, placeholder: content.profile.heroLead },
                       { key: "roles", label: "Teks berganti (efek mengetik)", type: "lines", tr: true, placeholder: (content.profile.roles || []).join("\n"), hint: "Satu per baris." },
-                    ]}
+                    ].filter((f) => t.layout !== "editorial" || !["style", "dim", "bg"].includes(f.key))} // editorial: always a paper page
                   />
                   <p className="text-muted small mb-2"><i className="bi bi-info-circle"></i> Teks kecil di atas nama dan teks tombol diatur di panel Label di atas.</p>
                   <div className="d-flex gap-2 flex-wrap">

@@ -2024,6 +2024,10 @@ update public.sites x set first_published_at = least(x.published_at, (select min
 insert into public.feature_flags (key, name, description, status) values
   ('templates-2027-01', 'Template Januari 2027', 'Layout baru dock bawah dan panel profil terbagi: Videografer, Pelatih Kebugaran, Penulis/Copywriter, Agen Properti.', 'testers')
 on conflict (key) do nothing;
+-- v44: the February 2027 templates (two more layouts: bento grid and editorial newspaper), released the same way.
+insert into public.feature_flags (key, name, description, status) values
+  ('templates-2027-02', 'Template Februari 2027', 'Layout baru grid bento dan editorial koran: Musisi/Produser, Pengembang Game, Jurnalis/Reporter, Peneliti/Akademisi.', 'testers')
+on conflict (key) do nothing;
 -- ---------- v41: beta feedback and browser errors from the dashboard (signed-in users send, only the operator reads) ----------
 create table if not exists public.app_feedback (
   id bigint generated always as identity primary key,
@@ -2130,5 +2134,5 @@ begin
   end if;
 end $$;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 43 $$;
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 44 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

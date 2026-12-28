@@ -6,7 +6,7 @@ export default function ThemeMockup({ theme, profile, template = getTemplate() }
   const top = template.layout === "top";
   const dock = template.layout === "dock";
   const panel = template.layout === "panel";
-  const side = !top && !dock && !panel;
+  const side = !top && !dock && !panel && template.layout !== "bento" && template.layout !== "editorial";
   const light = template.hero === "light";
   const split = template.hero === "split";
   const heroBg = heroBgCss(template.heroBg, template.heroDim, light ? "#f8fafc" : theme.sidebar) || (light
@@ -20,6 +20,40 @@ export default function ThemeMockup({ theme, profile, template = getTemplate() }
       <img src={profile.photo || Foto} alt="" />
     </span>
   );
+  const font = { fontFamily: fonts[template.font] };
+  const role = profile.roles[0] || profile.role;
+  if (template.layout === "bento") {
+    return (
+      <div className="mockup is-bento" style={{ ...font, background: light ? "#f1f5f9" : theme.sidebar }}>
+        <span className="mockup-pill"><span style={{ background: theme.accent }}></span><span></span><span></span></span>
+        <span className="b-intro" style={{ background: light ? "#fff" : "rgba(255,255,255,0.08)", color: light ? "#0f172a" : "#fff" }}>
+          <small style={{ color: theme.accent }}>{template.eyebrow.toUpperCase()}</small>
+          <strong>{profile.name}</strong>
+          <span className="mockup-btn" style={{ background: theme.accent, color: "#fff", borderRadius: Math.min(template.radius, 20) }}>{template.cta}</span>
+        </span>
+        <span className="b-photo"><img src={profile.photo || Foto} alt="" /></span>
+        <span className="b-role" style={{ background: `linear-gradient(135deg, ${theme.accent}, ${theme.accent2})` }}>{role}</span>
+        <span className="b-stat" style={{ background: light ? "#fff" : "rgba(255,255,255,0.08)", color: light ? "#0f172a" : "#fff" }}>12</span>
+      </div>
+    );
+  }
+  if (template.layout === "editorial") {
+    return (
+      <div className="mockup is-editorial" style={font}>
+        <span className="ed-line"></span>
+        <strong className="ed-name">{profile.name}</strong>
+        <span className="ed-nav"><span style={{ background: theme.accent }}></span><span></span><span></span><span></span></span>
+        <span className="ed-body">
+          <span className="ed-text">
+            <small style={{ color: theme.accent }}>{template.eyebrow.toUpperCase()}</small>
+            <em>{role}</em>
+            {[90, 75, 85].map((w) => <span key={w} className="mockup-text" style={{ width: `${w}%` }}></span>)}
+          </span>
+          <span className="ed-photo" style={{ boxShadow: `4px 4px 0 ${theme.accent}` }}><img src={profile.photo || Foto} alt="" /></span>
+        </span>
+      </div>
+    );
+  }
   return (
     <div className={`mockup ${top ? "is-top" : ""} ${dock ? "is-dock" : ""} ${panel ? "is-panel" : ""}`} style={{ fontFamily: fonts[template.font] }}>
       {top && (
