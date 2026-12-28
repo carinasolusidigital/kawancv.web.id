@@ -5,7 +5,9 @@ export const FREE_TEMPLATES = ["developer", "marketing", "designer", "education"
 export const FREE_CV_TEMPLATES = ["ats", "modern", "sidebar"];
 // v30: Lite = the first 20 site templates (with all of Starter's) and the CV templates there are today; Pro = all.
 export const LITE_TEMPLATES = ["developer", "marketing", "accounting", "sales", "designer", "hr", "education", "content", "health", "engineering", "legal", "admin", "photographer", "data", "itsupport", "pm", "architect", "culinary", "hospitality", "student"];
-export const LITE_CV_TEMPLATES = ["ats", "modern", "sidebar", "dark", "creative", "elegant", "compact", "executive", "timeline", "swiss", "bold", "academic"];
+// v43: + the four resume ATS templates (schema v43 adds them to every package that had all 12 before).
+export const ATS_CV_TEMPLATES = ["ats-modern", "ats-harvard", "ats-pro", "ats-compact"];
+export const LITE_CV_TEMPLATES = ["ats", "modern", "sidebar", "dark", "creative", "elegant", "compact", "executive", "timeline", "swiss", "bold", "academic", ...ATS_CV_TEMPLATES];
 export const FREE_PORTFOLIO = 6;
 export const FREE_STATS_DAYS = 7;
 // Video file extensions (portfolio videos are Pro only); the SQL cvcms_is_video() uses the same list.

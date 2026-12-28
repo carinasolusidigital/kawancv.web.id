@@ -1397,7 +1397,7 @@ reset role;
 
 -- v30: Lite has 20 site templates (Starter's included) and the CV templates; Pro has every template.
 select t_ok((select jsonb_array_length(features -> 'templates') = 20 and features -> 'templates' @> (select features -> 'templates' from public.plan_catalog where id = 'starter')
-               and jsonb_array_length(features -> 'cv_templates') = 12 from public.plan_catalog where id = 'lite'), 'v30: Lite has 20 site templates, Starter''s among them, and 12 CV templates');
+               and jsonb_array_length(features -> 'cv_templates') = 16 from public.plan_catalog where id = 'lite'), 'v30: Lite has 20 site templates, Starter''s among them, and 12 CV templates (v43: 16 with the ATS ones)');
 select t_ok((select features -> 'templates' = 'null'::jsonb or features -> 'templates' is null from public.plan_catalog where id = 'pro-domain'), 'v30: Pro keeps every template');
 update public.sites set plan = 'pro', package = 'lite', pro_until = now() + interval '1 month', status = 'active', published = '{"template": "banking"}' where slug = 'fajar';
 set role anon;
@@ -1580,5 +1580,16 @@ delete from public.site_letters where title = 'Lamaran 2';
 select t_ok((select count(*) from public.site_letters) = 19, 'v42: after the package ends the owner still reads and deletes letters');
 reset role;
 delete from public.site_letters;
+
+-- ---------- v43: resume ATS CV templates ----------
+select t_ok((select (features -> 'cv_templates') ?& array['ats-modern', 'ats-harvard', 'ats-pro', 'ats-compact'] and jsonb_array_length(features -> 'cv_templates') = 16
+               from public.plan_catalog where id = 'lite'), 'v43: Lite has the 4 ATS CV templates (16 in all)');
+select t_ok((select not (features -> 'cv_templates') ?| array['ats-modern', 'ats-harvard', 'ats-pro', 'ats-compact'] from public.plan_catalog where id = 'starter'),
+  'v43: Starter keeps its 3 CV templates');
+select t_ok((select features -> 'cv_templates' is null or jsonb_typeof(features -> 'cv_templates') = 'null' from public.plan_catalog where id = 'pro'),
+  'v43: Pro still has every CV template');
+select t_ok(public.cvcms_allowed(public.cvcms_package_features('lite') -> 'cv_templates', 'ats-harvard')
+            and not public.cvcms_allowed(public.cvcms_trial_features() -> 'cv_templates', 'ats-harvard'),
+  'v43: Lite may publish with an ATS template, the trial may not');
 
 select 'ALL TENANT ISOLATION TESTS PASSED' as result;

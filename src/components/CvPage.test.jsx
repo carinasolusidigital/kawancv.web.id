@@ -41,3 +41,23 @@ test("cvShowsPhoto: auto follows the template, show/hide override", () => {
   expect(cvShowsPhoto("show", "ats")).toBe(true);
   expect(cvShowsPhoto("hide", "modern")).toBe(false);
 });
+
+// v43: what makes a template ATS-friendly, checked on every template that carries the badge.
+test.each(cvTemplates.filter((t) => t.ats).map((t) => t.id))("ATS template %s: one column, no images, standard headings", (id) => {
+  const { container } = render(<CvDocument content={defaultContent} lang="id" showPhoto={cvShowsPhoto("auto", id)} template={id} />);
+  expect(container.querySelector("img")).toBeNull();
+  expect(container.querySelector(".cv-cols, .cv-side, table")).toBeNull();
+  const headings = [...container.querySelectorAll("h2")].map((h) => h.textContent);
+  expect(headings).toEqual(expect.arrayContaining(["Pengalaman Kerja", "Pendidikan"]));
+});
+
+test("ATS Modern and ATS Satu Halaman put skills right after the summary; the others keep experience first", () => {
+  const order = (id) => {
+    const { container, unmount } = render(<CvDocument content={defaultContent} lang="id" showPhoto={false} template={id} />);
+    const h = [...container.querySelectorAll("h2")].map((x) => x.textContent);
+    unmount();
+    return h;
+  };
+  for (const id of ["ats-modern", "ats-compact"]) expect(order(id).slice(0, 3)).toEqual(["Ringkasan", "Keahlian", "Pengalaman Kerja"]);
+  expect(order("ats-harvard").slice(0, 2)).toEqual(["Ringkasan", "Pengalaman Kerja"]);
+});

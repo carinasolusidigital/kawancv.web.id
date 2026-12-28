@@ -22,6 +22,11 @@ const pages = [
   { name: "cv-ats", url: "/andi/cv?cvt=ats" },
   { name: "cv-dark", url: "/andi/cv?cvt=dark" },
   { name: "cv-swiss", url: "/andi/cv?cvt=swiss" },
+  { name: "cv-ats-modern", url: "/andi/cv?cvt=ats-modern" },
+  { name: "cv-ats-harvard", url: "/andi/cv?cvt=ats-harvard" },
+  { name: "cv-ats-pro", url: "/andi/cv?cvt=ats-pro" },
+  { name: "cv-ats-compact", url: "/andi/cv?cvt=ats-compact" },
+  { name: "dasbor-cv", url: "/users", menu: "CV (PDF)" },
 ];
 
 test.beforeEach(async ({ page }) => {
@@ -37,7 +42,7 @@ for (const p of pages) {
     await expect(page.locator(".page-loader")).toHaveCount(0);
     if (p.menu) {
       // By accessible name: on phones the menu is icon-only, so this also checks screen readers still hear the label.
-      await page.getByRole("navigation", { name: /^Menu/ }).getByRole("button", { name: new RegExp(`^${p.menu}( \\d+)?$`) }).click(); // a count badge may follow the name
+      await page.getByRole("navigation", { name: /^Menu/ }).getByRole("button", { name: new RegExp(`^${p.menu.replace(/[()]/g, "\\$&")}( \\d+)?$`) }).click(); // a count badge may follow the name
       await expect(page.locator(".page-head h1")).toHaveText(p.menu);
     }
     if (p.open) {

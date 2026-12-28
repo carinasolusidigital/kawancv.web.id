@@ -980,6 +980,41 @@ body[data-preview] .reveal { opacity: 1; transform: none; }
 
 /* CV template "ats" (Klasik ATS) is the base styling above. */
 
+/* v43: resume ATS templates. Only fonts, weights, rules and a light band: no columns, icons or images of text. */
+.cvt-ats-modern .cv-head { border-bottom: 0; padding-bottom: 4px; }
+.cvt-ats-modern .cv-head h1 { font-family: Arial, Helvetica, sans-serif; font-weight: 700; }
+.cvt-ats-modern .cv-role { color: var(--cv-accent); }
+.cvt-ats-modern .cv-section h2 { color: var(--cv-accent); border-bottom: 2px solid var(--cv-accent); letter-spacing: 0.04em; }
+.cvt-ats-modern { font-family: Arial, Helvetica, sans-serif; }
+
+.cvt-ats-harvard { font-family: Georgia, "Times New Roman", serif; font-size: 10.5pt; }
+.cvt-ats-harvard .cv-head { flex-direction: column; text-align: center; gap: 2px; border-bottom: 1px solid #111827; }
+.cvt-ats-harvard .cv-head h1 { font-family: inherit; font-weight: 700; font-size: 20pt; }
+.cvt-ats-harvard .cv-role { color: #111827; font-weight: 400; }
+.cvt-ats-harvard .cv-contact { color: #111827; }
+.cvt-ats-harvard .cv-section h2 { font-family: inherit; color: #111827; letter-spacing: 0.04em; border-bottom: 1px solid #111827; }
+.cvt-ats-harvard .cv-item { display: flex; flex-direction: column; }
+.cvt-ats-harvard .cv-item-sub { order: -1; font-style: normal; font-weight: 700; color: #111827; } /* the place above the title; reading order unchanged */
+.cvt-ats-harvard .cv-item-head strong { font-weight: 400; font-style: italic; }
+.cvt-ats-harvard .cv-item-head span { color: #111827; }
+
+.cvt-ats-pro { font-family: Arial, Helvetica, sans-serif; }
+.cvt-ats-pro .cv-head { flex-direction: column; text-align: center; gap: 2px; border-bottom: 0; }
+.cvt-ats-pro .cv-head h1 { font-family: inherit; text-transform: uppercase; letter-spacing: 0.1em; font-size: 19pt; }
+.cvt-ats-pro .cv-role { color: #374151; font-weight: 600; }
+.cvt-ats-pro .cv-section h2 { background: #eef0f3; border: 0; padding: 3px 8px; color: #111827; }
+
+.cv-sheet.cvt-ats-compact { padding: 11mm 13mm; font-family: Arial, Helvetica, sans-serif; font-size: 9pt; line-height: 1.35; }
+.cvt-ats-compact .cv-head { padding-bottom: 6px; margin-bottom: 8px; border-bottom: 1px solid #111827; }
+.cvt-ats-compact .cv-head h1 { font-family: inherit; font-size: 16pt; }
+.cvt-ats-compact .cv-role { font-size: 10pt; color: #111827; margin-bottom: 2px; }
+.cvt-ats-compact .cv-section { margin-bottom: 7px; }
+.cvt-ats-compact .cv-section h2 { font-size: 9pt; margin-bottom: 4px; border-bottom-color: #111827; }
+.cvt-ats-compact .cv-item { margin-bottom: 4px; }
+
+/* Picker badge */
+.cv-ats-badge { align-self: flex-start; padding: 1px 8px; border-radius: 999px; background: #dcfce7; color: #166534; font-size: 11px; font-weight: 700; }
+
 /* CV template: Modern */
 .cvt-modern .cv-head {
   margin: -16mm -16mm 16px; padding: 12mm 16mm 10mm; border: 0;

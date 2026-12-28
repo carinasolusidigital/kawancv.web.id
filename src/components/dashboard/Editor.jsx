@@ -695,6 +695,7 @@ export default function Editor({ session, onAddSite }) {
                           <CvDocument content={content} lang="id" showPhoto={cvShowsPhoto(content.settings.cvPhoto, t.id)} template={t.id} />
                         </div>
                         <strong>{t.name}{on && <i className="bi bi-check-circle-fill ms-1"></i>}</strong>
+                        {t.ats && <span className="cv-ats-badge" title="Satu kolom, tanpa foto dan grafis: mudah dibaca sistem rekrutmen (ATS)">ATS-friendly</span>}
                         {locked(feat.cv_templates, t.id) && <span className="template-badge pro"><i className="bi bi-gem"></i> Paket lain</span>}
                         <small>{t.desc}</small>
                       </button>

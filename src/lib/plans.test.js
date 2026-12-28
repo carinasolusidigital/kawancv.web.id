@@ -1,7 +1,7 @@
 import fs from "fs";
 import templates from "../data/templates";
 import { cvTemplates } from "../components/CvPage";
-import { LITE_TEMPLATES, LITE_CV_TEMPLATES, AGENCY_SITES, INSTITUTION_SITES, FREE_CV_TEMPLATES, FREE_TEMPLATES, PERIOD_LABEL, DEFAULT_PLANS, TRIAL_FEATURES, catalogFrom, covers, featureLines, planBase, planCard, featuresOf, isForever, paymentLabel, periodOf, VIDEO_EXT, isPro, isVideo, violations, durationLabel, priceTerm, trialDays, featuredId } from "./plans";
+import { ATS_CV_TEMPLATES, LITE_TEMPLATES, LITE_CV_TEMPLATES, AGENCY_SITES, INSTITUTION_SITES, FREE_CV_TEMPLATES, FREE_TEMPLATES, PERIOD_LABEL, DEFAULT_PLANS, TRIAL_FEATURES, catalogFrom, covers, featureLines, planBase, planCard, featuresOf, isForever, paymentLabel, periodOf, VIDEO_EXT, isPro, isVideo, violations, durationLabel, priceTerm, trialDays, featuredId } from "./plans";
 
 const sql = fs.readFileSync("supabase/saas/schema.sql", "utf8"); // vitest runs from the repo root
 const sqlArray = (fn) => {
@@ -71,7 +71,10 @@ test("plan catalog seeds in the SQL match the JS defaults; rows override them", 
   expect([...LITE_CV_TEMPLATES].sort()).toEqual(cvTemplates.map((x) => x.id).sort());
   const asSql = (a) => `'${JSON.stringify(a).replace(/,/g, ", ")}'`;
   expect(sql).toContain(`lite constant jsonb := ${asSql(LITE_TEMPLATES)};`);
-  expect(sql).toContain(`cvs constant jsonb := ${asSql(LITE_CV_TEMPLATES)};`);
+  const old = LITE_CV_TEMPLATES.filter((t) => !ATS_CV_TEMPLATES.includes(t));
+  expect(sql).toContain(`cvs constant jsonb := ${asSql(old)};`); // v30's list, as it ran
+  expect(sql).toContain(`old constant jsonb := ${asSql(old)};`); // v43: a package with all of those gets the ATS ones
+  expect(sql).toContain(`ats constant jsonb := ${asSql(ATS_CV_TEMPLATES)};`);
   const c = catalogFrom([
     { id: "pro", name: "Premium", description: "", price: 399000, sort: 1 },
     { id: "agensi-besar", kind: "agency", name: "Agensi Besar", price: 2900000, max_sites: 25, active: false, sort: 2 },

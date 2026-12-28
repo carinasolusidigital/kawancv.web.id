@@ -2114,5 +2114,21 @@ do $$ begin
   end if;
 end $$;
 
-create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 42 $$;
+-- ---------- v43: four resume ATS CV templates (ats-modern, ats-harvard, ats-pro, ats-compact) ----------
+-- Pro lists no CV templates (= all), so it has them already. Once: every package that had all 12 CV templates
+-- before (Lite) gets them too; Trial and Starter keep their 3. The operator can change any list afterwards.
+do $$
+declare
+  old constant jsonb := '["ats", "modern", "sidebar", "dark", "creative", "elegant", "compact", "executive", "timeline", "swiss", "bold", "academic"]';
+  ats constant jsonb := '["ats-modern", "ats-harvard", "ats-pro", "ats-compact"]';
+begin
+  if not exists (select 1 from public.cvcms_migrations where name = 'v43-ats-cv') then
+    update public.plan_catalog set features = jsonb_set(features, '{cv_templates}', (features -> 'cv_templates') || ats)
+     where jsonb_typeof(features -> 'cv_templates') = 'array' and (features -> 'cv_templates') @> old
+       and not (features -> 'cv_templates') ?| array['ats-modern', 'ats-harvard', 'ats-pro', 'ats-compact'];
+    insert into public.cvcms_migrations (name) values ('v43-ats-cv');
+  end if;
+end $$;
+
+create or replace function public.cvcms_saas_version() returns int language sql immutable as $$ select 43 $$;
 grant execute on function public.cvcms_saas_version() to anon, authenticated;

@@ -5,7 +5,7 @@ import strings, { getLang, labelsEn } from "../data/i18n";
 import { getSocial, safeUrl } from "../data/socials";
 
 export const cvTemplates = [
-  { id: "ats", name: "Klasik ATS", desc: "Satu kolom, hitam-putih, paling aman untuk sistem rekrutmen (ATS).", noPhoto: true },
+  { id: "ats", name: "Klasik ATS", desc: "Satu kolom, hitam-putih, paling aman untuk sistem rekrutmen (ATS).", noPhoto: true, ats: true },
   { id: "modern", name: "Modern", desc: "Kop berwarna sesuai tema, judul bagian beraksen." },
   { id: "sidebar", name: "Dua Kolom", desc: "Kolom samping untuk kontak, keahlian, dan bahasa.", side: true },
   { id: "dark", name: "Kolom Gelap", desc: "Dua kolom dengan kolom samping gelap yang kontras.", side: true },
@@ -17,7 +17,14 @@ export const cvTemplates = [
   { id: "swiss", name: "Judul Kiri", desc: "Judul bagian di kolom kiri, rapi dan lega bergaya Swiss." },
   { id: "bold", name: "Tegas", desc: "Nama besar huruf kapital dan judul bagian blok hitam." },
   { id: "academic", name: "Akademik", desc: "Serif klasik hitam-putih untuk dosen, peneliti, dan guru.", noPhoto: true },
+  // v43: resume ATS. One column, real text, no photo or graphics, standard headings; ats: true shows the "ATS" badge.
+  // order: where Keahlian sits, so the keywords an ATS looks for come early.
+  { id: "ats-modern", name: "ATS Modern", desc: "Satu kolom tanpa foto, judul bagian berwarna, keahlian tepat setelah ringkasan.", noPhoto: true, ats: true, order: ["summary", "skills", "experience", "education", "certificates", "awards", "languages", "projects"] },
+  { id: "ats-harvard", name: "ATS Harvard", desc: "Format Harvard: serif, nama di tengah, nama tempat ditebalkan di atas jabatan.", noPhoto: true, ats: true },
+  { id: "ats-pro", name: "ATS Profesional", desc: "Nama kapital di tengah, judul bagian berlatar abu-abu tipis, tetap teks biasa.", noPhoto: true, ats: true },
+  { id: "ats-compact", name: "ATS Satu Halaman", desc: "Huruf lebih kecil dan rapat, keahlian di atas, agar muat satu halaman.", noPhoto: true, ats: true, order: ["summary", "skills", "experience", "education", "certificates", "languages", "awards", "projects"] },
 ];
+const ORDER = ["summary", "experience", "education", "skills", "certificates", "awards", "languages", "projects"];
 export const getCvTemplate = (id) => cvTemplates.find((t) => t.id === id) || cvTemplates[0];
 // settings.cvPhoto: "auto" follows the template (ATS/Akademik hide it), "show" / "hide" force it.
 export const cvShowsPhoto = (setting, templateId) => (setting === "show" ? true : setting === "hide" ? false : !getCvTemplate(templateId).noPhoto);
@@ -191,7 +198,7 @@ export function CvDocument({ content, lang, showPhoto, template = "ats" }) {
             {photo}
             {nameBlock}
           </header>
-          {pick(["summary", "experience", "education", "skills", "certificates", "awards", "languages", "projects"])}
+          {pick(getCvTemplate(tpl).order || ORDER)}
         </>
       )}
     </article>
